@@ -122,6 +122,22 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
         "uv",
         "run",
         "prism",
+        "tools",
+        "doctor",
+        "--open",
+    ] in payload["no_secret_smoke_commands"]
+    assert [
+        "uv",
+        "run",
+        "prism",
+        "tools",
+        "doctor",
+        "--commercial",
+    ] in payload["no_secret_smoke_commands"]
+    assert [
+        "uv",
+        "run",
+        "prism",
         "bench",
         "import",
         "benchmarks/manifests/professor_seed.yaml",
@@ -1141,6 +1157,11 @@ def test_cli_tools_doctor_open_reports_gate_scopes(
     assert {row["tool_flow"] for row in payload["tools"]} == {"open"}
     assert {row["readiness"] for row in payload["tools"]} == {"ready"}
     assert all(row["probe"]["ok"] is True for row in payload["tools"])
+    assert "/eda/" not in captured.out
+    assert all("path" not in row for row in payload["tools"])
+    assert all(row["tool_path_kind"] == "path" for row in payload["tools"])
+    assert all(row["tool_path_sha256"] for row in payload["tools"])
+    assert payload["tools"][0]["probe"]["command"] == ["verilator", "--version"]
 
 
 def test_cli_tools_doctor_open_reports_unusable_tool_when_probe_fails(
@@ -1153,7 +1174,7 @@ def test_cli_tools_doctor_open_reports_unusable_tool_when_probe_fails(
     monkeypatch.setattr(
         "prism_rtl.cli.subprocess.run",
         lambda command, **kwargs: subprocess.CompletedProcess(
-            command, 2, "", "Can't locate FindBin.pm in @INC"
+            command, 2, "", "Can't locate FindBin.pm in @INC at /eda/verilator line 15."
         ),
     )
 
@@ -1163,6 +1184,7 @@ def test_cli_tools_doctor_open_reports_unusable_tool_when_probe_fails(
     by_tool = {row["tool"]: row for row in payload["tools"]}
 
     assert result == 0
+    assert "/eda/" not in json.dumps(payload)
     assert by_tool["verilator"]["available"] is True
     assert by_tool["verilator"]["readiness"] == "unusable_tool"
     assert by_tool["verilator"]["probe"]["return_code"] == 2
@@ -1178,11 +1200,16 @@ def test_cli_tools_doctor_commercial_reports_config_readiness(
 
     result = main(["tools", "doctor", "--commercial"])
 
-    payload = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
     by_tool = {row["tool"]: row for row in payload["tools"]}
 
     assert result == 0
+    assert "/eda/" not in captured
     assert payload["config"]["synthesis_target_library_configured"] is False
+    assert all("path" not in row for row in payload["tools"])
+    assert by_tool["vcs"]["tool_path_kind"] == "path"
+    assert by_tool["vcs"]["tool_path_sha256"]
     assert by_tool["vcs"]["readiness"] == "ready"
     assert by_tool["dc_shell"]["readiness"] == "missing_config"
     assert by_tool["dc_shell"]["missing_config"] == ["PRISM_SYNTH_TARGET_LIBRARY"]
@@ -1210,10 +1237,12 @@ def test_cli_tools_doctor_commercial_accepts_synthesis_config_flags(
         ]
     )
 
-    payload = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
     by_tool = {row["tool"]: row for row in payload["tools"]}
 
     assert result == 0
+    assert "/pdk/slow.db" not in captured
     assert payload["config"]["synthesis_target_library_configured"] is True
     assert payload["config"]["synthesis_clock_period_ns_configured"] is True
     assert by_tool["dc_shell"]["readiness"] == "ready"

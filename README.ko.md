@@ -128,6 +128,9 @@ uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.
 blocker를 함께 보고합니다.
 `tools doctor --open`은 가벼운 version probe를 실행해서 `PATH`에서 발견된 tool이라도
 runtime 환경이 깨져 있으면 `unusable_tool`로 보고합니다.
+`tools doctor` 출력은 issue나 artifact bundle에 공유할 수 있게 availability,
+readiness, probe excerpt, `tool_path_sha256` fingerprint를 보여주되 raw binary path나
+synthesis library path는 출력하지 않습니다.
 DC, Formality, PrimeTime backend report가 pass를 증명하면 해당 gate의 evidence는
 paper-claimable로 기록합니다. Formality failed report 또는 PrimeTime negative worst
 slack은 tool process가 0으로 종료되어도 failing evidence로 기록합니다.

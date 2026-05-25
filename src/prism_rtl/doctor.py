@@ -57,6 +57,8 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ),
     ("uv", "run", "prism", "providers", "doctor"),
     ("uv", "run", "prism", "tools", "doctor"),
+    ("uv", "run", "prism", "tools", "doctor", "--open"),
+    ("uv", "run", "prism", "tools", "doctor", "--commercial"),
     ("uv", "run", "prism", "run", "examples/gcd/task.yaml", "--dry-run", "--max-candidates", "1"),
     (
         "uv",

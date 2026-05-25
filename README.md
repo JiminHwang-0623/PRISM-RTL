@@ -158,6 +158,9 @@ missing `PRISM_SYNTH_TARGET_LIBRARY` or the run-artifact prerequisite that Forma
 PrimeTime need a synthesized netlist from a prior `dc_shell` gate.
 `tools doctor --open` runs lightweight version probes so a tool found on `PATH`
 can still be reported as `unusable_tool` when its runtime environment is broken.
+`tools doctor` output is designed to be shareable: it reports availability,
+readiness, probe excerpts, and `tool_path_sha256` fingerprints without printing a
+raw binary path or synthesis library path.
 Passing DC, Formality, and PrimeTime backend reports are marked as paper-claimable
 for their gate level. A Formality failed report or PrimeTime negative worst slack
 is recorded as failing evidence even when the tool process exits with code 0.

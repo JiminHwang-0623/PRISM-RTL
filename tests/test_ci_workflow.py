@@ -21,6 +21,8 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "uv run prism doctor --run-smoke",
         "uv run prism providers doctor",
         "uv run prism tools doctor",
+        "uv run prism tools doctor --open",
+        "uv run prism tools doctor --commercial",
         "uv run prism bench fetch benchmarks/sources.yaml",
         "uv run prism bench import benchmarks/manifests/professor_seed.yaml",
         "uv run prism bench import benchmarks/manifests/chstone_smoke.yaml",

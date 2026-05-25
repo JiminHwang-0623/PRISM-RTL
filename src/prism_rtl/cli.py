@@ -22,7 +22,7 @@ from prism_rtl.evolution import (
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
-from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.ir.base import PrismBaseModel, sha256_text
 from prism_rtl.llm.provider_doctor import provider_doctor_report
 from prism_rtl.llm.router import ProviderRouter
 from prism_rtl.memory.sqlite_store import MemoryStore
@@ -338,7 +338,8 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
             "tool_flow": spec.tool_flow,
             "gate_level": spec.gate_level,
             "available": bool(path),
-            "path": path,
+            "tool_path_kind": _tool_path_kind(path),
+            "tool_path_sha256": _tool_path_sha256(path),
             "claim_scope": spec.claim_scope,
         }
         if tool_flow == "commercial":
@@ -363,6 +364,7 @@ def _tool_version_probe(tool_name: str, path: str | None) -> dict[str, object] |
     if args is None:
         return None
     command = [path, *args]
+    redacted_command = [tool_name, *args]
     try:
         completed = subprocess.run(
             command,
@@ -373,35 +375,71 @@ def _tool_version_probe(tool_name: str, path: str | None) -> dict[str, object] |
         )
     except subprocess.TimeoutExpired as exc:
         return {
-            "command": command,
+            "command": redacted_command,
+            "tool_path_sha256": _tool_path_sha256(path),
             "ok": False,
             "return_code": None,
-            "stdout_excerpt": _excerpt(exc.stdout),
-            "stderr_excerpt": _excerpt(exc.stderr),
+            "stdout_excerpt": _probe_excerpt(exc.stdout, tool_path=path),
+            "stderr_excerpt": _probe_excerpt(exc.stderr, tool_path=path),
             "error": f"timed out after {TOOL_PROBE_TIMEOUT_SECONDS}s",
         }
     except OSError as exc:
         return {
-            "command": command,
+            "command": redacted_command,
+            "tool_path_sha256": _tool_path_sha256(path),
             "ok": False,
             "return_code": None,
             "stdout_excerpt": "",
             "stderr_excerpt": "",
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": _redact_tool_path(f"{type(exc).__name__}: {exc}", tool_path=path),
         }
     return {
-        "command": command,
+        "command": redacted_command,
+        "tool_path_sha256": _tool_path_sha256(path),
         "ok": completed.returncode == 0,
         "return_code": completed.returncode,
-        "stdout_excerpt": _excerpt(completed.stdout),
-        "stderr_excerpt": _excerpt(completed.stderr),
+        "stdout_excerpt": _probe_excerpt(completed.stdout, tool_path=path),
+        "stderr_excerpt": _probe_excerpt(completed.stderr, tool_path=path),
     }
 
 
-def _excerpt(value: str | bytes | None) -> str:
+def _tool_path_kind(path: str | None) -> str:
+    if path is None:
+        return "missing"
+    if path == "built-in":
+        return "built-in"
+    return "path"
+
+
+def _tool_path_sha256(path: str | None) -> str:
+    if path is None:
+        return ""
+    if path == "built-in":
+        return sha256_text("built-in")
+    canonical = Path(path).expanduser().resolve(strict=False).as_posix()
+    return sha256_text(canonical)
+
+
+def _probe_excerpt(value: str | bytes | None, *, tool_path: str | None) -> str:
+    return _excerpt(_redact_tool_path(_decode_text(value), tool_path=tool_path))
+
+
+def _redact_tool_path(text: str, *, tool_path: str | None) -> str:
+    if not tool_path or tool_path == "built-in":
+        return text
+    redacted = text.replace(tool_path, "<tool-path>")
+    canonical = Path(tool_path).expanduser().resolve(strict=False).as_posix()
+    return redacted.replace(canonical, "<tool-path>")
+
+
+def _decode_text(value: str | bytes | None) -> str:
     if value is None:
         return ""
-    text = value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+
+
+def _excerpt(value: str | bytes | None) -> str:
+    text = _decode_text(value)
     return text.strip()[:TOOL_PROBE_EXCERPT_CHARS]
 
 

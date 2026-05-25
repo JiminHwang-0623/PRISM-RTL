@@ -85,6 +85,15 @@ def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
         assert "non-replayable tool evidence" in readme
 
 
+def test_public_readmes_explain_tool_doctor_redaction() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "tools doctor" in readme
+        assert "tool_path_sha256" in readme
+        assert "raw binary path" in readme
+        assert "synthesis library path" in readme
+
+
 def test_public_readmes_explain_paper_claim_gate() -> None:
     for path in (Path("README.md"), Path("README.ko.md")):
         readme = path.read_text(encoding="utf-8")
