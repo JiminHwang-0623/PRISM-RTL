@@ -142,6 +142,11 @@ benchmark run은 `success_matrix.json`, `report.md`, `report.html`을 생성합�
 사람이 읽는 report는 case별 direct-baseline/PRISM run report 경로와 outcome별
 evidence confidence를 함께 보여주므로 machine-readable matrix와 inspect 가능한
 artifact를 바로 연결할 수 있습니다.
+Claim-readiness summary는 weak, fake-only, skipped, simulation-only evidence가
+paper-claimable synthesis/equivalence/timing/PPA proof로 오해되지 않게 합니다.
+Matrix가 paper-claimable이 되려면 모든 attempted PRISM row가 `synth` 이상의
+backend gate에서 paper-claimable evidence를 가져야 하고 direct/raw baseline도
+non-fake provider로 attempted 상태여야 합니다.
 
 ## 아키텍처 메모
 

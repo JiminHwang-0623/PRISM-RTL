@@ -5,6 +5,9 @@ from pathlib import Path
 from prism_rtl.config import RunConfig
 from prism_rtl.experiments.baselines import BaselineResultIR
 from prism_rtl.experiments.reports import (
+    MatrixOutcomeIR,
+    ModelTelemetrySummaryIR,
+    SuccessMatrixRowIR,
     benchmark_claim_readiness,
     model_telemetry_from_events,
     success_matrix_row,
@@ -283,3 +286,65 @@ def test_success_matrix_treats_paper_backend_with_supporting_current_evidence_as
     assert readiness.paper_claimable is True
     assert readiness.paper_claimable_cases == 1
     assert readiness.blockers == []
+
+
+def test_benchmark_claim_readiness_blocks_paper_confidence_below_backend_gate() -> None:
+    row = SuccessMatrixRowIR(
+        case_id="gcd",
+        direct_baseline=MatrixOutcomeIR(
+            status="success",
+            max_gate="timing",
+            evidence_confidence="paper-claimable",
+            run_id="baseline-run",
+            model_telemetry=ModelTelemetrySummaryIR(
+                call_count=1,
+                providers=["openai"],
+                models=["gpt-test"],
+                schema_names=["DirectRTLModelOutputIR"],
+            ),
+        ),
+        prism_result=MatrixOutcomeIR(
+            status="success",
+            max_gate="sim_gold",
+            evidence_confidence="paper-claimable",
+            run_id="prism-run",
+        ),
+    )
+
+    readiness = benchmark_claim_readiness([row])
+
+    assert readiness.paper_claimable is False
+    assert readiness.paper_claimable_cases == 0
+    assert any("below backend claim gate" in blocker for blocker in readiness.blockers)
+
+
+def test_benchmark_claim_readiness_blocks_fake_direct_baseline_for_paper_claims() -> None:
+    row = SuccessMatrixRowIR(
+        case_id="gcd",
+        direct_baseline=MatrixOutcomeIR(
+            status="weak_success",
+            max_gate="sim_gold",
+            evidence_confidence="fake-only",
+            run_id="baseline-run",
+            model_telemetry=ModelTelemetrySummaryIR(
+                call_count=1,
+                providers=["fake"],
+                models=["deterministic"],
+                schema_names=["DirectRTLModelOutputIR"],
+            ),
+        ),
+        prism_result=MatrixOutcomeIR(
+            status="success",
+            max_gate="timing",
+            evidence_confidence="paper-claimable",
+            run_id="prism-run",
+        ),
+    )
+
+    readiness = benchmark_claim_readiness([row])
+
+    assert readiness.paper_claimable is False
+    assert readiness.paper_claimable_cases == 1
+    assert any(
+        "direct/raw baseline used fake provider" in blocker for blocker in readiness.blockers
+    )

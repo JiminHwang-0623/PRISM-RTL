@@ -360,15 +360,27 @@ def benchmark_claim_readiness(
     not_attempted_cases = 0
     direct_baseline_attempted_cases = 0
     for row in row_list:
-        if row.direct_baseline.run_id is not None or row.direct_baseline.model_telemetry.call_count:
+        direct_attempted = (
+            row.direct_baseline.run_id is not None
+            or row.direct_baseline.model_telemetry.call_count > 0
+        )
+        if direct_attempted:
             direct_baseline_attempted_cases += 1
         if row.prism_result.status == "success":
-            if row.prism_result.evidence_confidence == "paper-claimable":
+            if row.prism_result.evidence_confidence == "paper-claimable" and _gate_at_least(
+                row.prism_result.max_gate, "synth"
+            ):
                 paper_claimable_cases += 1
             else:
-                blockers.append(
-                    f"{row.case_id}: success lacks paper-claimable evidence confidence."
-                )
+                if row.prism_result.evidence_confidence != "paper-claimable":
+                    blockers.append(
+                        f"{row.case_id}: success lacks paper-claimable evidence confidence."
+                    )
+                if not _gate_at_least(row.prism_result.max_gate, "synth"):
+                    blockers.append(
+                        f"{row.case_id}: PRISM max gate {row.prism_result.max_gate} is "
+                        "below backend claim gate synth."
+                    )
         elif row.prism_result.status == "weak_success":
             weak_success_cases += 1
             blockers.append(
@@ -383,11 +395,16 @@ def benchmark_claim_readiness(
             blockers.append(f"{row.case_id}: PRISM was not attempted.")
         if row.direct_baseline.status == "not_attempted":
             blockers.append(f"{row.case_id}: direct/raw baseline was not attempted.")
+        elif not direct_attempted:
+            blockers.append(f"{row.case_id}: direct/raw baseline lacks run or model telemetry.")
+        elif "fake" in row.direct_baseline.model_telemetry.providers:
+            blockers.append(f"{row.case_id}: direct/raw baseline used fake provider.")
     paper_claimable = (
         bool(attempted_rows)
         and paper_claimable_cases == len(attempted_rows)
         and not failure_cases
         and not not_attempted_cases
+        and not blockers
     )
     return BenchmarkClaimReadinessIR(
         paper_claimable=paper_claimable,
@@ -399,6 +416,13 @@ def benchmark_claim_readiness(
         direct_baseline_attempted_cases=direct_baseline_attempted_cases,
         blockers=blockers,
     )
+
+
+def _gate_at_least(actual: str, minimum: str) -> bool:
+    try:
+        return GATE_ORDER.index(actual) >= GATE_ORDER.index(minimum)
+    except ValueError:
+        return False
 
 
 def _unique_strings(values: Iterable[object]) -> list[str]:

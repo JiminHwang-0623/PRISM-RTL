@@ -61,3 +61,11 @@ def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
         assert "replay metadata" in readme
         assert "raw tool path" in readme
         assert "non-replayable tool evidence" in readme
+
+
+def test_public_readmes_explain_paper_claim_gate() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "paper-claimable" in readme
+        assert "backend gate" in readme
+        assert "non-fake provider" in readme
