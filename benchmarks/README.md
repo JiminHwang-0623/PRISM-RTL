@@ -7,6 +7,8 @@ uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dr
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
+uv run prism bench run benchmarks/manifests/professor_seed.yaml \
+  --split-manifest runs/<split_id>/split_manifest.json --split holdout --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
 
@@ -19,6 +21,8 @@ Each benchmark split writes a deterministic `split_manifest.json`, `report.md`, 
 experiments; keep validation and holdout cases frozen for inference-mode evaluation.
 
 Each benchmark run writes a `success_matrix.json`, `report.md`, and `report.html` under
-`runs/<bench_run_id>/`. Do not commit cloned benchmark repositories, proprietary tool
-outputs, raw waveforms, or large generated run trees. Commit only metadata, task
-manifests, summarized evidence, and reproducible instructions.
+`runs/<bench_run_id>/`. Split-aware runs keep pending external or limit-skipped cases
+visible as `not_attempted` rows and record whether the split permits memory writes.
+Do not commit cloned benchmark repositories, proprietary tool outputs, raw waveforms,
+or large generated run trees. Commit only metadata, task manifests, summarized
+evidence, and reproducible instructions.

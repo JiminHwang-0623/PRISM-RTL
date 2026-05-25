@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from prism_rtl.cli import main
+from prism_rtl.datasets.splits import split_benchmark_manifest
 
 
 def test_cli_help_builds_all_nested_parsers(capsys: pytest.CaptureFixture[str]) -> None:
@@ -111,3 +112,41 @@ def test_cli_bench_run_writes_matrix(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert result == 0
     assert payload["manifest_id"] == "smoke"
     assert payload["rows"][0]["prism_result"]["status"] == "weak_success"
+
+
+def test_cli_bench_run_accepts_split_filter(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    split_run = split_benchmark_manifest(
+        "benchmarks/manifests/professor_seed.yaml",
+        sources_path="benchmarks/sources.yaml",
+        lock_path="benchmarks/lock.yaml",
+        run_root=tmp_path / "splits",
+    )
+
+    result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/professor_seed.yaml",
+            "--split-manifest",
+            split_run.split_manifest_path,
+            "--split",
+            "holdout",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path / "runs"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert result == 0
+    assert payload["manifest_id"] == "professor_seed"
+    assert payload["selected_split"] == "holdout"
+    assert payload["attempted_cases"] == 0
+    assert payload["skipped_cases"] == 1
+    assert payload["rows"][0]["case_id"] == "machsuite/gemm/blocked"
+    assert payload["rows"][0]["prism_result"]["status"] == "not_attempted"

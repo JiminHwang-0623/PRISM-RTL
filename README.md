@@ -93,6 +93,8 @@ uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dr
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
+uv run prism bench run benchmarks/manifests/professor_seed.yaml \
+  --split-manifest runs/<split_id>/split_manifest.json --split holdout --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
 
@@ -112,6 +114,9 @@ Benchmark runs write `success_matrix.json`, `report.md`, and `report.html`. Repo
 separate prior claims, prior reproduction, direct baseline results, and PRISM results
 so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
 `sim_gold`, `assert`, `synth`, or `ppa_target`.
+When a split manifest is supplied, `bench run` filters to the selected split,
+records per-row memory-write permission, and preserves pending or limit-skipped
+cases as `not_attempted` rows instead of silently dropping them from the matrix.
 
 ## Architecture
 

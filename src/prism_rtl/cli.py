@@ -98,6 +98,8 @@ def _build_parser() -> argparse.ArgumentParser:
     bench_run_p = bench_sub.add_parser("run", help="Run a benchmark manifest")
     bench_run_p.add_argument("manifest")
     bench_run_p.add_argument("--limit", type=int)
+    bench_run_p.add_argument("--split-manifest")
+    bench_run_p.add_argument("--split", choices=["train", "validation", "holdout"])
     _add_run_options(bench_run_p, include_task=False)
     bench_run_p.set_defaults(handler=_cmd_bench_run)
 
@@ -261,7 +263,13 @@ def _cmd_bench_split(args: argparse.Namespace) -> int:
 
 def _cmd_bench_run(args: argparse.Namespace) -> int:
     config = _config_from_args(args)
-    result = run_benchmark_manifest(args.manifest, config, limit=args.limit)
+    result = run_benchmark_manifest(
+        args.manifest,
+        config,
+        limit=args.limit,
+        split_manifest_path=args.split_manifest,
+        split=args.split,
+    )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
 

@@ -8,11 +8,13 @@ from typing import Any
 import yaml
 
 from prism_rtl.config import RunConfig
+from prism_rtl.datasets.splits import BenchmarkSplitCaseIR, BenchmarkSplitRunIR, SplitName
 from prism_rtl.experiments.baselines import run_direct_baseline
 from prism_rtl.experiments.reports import (
     BenchmarkReportIR,
     SuccessMatrixRowIR,
     render_success_matrix_markdown,
+    skipped_success_matrix_row,
     success_matrix_row,
 )
 from prism_rtl.harness.task_loader import load_task
@@ -28,6 +30,10 @@ class BenchmarkRunIR(PrismBaseModel):
     report_path: str
     report_html_path: str
     success_matrix_path: str
+    split_manifest_path: str | None = None
+    selected_split: SplitName | None = None
+    attempted_cases: int = 0
+    skipped_cases: int = 0
     rows: list[SuccessMatrixRowIR]
 
 
@@ -41,7 +47,12 @@ def run_benchmark_manifest(
     config: RunConfig,
     *,
     limit: int | None = None,
+    split_manifest_path: str | Path | None = None,
+    split: SplitName | None = None,
 ) -> BenchmarkRunIR:
+    if split is not None and split_manifest_path is None:
+        raise ValueError("--split requires --split-manifest.")
+
     manifest = load_manifest(manifest_path)
     manifest_id = str(manifest.get("manifest_id") or Path(manifest_path).stem)
     run_id = f"bench-{uuid.uuid4().hex[:12]}"
@@ -49,32 +60,107 @@ def run_benchmark_manifest(
     case_run_root = run_dir / "runs"
     case_run_root.mkdir(parents=True, exist_ok=True)
 
-    cases = list(manifest.get("cases", []))
-    if limit is not None:
-        cases = cases[:limit]
     prior_rows = _prior_rows_by_case(manifest)
 
     rows: list[SuccessMatrixRowIR] = []
-    for case_path in cases:
-        task = load_task(case_path)
-        case_config = config.model_copy(update={"run_root": case_run_root.as_posix()})
-        direct_baseline = run_direct_baseline(task, case_config)
-        prism_result = TeamLeader(case_config).run(task)
-        episode = json.loads(
-            (Path(prism_result.run_dir) / "episode.json").read_text(encoding="utf-8")
-        )
-        rows.append(
-            success_matrix_row(
-                task_path=str(case_path),
-                task=task,
-                direct_baseline=direct_baseline,
-                prism_run=prism_result.__dict__,
-                episode=episode,
-                prior=prior_rows.get(task.task_id) or prior_rows.get(str(case_path)),
+    attempted_cases = 0
+    skipped_cases = 0
+    resolved_split_manifest_path: str | None = None
+    if split_manifest_path is None:
+        cases = list(manifest.get("cases", []))
+        if limit is not None:
+            cases = cases[:limit]
+        for case_path in cases:
+            rows.append(
+                _run_case(
+                    case_path=str(case_path),
+                    config=config,
+                    case_run_root=case_run_root,
+                    prior_rows=prior_rows,
+                )
             )
-        )
+            attempted_cases += 1
+    else:
+        resolved_split_manifest_path = Path(split_manifest_path).as_posix()
+        split_run = _load_split_manifest(split_manifest_path)
+        if split_run.manifest_id != manifest_id:
+            raise ValueError(
+                "Split manifest does not match benchmark manifest: "
+                f"{split_run.manifest_id} != {manifest_id}."
+            )
+        for split_case in _selected_split_cases(split_run, split):
+            prior = _prior_for_split_case(split_case, prior_rows)
+            if split_case.status != "ready" or split_case.task_path is None:
+                rows.append(
+                    skipped_success_matrix_row(
+                        case_id=split_case.case_id,
+                        task_path=split_case.task_path,
+                        prior=prior,
+                        split=split_case.split,
+                        memory_writes_allowed=split_case.memory_writes_allowed,
+                        selection_reason=split_case.selection_reason,
+                        reason=(
+                            "Split case is not runnable yet; benchmark import status is "
+                            f"{split_case.status}."
+                        ),
+                    )
+                )
+                skipped_cases += 1
+                continue
+            if limit is not None and attempted_cases >= limit:
+                rows.append(
+                    skipped_success_matrix_row(
+                        case_id=split_case.case_id,
+                        task_path=split_case.task_path,
+                        prior=prior,
+                        split=split_case.split,
+                        memory_writes_allowed=split_case.memory_writes_allowed,
+                        selection_reason=split_case.selection_reason,
+                        reason=(
+                            "Runnable case skipped by --limit after "
+                            f"{attempted_cases} attempted case(s)."
+                        ),
+                    )
+                )
+                skipped_cases += 1
+                continue
+            if config.mode == "train" and not split_case.memory_writes_allowed:
+                rows.append(
+                    skipped_success_matrix_row(
+                        case_id=split_case.case_id,
+                        task_path=split_case.task_path,
+                        prior=prior,
+                        split=split_case.split,
+                        memory_writes_allowed=split_case.memory_writes_allowed,
+                        selection_reason=split_case.selection_reason,
+                        reason=(
+                            "Train mode may only run cases whose split policy allows "
+                            "memory writes; rerun this case in inference mode."
+                        ),
+                    )
+                )
+                skipped_cases += 1
+                continue
+            rows.append(
+                _run_case(
+                    case_path=split_case.task_path,
+                    config=config,
+                    case_run_root=case_run_root,
+                    prior_rows=prior_rows,
+                    split_case=split_case,
+                )
+            )
+            attempted_cases += 1
 
-    report = BenchmarkReportIR(manifest_id=manifest_id, run_id=run_id, rows=rows)
+    report = BenchmarkReportIR(
+        manifest_id=manifest_id,
+        run_id=run_id,
+        rows=rows,
+        split_manifest_path=resolved_split_manifest_path,
+        selected_split=split,
+        attempted_cases=attempted_cases,
+        skipped_cases=skipped_cases,
+    )
     success_matrix_path = run_dir / "success_matrix.json"
     report_path = run_dir / "report.md"
     report_html_path = run_dir / "report.html"
@@ -92,6 +178,10 @@ def run_benchmark_manifest(
         report_path=report_path.as_posix(),
         report_html_path=report_html_path.as_posix(),
         success_matrix_path=success_matrix_path.as_posix(),
+        split_manifest_path=resolved_split_manifest_path,
+        selected_split=split,
+        attempted_cases=attempted_cases,
+        skipped_cases=skipped_cases,
         rows=rows,
     )
 
@@ -105,3 +195,59 @@ def _prior_rows_by_case(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if isinstance(row, dict) and isinstance(row.get("case_id"), str):
             result[row["case_id"]] = row
     return result
+
+
+def _load_split_manifest(path: str | Path) -> BenchmarkSplitRunIR:
+    return BenchmarkSplitRunIR.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+
+def _selected_split_cases(
+    split_run: BenchmarkSplitRunIR,
+    split: SplitName | None,
+) -> list[BenchmarkSplitCaseIR]:
+    if split is None:
+        return list(split_run.cases)
+    return [case for case in split_run.cases if case.split == split]
+
+
+def _prior_for_split_case(
+    split_case: BenchmarkSplitCaseIR,
+    prior_rows: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    prior = prior_rows.get(split_case.case_id)
+    if prior is not None:
+        return prior
+    if split_case.source_name == "local":
+        return None
+    return {
+        "source_status": {
+            "upstream_available": split_case.status != "missing_source_metadata",
+            "license_checked": False,
+        }
+    }
+
+
+def _run_case(
+    *,
+    case_path: str,
+    config: RunConfig,
+    case_run_root: Path,
+    prior_rows: dict[str, dict[str, Any]],
+    split_case: BenchmarkSplitCaseIR | None = None,
+) -> SuccessMatrixRowIR:
+    task = load_task(case_path)
+    case_config = config.model_copy(update={"run_root": case_run_root.as_posix()})
+    direct_baseline = run_direct_baseline(task, case_config)
+    prism_result = TeamLeader(case_config).run(task)
+    episode = json.loads((Path(prism_result.run_dir) / "episode.json").read_text(encoding="utf-8"))
+    return success_matrix_row(
+        task_path=case_path,
+        task=task,
+        direct_baseline=direct_baseline,
+        prism_run=prism_result.__dict__,
+        episode=episode,
+        prior=prior_rows.get(task.task_id) or prior_rows.get(case_path),
+        split=split_case.split if split_case else None,
+        memory_writes_allowed=split_case.memory_writes_allowed if split_case else None,
+        selection_reason=split_case.selection_reason if split_case else None,
+    )

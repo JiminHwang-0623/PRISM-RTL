@@ -11,6 +11,7 @@ from prism_rtl.ir.task import ProgramTaskIR
 
 MatrixStatus = Literal["success", "failure", "weak_success", "not_attempted"]
 EvidenceConfidence = Literal["none", "fake-only", "weak", "paper-claimable"]
+BenchmarkSplitName = Literal["train", "validation", "holdout"]
 FailureStage = Literal[
     "program_analysis",
     "microarchitecture_plan",
@@ -76,6 +77,9 @@ class FailureOwnerIR(PrismBaseModel):
 class SuccessMatrixRowIR(PrismBaseModel):
     case_id: str
     task_path: str | None = None
+    split: BenchmarkSplitName | None = None
+    memory_writes_allowed: bool | None = None
+    selection_reason: str | None = None
     source_status: SourceStatusIR = Field(default_factory=SourceStatusIR)
     prior_claim: PriorClaimIR = Field(default_factory=PriorClaimIR)
     prior_reproduction: PriorReproductionIR = Field(default_factory=PriorReproductionIR)
@@ -89,6 +93,10 @@ class BenchmarkReportIR(PrismBaseModel):
     manifest_id: str
     run_id: str
     rows: list[SuccessMatrixRowIR]
+    split_manifest_path: str | None = None
+    selected_split: BenchmarkSplitName | None = None
+    attempted_cases: int = Field(default=0, ge=0)
+    skipped_cases: int = Field(default=0, ge=0)
 
 
 def success_matrix_row(
@@ -99,11 +107,17 @@ def success_matrix_row(
     prism_run: Mapping[str, Any],
     episode: Mapping[str, Any],
     prior: Mapping[str, Any] | None = None,
+    split: BenchmarkSplitName | None = None,
+    memory_writes_allowed: bool | None = None,
+    selection_reason: str | None = None,
 ) -> SuccessMatrixRowIR:
     prior_payload = prior or {}
     row = SuccessMatrixRowIR(
         case_id=task.task_id,
         task_path=task_path,
+        split=split,
+        memory_writes_allowed=memory_writes_allowed,
+        selection_reason=selection_reason,
         source_status=SourceStatusIR.model_validate(prior_payload.get("source_status", {})),
         prior_claim=PriorClaimIR.model_validate(prior_payload.get("prior_claim", {})),
         prior_reproduction=PriorReproductionIR.model_validate(
@@ -117,22 +131,72 @@ def success_matrix_row(
     return row
 
 
+def skipped_success_matrix_row(
+    *,
+    case_id: str,
+    reason: str,
+    task_path: str | None = None,
+    prior: Mapping[str, Any] | None = None,
+    split: BenchmarkSplitName | None = None,
+    memory_writes_allowed: bool | None = None,
+    selection_reason: str | None = None,
+) -> SuccessMatrixRowIR:
+    prior_payload = prior or {}
+    outcome = MatrixOutcomeIR(
+        status="not_attempted",
+        max_gate="none",
+        evidence_confidence="none",
+        notes=reason,
+    )
+    return SuccessMatrixRowIR(
+        case_id=case_id,
+        task_path=task_path,
+        split=split,
+        memory_writes_allowed=memory_writes_allowed,
+        selection_reason=selection_reason,
+        source_status=SourceStatusIR.model_validate(prior_payload.get("source_status", {})),
+        prior_claim=PriorClaimIR.model_validate(prior_payload.get("prior_claim", {})),
+        prior_reproduction=PriorReproductionIR.model_validate(
+            prior_payload.get("prior_reproduction", {})
+        ),
+        direct_baseline=outcome,
+        prism_result=outcome,
+        failure_owner=FailureOwnerIR(stage="none", reason=reason),
+    )
+
+
 def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     lines = [
         f"# PRISM-RTL Benchmark Report: {report.manifest_id}",
         "",
         f"- Benchmark run ID: `{report.run_id}`",
         f"- Cases: `{len(report.rows)}`",
-        "",
-        "## Success Matrix",
-        "",
-        "| Case | Prior claim | Direct baseline | PRISM result | Max gate | Classes |",
-        "| --- | --- | --- | --- | --- | --- |",
+        f"- Attempted / skipped cases: `{report.attempted_cases}` / `{report.skipped_cases}`",
     ]
+    if report.split_manifest_path is not None:
+        selected_split = report.selected_split or "all"
+        lines.extend(
+            [
+                f"- Split manifest: `{report.split_manifest_path}`",
+                f"- Selected split: `{selected_split}`",
+            ]
+        )
+    lines.extend(
+        [
+            "",
+            "## Success Matrix",
+            "",
+            "| Case | Split | Memory writes | Prior claim | Direct baseline | "
+            "PRISM result | Max gate | Classes |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
     for row in report.rows:
         classes = ", ".join(row.comparison_class) or "none"
+        split = row.split or "unsplit"
+        memory_writes = _memory_write_display(row.memory_writes_allowed)
         lines.append(
-            f"| `{row.case_id}` | `{row.prior_claim.status}` | "
+            f"| `{row.case_id}` | `{split}` | `{memory_writes}` | `{row.prior_claim.status}` | "
             f"`{row.direct_baseline.status}` | `{row.prism_result.status}` | "
             f"`{row.prism_result.max_gate}` | {classes} |"
         )
@@ -148,6 +212,12 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def _memory_write_display(value: bool | None) -> str:
+    if value is None:
+        return "n/a"
+    return "yes" if value else "no"
 
 
 def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
