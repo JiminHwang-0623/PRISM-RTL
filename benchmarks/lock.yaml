@@ -1,1 +1,5 @@
-sources: {}
+sources:
+  chstone:
+    commit: 2b7e20ffd3365016faf1e4e2b86496a5c95445fb
+  machsuite:
+    commit: 6236e593012cb86b0d2f08d9fb9ba0411ff989b4

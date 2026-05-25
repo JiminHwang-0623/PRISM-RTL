@@ -63,6 +63,34 @@ def test_benchmark_fetch_reports_existing_checkout(tmp_path: Path) -> None:
     assert second.operations[0].resolved_revision == first.operations[0].resolved_revision
 
 
+def test_benchmark_fetch_dry_run_surfaces_locked_revision(tmp_path: Path) -> None:
+    source_repo = _make_source_repo(tmp_path)
+    revision = _git_revision(source_repo)
+    sources_path = _write_sources_manifest(tmp_path, source_repo)
+    lock_path = tmp_path / "lock.yaml"
+    lock_path.write_text(
+        "\n".join(["sources:", "  toybench:", f"    commit: {revision}", ""]),
+        encoding="utf-8",
+    )
+
+    result = fetch_benchmark_sources(
+        sources_path,
+        dest=tmp_path / "external",
+        lock_path=lock_path,
+        dry_run=True,
+    )
+
+    assert result.operations[0].status == "planned"
+    assert result.operations[0].locked_revision == revision
+
+
+def test_public_benchmark_lock_pins_configured_sources() -> None:
+    lock = yaml.safe_load(Path("benchmarks/lock.yaml").read_text(encoding="utf-8"))
+
+    assert lock["sources"]["machsuite"]["commit"] == ("6236e593012cb86b0d2f08d9fb9ba0411ff989b4")
+    assert lock["sources"]["chstone"]["commit"] == ("2b7e20ffd3365016faf1e4e2b86496a5c95445fb")
+
+
 def _make_source_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "source_repo"
     kernel = repo / "kernels" / "toy"
@@ -74,6 +102,17 @@ def _make_source_repo(tmp_path: Path) -> Path:
         ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-m", "seed"], repo
     )
     return repo
+
+
+def _git_revision(repo: Path) -> str:
+    completed = subprocess.run(
+        ["git", "-C", repo.as_posix(), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout.strip()
 
 
 def _write_sources_manifest(tmp_path: Path, source_repo: Path) -> Path:

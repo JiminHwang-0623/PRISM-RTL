@@ -116,9 +116,9 @@ uv run prism bench report runs/<bench_run_id>
 
 `bench fetch` previews clone commands with `--dry-run`; without `--dry-run`, it
 clones the configured upstream repositories into the ignored checkout root and
-records resolved Git revisions in the command output. Add `--write-lock` when
-you intentionally want to update the configured benchmark lockfile with those
-resolved commits.
+checks out the revisions pinned in `benchmarks/lock.yaml` when present. Add
+`--write-lock` when you intentionally want to update the configured benchmark
+lockfile with newly resolved commits.
 
 Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` under
 `runs/<import_id>/`.
