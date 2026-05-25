@@ -9,8 +9,6 @@ class MemoryCurator:
         for episode in episodes:
             if episode.review is None or episode.review.verdict != "pass":
                 continue
-            if episode.review.evidence_confidence == "fake-only":
-                continue
             proposals.append(
                 MemoryProposalIR(
                     proposal_id=f"memory-{episode.run_id}-{episode.candidate_id}",

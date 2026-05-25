@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 
+from prism_rtl.agents.memory_curator import MemoryCurator
 from prism_rtl.agents.microarchitecture_planner import DeterministicMicroarchitecturePlanner
 from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
 from prism_rtl.agents.repair_agent import DeterministicRepairAgent
@@ -31,6 +32,9 @@ from prism_rtl.ir.repair import RepairAttemptIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
 from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.memory.models import MemoryPromotionRunIR, MemorySnapshotIR
+from prism_rtl.memory.sqlite_store import MemoryStore
+from prism_rtl.memory.write_gate import MemoryWriteGate
 from prism_rtl.reasoning.templates import write_reasoning_artifacts
 from prism_rtl.reports.markdown import render_run_report
 
@@ -42,6 +46,10 @@ class RunResult:
     report_path: str
     state_hash: str
     verdict: str
+    memory_db_path: str | None = None
+    memory_version: int | None = None
+    memory_snapshot_path: str | None = None
+    memory_promotions_path: str | None = None
 
 
 class TeamLeader:
@@ -53,6 +61,8 @@ class TeamLeader:
         self.verification_planner = DeterministicVerificationPlanner()
         self.repair_agent = DeterministicRepairAgent()
         self.failure_normalizer = FailureNormalizer()
+        self.memory_curator = MemoryCurator()
+        self.memory_gate = MemoryWriteGate()
 
     def run(self, task: ProgramTaskIR) -> RunResult:
         workspace = RunWorkspace.create(self.config.run_root_path)
@@ -61,6 +71,13 @@ class TeamLeader:
         tx = TransactionManager(run_state)
         dispatch_gate = DispatchGate(workspace.run_id)
         provider_router = ProviderRouter(self.config)
+        memory_snapshot: MemorySnapshotIR | None = None
+        memory_snapshot_path: Path | None = None
+        memory_promotions_path: Path | None = None
+        memory_store = MemoryStore(self.config.memory_db_path)
+        if self.config.memory_version is not None:
+            memory_snapshot = memory_store.load_version(self.config.memory_version)
+            memory_snapshot_path = workspace.write_json("memory_snapshot.json", memory_snapshot)
         telemetry.record(
             "run_started",
             {
@@ -69,8 +86,20 @@ class TeamLeader:
                 "model": self.config.model,
                 "tool_flow": self.config.tool_flow,
                 "dry_run": self.config.dry_run,
+                "mode": self.config.mode,
+                "memory_db_path": self.config.memory_db_path.as_posix(),
+                "memory_version": self.config.memory_version,
             },
         )
+        if memory_snapshot is not None:
+            telemetry.record(
+                "memory_version_loaded",
+                {
+                    "version_id": memory_snapshot.version.id,
+                    "items": len(memory_snapshot.items),
+                    "path": memory_snapshot_path.as_posix() if memory_snapshot_path else None,
+                },
+            )
 
         deterministic_analysis = self.analyzer.analyze(task)
         analysis_call = provider_router.call_structured(
@@ -437,7 +466,11 @@ class TeamLeader:
                 else "fail"
             )
             confidence = (
-                "fake-only" if any(item.status == "fake-only" for item in evidence) else "weak"
+                "paper-claimable"
+                if evidence and all(item.status == "paper-claimable" for item in evidence)
+                else "fake-only"
+                if any(item.status == "fake-only" for item in evidence)
+                else "weak"
             )
             review_verdict = cast(Literal["pass", "fail", "skip"], verdict)
             evidence_confidence = cast(
@@ -475,6 +508,20 @@ class TeamLeader:
             "episode.json",
             {"run_id": workspace.run_id, "candidates": [e.stable_dict() for e in episodes]},
         )
+        if self.config.mode == "train":
+            memory_promotions_path = _write_memory_promotions(
+                workspace=workspace,
+                store=memory_store,
+                run_id=workspace.run_id,
+                episodes=episodes,
+                curator=self.memory_curator,
+                gate=self.memory_gate,
+                configured_parent_version=self.config.memory_version,
+            )
+            telemetry.record(
+                "memory_promotions_evaluated",
+                {"path": memory_promotions_path.as_posix()},
+            )
         workspace.write_json(
             "artifacts.json", {"run_id": workspace.run_id, "artifacts": run_state.state.artifacts}
         )
@@ -496,7 +543,60 @@ class TeamLeader:
             report_path=report_path.as_posix(),
             state_hash=run_state.state.state_hash,
             verdict=final_verdict,
+            memory_db_path=self.config.memory_db_path.as_posix(),
+            memory_version=self.config.memory_version,
+            memory_snapshot_path=memory_snapshot_path.as_posix()
+            if memory_snapshot_path is not None
+            else None,
+            memory_promotions_path=memory_promotions_path.as_posix()
+            if memory_promotions_path is not None
+            else None,
         )
+
+
+def _write_memory_promotions(
+    *,
+    workspace: RunWorkspace,
+    store: MemoryStore,
+    run_id: str,
+    episodes: list[CandidateEpisodeIR],
+    curator: MemoryCurator,
+    gate: MemoryWriteGate,
+    configured_parent_version: int | None,
+) -> Path:
+    base_version = store.ensure_base_version()
+    parent_version_id = configured_parent_version or store.latest_version().id
+    if configured_parent_version is not None:
+        store.load_version(configured_parent_version)
+
+    proposals = curator.propose(episodes)
+    decisions = [gate.decide(proposal, episodes) for proposal in proposals]
+    store.record_decisions(run_id, decisions)
+    promoted = store.promote(
+        run_id=run_id,
+        parent_version_id=parent_version_id,
+        proposals=proposals,
+        decisions=decisions,
+        label=f"train:{run_id}",
+    )
+    notes: list[str] = []
+    if not proposals:
+        notes.append("No clean candidate episodes produced memory proposals.")
+    elif promoted is None:
+        notes.append("MemoryWriteGate rejected all proposals; no new frozen version was created.")
+    return workspace.write_json(
+        "memory_promotions.json",
+        MemoryPromotionRunIR(
+            run_id=run_id,
+            mode="train",
+            memory_db_path=store.path.as_posix(),
+            parent_version_id=parent_version_id or base_version.id,
+            promoted_version_id=promoted.id if promoted is not None else None,
+            proposals=proposals,
+            decisions=decisions,
+            notes=notes,
+        ),
+    )
 
 
 def _task_payload(task: ProgramTaskIR, payload: dict[str, object]) -> dict[str, object]:

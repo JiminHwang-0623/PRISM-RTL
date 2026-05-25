@@ -84,6 +84,21 @@ uv run prism tools doctor --open
 
 Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
 
+## Evidence-Gated Memory
+
+Memory is stored as frozen SQLite versions under a configurable DB path. Inference
+runs may load a specific version, but they never write memory. Train runs write a
+`memory_promotions.json` decision artifact and promote a new frozen version only
+when `MemoryWriteGate` sees a passing episode with paper-claimable evidence.
+Fake-only evidence is recorded as rejected promotion evidence.
+
+```bash
+uv run prism memory list
+uv run prism run examples/fir_16tap/task.yaml --mode train --dry-run
+uv run prism run examples/fir_16tap/task.yaml \
+  --mode inference --memory-version 1 --dry-run
+```
+
 ## Benchmark Skeleton
 
 PRISM-RTL commits only benchmark metadata and tiny hand-written examples. External benchmark checkouts belong under ignored local directories.

@@ -23,6 +23,8 @@ class RunConfig(PrismBaseModel):
     max_candidates: int = Field(default=2, ge=1)
     max_repairs: int = Field(default=1, ge=0)
     mode: RunMode = "inference"
+    memory_db: str | None = None
+    memory_version: int | None = Field(default=None, ge=1)
     timeout_seconds: int = Field(default=60, ge=1)
     allow_skip_missing_tools: bool = True
 
@@ -39,6 +41,8 @@ class RunConfig(PrismBaseModel):
         max_candidates: int = 2,
         max_repairs: int = 1,
         mode: RunMode = "inference",
+        memory_db: str | None = None,
+        memory_version: int | None = None,
         timeout_seconds: int = 60,
         allow_skip_missing_tools: bool = True,
     ) -> RunConfig:
@@ -61,6 +65,10 @@ class RunConfig(PrismBaseModel):
             max_candidates=max_candidates,
             max_repairs=max_repairs,
             mode=mode,
+            memory_db=memory_db or os.getenv("PRISM_MEMORY_DB"),
+            memory_version=memory_version
+            if memory_version is not None
+            else _memory_version_from_env(),
             timeout_seconds=timeout_seconds,
             allow_skip_missing_tools=allow_skip_missing_tools,
         )
@@ -68,6 +76,12 @@ class RunConfig(PrismBaseModel):
     @property
     def run_root_path(self) -> Path:
         return Path(self.run_root)
+
+    @property
+    def memory_db_path(self) -> Path:
+        if self.memory_db is not None:
+            return Path(self.memory_db)
+        return self.run_root_path / "prism_memory.sqlite"
 
 
 def _default_model(provider: str) -> str:
@@ -78,3 +92,10 @@ def _default_model(provider: str) -> str:
     if provider == "local":
         return os.getenv("PRISM_LOCAL_MODEL", "local-model")
     return "deterministic"
+
+
+def _memory_version_from_env() -> int | None:
+    raw = os.getenv("PRISM_MEMORY_VERSION")
+    if not raw:
+        return None
+    return int(raw)

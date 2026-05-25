@@ -150,3 +150,18 @@ def test_cli_bench_run_accepts_split_filter(
     assert payload["skipped_cases"] == 1
     assert payload["rows"][0]["case_id"] == "machsuite/gemm/blocked"
     assert payload["rows"][0]["prism_result"]["status"] == "not_attempted"
+
+
+def test_cli_memory_list_initializes_base_version(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    memory_db = tmp_path / "memory.sqlite"
+
+    result = main(["memory", "list", "--memory-db", memory_db.as_posix()])
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert result == 0
+    assert payload["memory_db_path"] == memory_db.as_posix()
+    assert payload["base_version_id"] == 1
+    assert payload["versions"][0]["label"] == "base-empty"

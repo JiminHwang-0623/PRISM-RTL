@@ -17,6 +17,7 @@ from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.memory.sqlite_store import MemoryStore
 
 
 class DryCallResponseIR(PrismBaseModel):
@@ -110,6 +111,7 @@ def _build_parser() -> argparse.ArgumentParser:
     memory_p = sub.add_parser("memory", help="Memory utilities")
     memory_sub = memory_p.add_subparsers(dest="memory_command")
     memory_list_p = memory_sub.add_parser("list", help="List local memory versions")
+    memory_list_p.add_argument("--memory-db")
     memory_list_p.set_defaults(handler=_cmd_memory_list)
 
     return parser
@@ -128,6 +130,8 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
     parser.add_argument("--max-candidates", type=int, default=2)
     parser.add_argument("--max-repairs", type=int, default=1)
     parser.add_argument("--mode", choices=["inference", "train"], default="inference")
+    parser.add_argument("--memory-db")
+    parser.add_argument("--memory-version", type=int)
     parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
 
 
@@ -142,6 +146,8 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         max_candidates=args.max_candidates,
         max_repairs=args.max_repairs,
         mode=args.mode,
+        memory_db=args.memory_db,
+        memory_version=args.memory_version,
         allow_skip_missing_tools=args.allow_skip_missing_tools,
     )
 
@@ -284,11 +290,19 @@ def _cmd_bench_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_memory_list(args: argparse.Namespace) -> int:
-    _ = args
+    config = RunConfig.from_env(memory_db=args.memory_db)
+    store = MemoryStore(config.memory_db_path)
+    base = store.ensure_base_version()
+    versions = store.list_versions()
     print(
         json.dumps(
-            {"versions": [], "message": "No evidence-gated memory store has been initialized."},
+            {
+                "memory_db_path": config.memory_db_path.as_posix(),
+                "base_version_id": base.id,
+                "versions": [version.model_dump(mode="json") for version in versions],
+            },
             indent=2,
+            sort_keys=True,
         )
     )
     return 0
