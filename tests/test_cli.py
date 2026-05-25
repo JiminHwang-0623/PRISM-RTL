@@ -104,6 +104,10 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert "127.0.0.1" not in captured
     assert payload["readiness"] == "ready"
     assert payload["clone_smoke_ready"] is True
+    assert payload["support_context"]["prism_version"] == __version__
+    assert payload["support_context"]["git"]["is_worktree"] is True
+    assert "commit" in payload["support_context"]["git"]
+    assert str(Path.cwd()) not in captured
     assert payload["required_path_summary"]["missing"] == 0
     assert required_paths["LICENSE"]["present"] is True
     assert required_paths["docs/ci/github-actions.yml"]["present"] is True

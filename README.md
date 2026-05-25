@@ -109,6 +109,10 @@ uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 
 The doctor output is JSON. A no-secret clone is ready when `readiness` is
 `ready`, `clone_smoke_ready` is `true`, and `smoke_summary.fail` is `0`.
+The `support_context` object is safe to paste into an issue: it records the
+installed PRISM-RTL version, Python/platform summary, `uv`/`git` availability,
+and current git commit/status without echoing the workspace path, home
+directory, API keys, or endpoint URLs.
 The required-path checks include package metadata, `LICENSE`, examples,
 benchmark manifests, and the public CI recipe. `doctor --run-smoke` executes
 the shortest fake-provider harness run, audits the generated run, audits a

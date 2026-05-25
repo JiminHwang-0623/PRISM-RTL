@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import platform
+import shutil
+import subprocess
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -7,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from prism_rtl import __version__
 from prism_rtl.audit import audit_run_directory
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
@@ -22,6 +27,7 @@ RepositoryReadiness = Literal[
     "ready", "missing_required_paths", "missing_smoke_dependency", "smoke_failed"
 ]
 SmokeStatus = Literal["pass", "fail"]
+GitStatus = Literal["clean", "dirty", "unavailable"]
 
 REQUIRED_PUBLIC_PATHS = (
     "pyproject.toml",
@@ -136,9 +142,27 @@ class SmokeCheckIR(PrismBaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+class GitSupportContextIR(PrismBaseModel):
+    is_worktree: bool
+    branch: str | None = None
+    commit: str | None = None
+    status: GitStatus = "unavailable"
+
+
+class SupportContextIR(PrismBaseModel):
+    prism_version: str
+    python_version: str
+    platform_system: str
+    platform_machine: str
+    uv_available: bool
+    git_available: bool
+    git: GitSupportContextIR
+
+
 class RepositoryDoctorReportIR(PrismBaseModel):
     readiness: RepositoryReadiness
     clone_smoke_ready: bool
+    support_context: SupportContextIR
     required_paths: list[RepositoryPathCheckIR]
     required_path_summary: dict[str, int]
     provider_report: ProviderDoctorReportIR
@@ -181,6 +205,7 @@ def repository_doctor_report(
             smoke_failed=smoke_summary["fail"] > 0,
         ),
         clone_smoke_ready=clone_smoke_ready,
+        support_context=_support_context(root_path),
         required_paths=required_paths,
         required_path_summary={
             "present": path_counts["present"],
@@ -194,6 +219,53 @@ def repository_doctor_report(
         smoke_checks=smoke_checks,
         optional_followups=_optional_followups(provider_report),
     )
+
+
+def _support_context(root_path: Path) -> SupportContextIR:
+    return SupportContextIR(
+        prism_version=__version__,
+        python_version=".".join(str(part) for part in sys.version_info[:3]),
+        platform_system=platform.system() or "unknown",
+        platform_machine=platform.machine() or "unknown",
+        uv_available=shutil.which("uv") is not None,
+        git_available=shutil.which("git") is not None,
+        git=_git_support_context(root_path),
+    )
+
+
+def _git_support_context(root_path: Path) -> GitSupportContextIR:
+    if shutil.which("git") is None:
+        return GitSupportContextIR(is_worktree=False)
+    is_worktree = _git_output(root_path, "rev-parse", "--is-inside-work-tree")
+    if is_worktree != "true":
+        return GitSupportContextIR(is_worktree=False)
+
+    commit = _git_output(root_path, "rev-parse", "HEAD")
+    branch = _git_output(root_path, "branch", "--show-current")
+    status_output = _git_output(root_path, "status", "--porcelain")
+    return GitSupportContextIR(
+        is_worktree=True,
+        branch=branch or None,
+        commit=commit if commit and len(commit) == 40 else None,
+        status="dirty" if status_output else "clean",
+    )
+
+
+def _git_output(root_path: Path, *args: str) -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=root_path,
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
 
 
 def _path_check(root: Path, relative_path: str) -> RepositoryPathCheckIR:

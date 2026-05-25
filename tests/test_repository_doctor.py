@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from prism_rtl import __version__
 from prism_rtl.doctor import SmokeCheckIR, repository_doctor_report
 
 
@@ -49,6 +50,34 @@ def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
     assert ["uv", "run", "prism", "--version"] in report.no_secret_smoke_commands
     for command_group in ("providers", "tools", "bench", "memory", "evolve"):
         assert ["uv", "run", "prism", command_group] in report.no_secret_smoke_commands
+
+
+def test_repository_doctor_reports_redacted_support_context() -> None:
+    report = repository_doctor_report()
+
+    assert report.support_context.prism_version == __version__
+    assert report.support_context.python_version
+    assert report.support_context.platform_system
+    assert report.support_context.platform_machine
+    assert isinstance(report.support_context.uv_available, bool)
+    assert isinstance(report.support_context.git_available, bool)
+    assert report.support_context.git.is_worktree is True
+    assert report.support_context.git.status in {"clean", "dirty"}
+    assert report.support_context.git.commit is not None
+    assert len(report.support_context.git.commit) == 40
+
+    payload = report.model_dump_json()
+    assert str(Path.cwd()) not in payload
+    assert str(Path.home()) not in payload
+
+
+def test_repository_doctor_support_context_handles_non_git_roots(tmp_path: Path) -> None:
+    report = repository_doctor_report(tmp_path)
+
+    assert report.support_context.git.is_worktree is False
+    assert report.support_context.git.branch is None
+    assert report.support_context.git.commit is None
+    assert report.support_context.git.status == "unavailable"
 
 
 def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_path: Path) -> None:
