@@ -3,6 +3,45 @@ from __future__ import annotations
 from pathlib import Path
 
 
+def test_env_example_documents_runtime_environment() -> None:
+    env_example = Path(".env.example").read_text(encoding="utf-8")
+    assignments = {
+        line.split("=", 1)[0]: line.split("=", 1)[1]
+        for line in env_example.splitlines()
+        if line and not line.startswith("#") and "=" in line
+    }
+
+    expected = {
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "PRISM_OPENAI_MODEL",
+        "PRISM_ANTHROPIC_MODEL",
+        "PRISM_LOCAL_BASE_URL",
+        "PRISM_LOCAL_API_KEY",
+        "PRISM_LOCAL_MODEL",
+        "PRISM_DEFAULT_PROVIDER",
+        "PRISM_RUN_ROOT",
+        "PRISM_MEMORY_DB",
+        "PRISM_MEMORY_VERSION",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "PRISM_SYNTH_LINK_LIBRARY",
+        "PRISM_SYNTH_CLOCK_PERIOD_NS",
+    }
+
+    assert expected.issubset(assignments)
+    assert assignments["PRISM_DEFAULT_PROVIDER"] == "fake"
+    assert "Blank optional values are treated as unset" in env_example
+
+
+def test_public_readmes_explain_env_example_and_memory_config() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert ".env.example" in readme
+        assert "PRISM_DEFAULT_PROVIDER=fake" in readme
+        assert "PRISM_MEMORY_DB" in readme
+        assert "PRISM_MEMORY_VERSION" in readme
+
+
 def test_readme_explains_doctor_smoke_readiness_fields() -> None:
     readme = Path("README.md").read_text(encoding="utf-8")
 

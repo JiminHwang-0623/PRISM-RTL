@@ -1,8 +1,52 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from prism_rtl.config import RunConfig
+
+
+def test_run_config_ignores_blank_environment_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "PRISM_DEFAULT_PROVIDER",
+        "PRISM_LOCAL_BASE_URL",
+        "PRISM_MEMORY_DB",
+        "PRISM_MEMORY_VERSION",
+        "PRISM_OPENAI_MODEL",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "PRISM_SYNTH_LINK_LIBRARY",
+        "PRISM_SYNTH_CLOCK_PERIOD_NS",
+    ):
+        monkeypatch.setenv(name, "")
+
+    config = RunConfig.from_env()
+    openai_config = RunConfig.from_env(provider="openai")
+
+    assert config.provider == "fake"
+    assert config.base_url is None
+    assert config.memory_db is None
+    assert config.memory_version is None
+    assert config.memory_db_path == Path("runs/prism_memory.sqlite")
+    assert config.synthesis_target_library is None
+    assert config.synthesis_link_library is None
+    assert config.synthesis_clock_period_ns is None
+    assert openai_config.model == "gpt-5.5"
+
+
+def test_run_config_reads_memory_settings_from_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRISM_MEMORY_DB", "/tmp/prism-memory.sqlite")
+    monkeypatch.setenv("PRISM_MEMORY_VERSION", "3")
+
+    config = RunConfig.from_env()
+
+    assert config.memory_db == "/tmp/prism-memory.sqlite"
+    assert config.memory_version == 3
+    assert config.memory_db_path == Path("/tmp/prism-memory.sqlite")
 
 
 def test_run_config_reads_synthesis_settings_from_env(

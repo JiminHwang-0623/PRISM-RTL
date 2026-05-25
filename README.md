@@ -27,6 +27,24 @@ uv run pytest
 
 Python 3.11 or newer is required.
 
+## Configuration
+
+`.env.example` documents the runtime environment variables PRISM-RTL understands.
+Copy it or source selected lines when you need persistent local defaults. The example
+keeps `PRISM_DEFAULT_PROVIDER=fake` so a fresh clone stays no-secret by default, and
+blank optional values are treated as unset.
+
+The main knobs are:
+
+- Provider keys and models: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+  `PRISM_OPENAI_MODEL`, `PRISM_ANTHROPIC_MODEL`, `PRISM_LOCAL_BASE_URL`,
+  `PRISM_LOCAL_API_KEY`, and `PRISM_LOCAL_MODEL`.
+- Run and memory paths: `PRISM_RUN_ROOT`, `PRISM_MEMORY_DB`, and
+  `PRISM_MEMORY_VERSION`. If `PRISM_MEMORY_DB` is unset, memory defaults to
+  `runs/prism_memory.sqlite`.
+- Commercial backend inputs: `PRISM_SYNTH_TARGET_LIBRARY`,
+  `PRISM_SYNTH_LINK_LIBRARY`, and `PRISM_SYNTH_CLOCK_PERIOD_NS`.
+
 ## Quickstart
 
 Run the no-license fake tool flow:

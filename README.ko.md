@@ -27,6 +27,24 @@ uv run pytest
 
 Python 3.11 이상이 필요합니다.
 
+## 설정
+
+`.env.example`은 PRISM-RTL이 읽는 runtime 환경 변수를 문서화합니다. 지속적인 로컬
+기본값이 필요하면 파일을 복사하거나 필요한 줄만 source하면 됩니다. 예시는 fresh
+clone이 secret 없이 동작하도록 `PRISM_DEFAULT_PROVIDER=fake`를 유지하며, 빈 optional
+값은 unset으로 처리합니다.
+
+주요 설정은 다음과 같습니다.
+
+- Provider key와 model: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+  `PRISM_OPENAI_MODEL`, `PRISM_ANTHROPIC_MODEL`, `PRISM_LOCAL_BASE_URL`,
+  `PRISM_LOCAL_API_KEY`, `PRISM_LOCAL_MODEL`.
+- Run/memory 경로: `PRISM_RUN_ROOT`, `PRISM_MEMORY_DB`,
+  `PRISM_MEMORY_VERSION`. `PRISM_MEMORY_DB`가 unset이면 memory는
+  `runs/prism_memory.sqlite`를 사용합니다.
+- Commercial backend 입력: `PRISM_SYNTH_TARGET_LIBRARY`,
+  `PRISM_SYNTH_LINK_LIBRARY`, `PRISM_SYNTH_CLOCK_PERIOD_NS`.
+
 ## 빠른 실행
 
 외부 EDA 라이선스 없이 fake tool flow를 실행할 수 있습니다.
