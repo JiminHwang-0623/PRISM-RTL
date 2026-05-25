@@ -12,6 +12,7 @@ from prism_rtl.experiments.reports import PriorClaimIR, PriorReproductionIR, Sou
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.task import HardwareContractIR, PortIR, ProgramTaskIR
+from prism_rtl.reports.html import render_html
 
 ImportCaseStatus = Literal[
     "ready",
@@ -90,6 +91,7 @@ class BenchmarkImportRunIR(PrismBaseModel):
     lock_path: str | None = None
     import_manifest_path: str
     report_path: str
+    report_html_path: str
     summary: BenchmarkImportSummaryIR
     cases: list[ImportedBenchmarkCaseIR]
 
@@ -147,6 +149,7 @@ def import_benchmark_manifest(
     run_dir.mkdir(parents=True, exist_ok=True)
     import_manifest_path = run_dir / "import_manifest.json"
     report_path = run_dir / "report.md"
+    report_html_path = run_dir / "report.html"
     result = BenchmarkImportRunIR(
         manifest_id=collection.manifest_id,
         import_id=import_id,
@@ -156,11 +159,17 @@ def import_benchmark_manifest(
         lock_path=collection.lock_path,
         import_manifest_path=import_manifest_path.as_posix(),
         report_path=report_path.as_posix(),
+        report_html_path=report_html_path.as_posix(),
         summary=_summary(collection.cases),
         cases=collection.cases,
     )
+    report_markdown = render_benchmark_import_markdown(result)
     import_manifest_path.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    report_path.write_text(render_benchmark_import_markdown(result), encoding="utf-8")
+    report_path.write_text(report_markdown, encoding="utf-8")
+    report_html_path.write_text(
+        render_html(report_markdown, title=f"PRISM-RTL Benchmark Import: {result.manifest_id}"),
+        encoding="utf-8",
+    )
     return result
 
 

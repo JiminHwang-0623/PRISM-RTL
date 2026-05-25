@@ -39,11 +39,16 @@ def test_benchmark_split_policy_is_deterministic_and_gates_memory(
 
     split_manifest = Path(first.split_manifest_path)
     report = Path(first.report_path)
+    report_html = Path(first.report_html_path)
     assert split_manifest.exists()
     assert report.exists()
+    assert report_html.exists()
     payload = json.loads(split_manifest.read_text(encoding="utf-8"))
     assert payload["policy"]["memory_writes_allowed"]["holdout"] is False
     assert "Memory writes are allowed only for `train`" in report.read_text(encoding="utf-8")
+    html = report_html.read_text(encoding="utf-8")
+    assert "<table>" in html
+    assert 'class="status-holdout"' in html
 
 
 def test_benchmark_split_rejects_ratios_that_do_not_sum_to_one(tmp_path: Path) -> None:

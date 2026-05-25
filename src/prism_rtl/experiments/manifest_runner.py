@@ -18,6 +18,7 @@ from prism_rtl.experiments.reports import (
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.reports.html import render_html
 
 
 class BenchmarkRunIR(PrismBaseModel):
@@ -25,6 +26,7 @@ class BenchmarkRunIR(PrismBaseModel):
     run_id: str
     run_dir: str
     report_path: str
+    report_html_path: str
     success_matrix_path: str
     rows: list[SuccessMatrixRowIR]
 
@@ -75,13 +77,20 @@ def run_benchmark_manifest(
     report = BenchmarkReportIR(manifest_id=manifest_id, run_id=run_id, rows=rows)
     success_matrix_path = run_dir / "success_matrix.json"
     report_path = run_dir / "report.md"
+    report_html_path = run_dir / "report.html"
+    report_markdown = render_success_matrix_markdown(report)
     success_matrix_path.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    report_path.write_text(render_success_matrix_markdown(report), encoding="utf-8")
+    report_path.write_text(report_markdown, encoding="utf-8")
+    report_html_path.write_text(
+        render_html(report_markdown, title=f"PRISM-RTL Benchmark Report: {manifest_id}"),
+        encoding="utf-8",
+    )
     return BenchmarkRunIR(
         manifest_id=manifest_id,
         run_id=run_id,
         run_dir=run_dir.as_posix(),
         report_path=report_path.as_posix(),
+        report_html_path=report_html_path.as_posix(),
         success_matrix_path=success_matrix_path.as_posix(),
         rows=rows,
     )

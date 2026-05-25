@@ -10,12 +10,15 @@ uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-
 uv run prism bench report runs/<bench_run_id>
 ```
 
-Each benchmark import writes an `import_manifest.json` and `report.md` under
-`runs/<import_id>/`. The import report separates ready local seed tasks from external
-cases that still need an ignored upstream checkout or a PRISM task manifest.
+Each benchmark import writes an `import_manifest.json`, `report.md`, and `report.html`
+under `runs/<import_id>/`. The import report separates ready local seed tasks from
+external cases that still need an ignored upstream checkout or a PRISM task manifest.
 
-Each benchmark split writes a deterministic `split_manifest.json` and `report.md`
-under `runs/<split_id>/`. Use train cases for memory or prompt-evolution experiments;
-keep validation and holdout cases frozen for inference-mode evaluation.
+Each benchmark split writes a deterministic `split_manifest.json`, `report.md`, and
+`report.html` under `runs/<split_id>/`. Use train cases for memory or prompt-evolution
+experiments; keep validation and holdout cases frozen for inference-mode evaluation.
 
-Each benchmark run writes a `success_matrix.json` and `report.md` under `runs/<bench_run_id>/`. Do not commit cloned benchmark repositories, proprietary tool outputs, raw waveforms, or large generated run trees. Commit only metadata, task manifests, summarized evidence, and reproducible instructions.
+Each benchmark run writes a `success_matrix.json`, `report.md`, and `report.html` under
+`runs/<bench_run_id>/`. Do not commit cloned benchmark repositories, proprietary tool
+outputs, raw waveforms, or large generated run trees. Commit only metadata, task
+manifests, summarized evidence, and reproducible instructions.

@@ -58,6 +58,7 @@ def test_cli_bench_import_writes_metadata_run(
     assert payload["summary"]["pending_cases"] == 5
     assert Path(payload["import_manifest_path"]).exists()
     assert Path(payload["report_path"]).exists()
+    assert Path(payload["report_html_path"]).exists()
 
 
 def test_cli_bench_split_writes_split_manifest(
@@ -86,6 +87,7 @@ def test_cli_bench_split_writes_split_manifest(
     assert payload["summary"]["holdout_cases"] == 1
     assert Path(payload["split_manifest_path"]).exists()
     assert Path(payload["report_path"]).exists()
+    assert Path(payload["report_html_path"]).exists()
 
 
 def test_cli_bench_run_writes_matrix(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

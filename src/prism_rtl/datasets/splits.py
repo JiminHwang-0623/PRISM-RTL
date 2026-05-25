@@ -9,6 +9,7 @@ from pydantic import Field
 
 from prism_rtl.datasets.importer import ImportedBenchmarkCaseIR, collect_benchmark_cases
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash
+from prism_rtl.reports.html import render_html
 
 SplitName = Literal["train", "validation", "holdout"]
 
@@ -61,6 +62,7 @@ class BenchmarkSplitRunIR(PrismBaseModel):
     lock_path: str | None = None
     split_manifest_path: str
     report_path: str
+    report_html_path: str
     policy: SplitPolicyIR
     summary: BenchmarkSplitSummaryIR
     cases: list[BenchmarkSplitCaseIR]
@@ -96,6 +98,7 @@ def split_benchmark_manifest(
     run_dir.mkdir(parents=True, exist_ok=True)
     split_manifest_path = run_dir / "split_manifest.json"
     report_path = run_dir / "report.md"
+    report_html_path = run_dir / "report.html"
     result = BenchmarkSplitRunIR(
         manifest_id=collection.manifest_id,
         split_id=split_id,
@@ -105,12 +108,18 @@ def split_benchmark_manifest(
         lock_path=collection.lock_path,
         split_manifest_path=split_manifest_path.as_posix(),
         report_path=report_path.as_posix(),
+        report_html_path=report_html_path.as_posix(),
         policy=policy,
         summary=_summary(assigned),
         cases=assigned,
     )
+    report_markdown = render_benchmark_split_markdown(result)
     split_manifest_path.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
-    report_path.write_text(render_benchmark_split_markdown(result), encoding="utf-8")
+    report_path.write_text(report_markdown, encoding="utf-8")
+    report_html_path.write_text(
+        render_html(report_markdown, title=f"PRISM-RTL Benchmark Split: {result.manifest_id}"),
+        encoding="utf-8",
+    )
     return result
 
 

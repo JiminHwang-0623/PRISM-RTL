@@ -96,17 +96,22 @@ uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-
 uv run prism bench report runs/<bench_run_id>
 ```
 
-Benchmark imports write `import_manifest.json` and `report.md` under `runs/<import_id>/`.
+Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` under
+`runs/<import_id>/`.
 The import step records local task hashes, hardware contracts, source license/citation
 metadata, leakage labels, and pending external checkout status without copying upstream
 repositories into Git.
 
-Benchmark splits write `split_manifest.json` and `report.md` under `runs/<split_id>/`.
+Benchmark splits write `split_manifest.json`, `report.md`, and `report.html` under
+`runs/<split_id>/`.
 The default policy is deterministic for the manifest and seed: train cases may feed
 future memory or prompt-evolution proposals, while validation and holdout cases are
 reserved for frozen inference-mode evaluation.
 
-Benchmark runs write `success_matrix.json` and `report.md`. Reports separate prior claims, prior reproduction, direct baseline results, and PRISM results so that each case has an evidence gate such as `parse`, `compile`, `elaborate`, `sim_gold`, `assert`, `synth`, or `ppa_target`.
+Benchmark runs write `success_matrix.json`, `report.md`, and `report.html`. Reports
+separate prior claims, prior reproduction, direct baseline results, and PRISM results
+so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
+`sim_gold`, `assert`, `synth`, or `ppa_target`.
 
 ## Architecture
 

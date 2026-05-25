@@ -16,8 +16,10 @@ def test_benchmark_import_stages_local_and_external_metadata(tmp_path: Path) -> 
 
     import_manifest = Path(result.import_manifest_path)
     report = Path(result.report_path)
+    report_html = Path(result.report_html_path)
     assert import_manifest.exists()
     assert report.exists()
+    assert report_html.exists()
     assert result.summary.total_cases == 8
     assert result.summary.ready_cases == 3
     assert result.summary.pending_cases == 5
@@ -46,3 +48,6 @@ def test_benchmark_import_stages_local_and_external_metadata(tmp_path: Path) -> 
     payload = json.loads(import_manifest.read_text(encoding="utf-8"))
     assert payload["summary"]["ready_cases"] == 3
     assert "No external source code is copied" in report.read_text(encoding="utf-8")
+    html = report_html.read_text(encoding="utf-8")
+    assert "<table>" in html
+    assert "PRISM-RTL Benchmark Import: professor_seed" in html
