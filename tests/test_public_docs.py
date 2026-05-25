@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def test_readme_explains_doctor_smoke_readiness_fields() -> None:
+    readme = Path("README.md").read_text(encoding="utf-8")
+
+    expected_fragments = [
+        "clone_smoke_ready",
+        "smoke_summary",
+        "readiness",
+        "smoke_failed",
+        "no_secret_smoke_commands",
+        "fake evidence",
+    ]
+
+    for fragment in expected_fragments:
+        assert fragment in readme
+
+
+def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
+    readme = Path("README.ko.md").read_text(encoding="utf-8")
+
+    expected_fragments = [
+        "clone_smoke_ready",
+        "smoke_summary",
+        "readiness",
+        "smoke_failed",
+        "no_secret_smoke_commands",
+        "fake evidence",
+    ]
+
+    for fragment in expected_fragments:
+        assert fragment in readme
