@@ -24,6 +24,7 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["gcd_dry_run"].status == "pass"
     assert by_name["gcd_dry_run"].details["verdict"] == "pass"
     assert Path(str(by_name["gcd_dry_run"].details["report_path"])).exists()
+    assert Path(str(by_name["gcd_dry_run"].details["report_html_path"])).exists()
     assert by_name["chstone_import"].status == "pass"
     assert by_name["chstone_import"].details["total_cases"] == 1
     assert Path(str(by_name["chstone_import"].details["report_path"])).exists()

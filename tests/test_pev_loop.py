@@ -25,6 +25,8 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     run_dir = Path(result.run_dir)
     assert result.verdict == "pass"
     assert (run_dir / "report.md").exists()
+    assert (run_dir / "report.html").exists()
+    assert result.report_html_path == (run_dir / "report.html").as_posix()
     assert (run_dir / "episode.json").exists()
     assert (run_dir / "artifacts.json").exists()
     assert (run_dir / "telemetry.jsonl").exists()

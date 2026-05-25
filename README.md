@@ -42,6 +42,7 @@ Each run writes an ignored directory under `runs/<run_id>/` with:
 - `artifacts.json`
 - `telemetry.jsonl`
 - `report.md`
+- `report.html`
 - candidate workspaces with executable reasoning checks, RTL, and testbench artifacts
 
 Inspect a task without running the harness:

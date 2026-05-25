@@ -43,6 +43,7 @@ from prism_rtl.memory.models import MemoryPromotionRunIR, MemorySnapshotIR
 from prism_rtl.memory.sqlite_store import MemoryStore
 from prism_rtl.memory.write_gate import MemoryWriteGate
 from prism_rtl.reasoning.templates import write_reasoning_artifacts
+from prism_rtl.reports.html import render_html
 from prism_rtl.reports.markdown import render_run_report
 
 T = TypeVar("T", bound=PrismBaseModel)
@@ -53,6 +54,7 @@ class RunResult:
     run_id: str
     run_dir: str
     report_path: str
+    report_html_path: str
     state_hash: str
     verdict: str
     memory_db_path: str | None = None
@@ -605,9 +607,17 @@ class TeamLeader:
         workspace.write_json("state.json", run_state.state)
         report = render_run_report(task, run_state.state, episodes)
         report_path = workspace.write_text("report.md", report)
+        report_html_path = workspace.write_text(
+            "report.html",
+            render_html(report, title=f"PRISM-RTL Run Report: {task.task_id}"),
+        )
         telemetry.record(
             "run_completed",
-            {"state_hash": run_state.state.state_hash, "report": report_path.as_posix()},
+            {
+                "state_hash": run_state.state.state_hash,
+                "report": report_path.as_posix(),
+                "report_html": report_html_path.as_posix(),
+            },
         )
         final_verdict = (
             "pass"
@@ -618,6 +628,7 @@ class TeamLeader:
             run_id=workspace.run_id,
             run_dir=workspace.path.as_posix(),
             report_path=report_path.as_posix(),
+            report_html_path=report_html_path.as_posix(),
             state_hash=run_state.state.state_hash,
             verdict=final_verdict,
             memory_db_path=self.config.memory_db_path.as_posix(),

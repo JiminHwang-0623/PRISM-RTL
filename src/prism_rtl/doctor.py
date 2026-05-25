@@ -203,6 +203,7 @@ def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
             "run_id": result.run_id,
             "run_dir": result.run_dir,
             "report_path": result.report_path,
+            "report_html_path": result.report_html_path,
             "verdict": result.verdict,
             "state_hash": result.state_hash,
         }
