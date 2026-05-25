@@ -6,6 +6,20 @@ from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.program import LoopNestIR, MemoryAccessIR, ProgramAnalysisIR
 
 
+class DirectRTLFileIR(PrismBaseModel):
+    path: str
+    content: str
+
+
+class DirectRTLModelOutputIR(PrismBaseModel):
+    """Provider-facing single-shot RTL baseline output."""
+
+    candidate_id: str
+    top_module: str
+    files: list[DirectRTLFileIR] = Field(min_length=1)
+    notes: list[str] = Field(default_factory=list)
+
+
 class SourceHashEntryIR(PrismBaseModel):
     path: str
     sha256: str

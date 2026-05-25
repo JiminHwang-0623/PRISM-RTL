@@ -129,9 +129,12 @@ Benchmark runs write `success_matrix.json`, `report.md`, and `report.html`. Repo
 separate prior claims, prior reproduction, direct baseline results, and PRISM results
 so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
 `sim_gold`, `assert`, `synth`, or `ppa_target`.
-Each PRISM row also includes a redacted model telemetry summary with provider,
-model, schema, token total, and request-identifier counts; prompts, secrets, base
-URLs, and raw provider responses are not copied into benchmark reports.
+Direct baselines run before PRISM when the benchmark is not in `--dry-run` mode:
+they use a single structured model call to emit raw RTL, then reuse the same
+verification planner and tool adapter boundary as PRISM. Each direct-baseline and
+PRISM row includes a redacted model telemetry summary with provider, model,
+schema, token total, and request-identifier counts; prompts, secrets, base URLs,
+and raw provider responses are not copied into benchmark reports.
 When a split manifest is supplied, `bench run` filters to the selected split,
 records per-row memory-write permission, and preserves pending or limit-skipped
 cases as `not_attempted` rows instead of silently dropping them from the matrix.

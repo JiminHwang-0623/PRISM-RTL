@@ -42,12 +42,41 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["rows"][0]["prism_result"]["model_telemetry"]["total_tokens"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]
     assert "## Success Matrix" in report
+    assert "## Direct Baseline Telemetry" in report
     assert "## Model Telemetry" in report
     assert "| `gcd` | `unsplit` | `n/a` |" in report
     assert "| `gcd` | `2` | `fake` | `deterministic` |" in report
     assert "weak_success" in report
     assert "<table>" in report_html
     assert 'class="status-weak_success"' in report_html
+
+
+def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path) -> None:
+    result = run_benchmark_manifest(
+        "benchmarks/manifests/smoke.yaml",
+        RunConfig(
+            provider="fake",
+            dry_run=False,
+            tool_flow="fake",
+            run_root=str(tmp_path),
+            max_candidates=1,
+            max_repairs=0,
+        ),
+        limit=1,
+    )
+
+    matrix = json.loads(Path(result.success_matrix_path).read_text(encoding="utf-8"))
+    report = Path(result.report_path).read_text(encoding="utf-8")
+    direct = matrix["rows"][0]["direct_baseline"]
+
+    assert direct["status"] == "weak_success"
+    assert direct["max_gate"] == "sim_gold"
+    assert direct["run_id"] is not None
+    assert Path(direct["report_path"]).exists()
+    assert direct["model_telemetry"]["call_count"] == 1
+    assert direct["model_telemetry"]["providers"] == ["fake"]
+    assert direct["model_telemetry"]["schema_names"] == ["DirectRTLModelOutputIR"]
+    assert "| `gcd` | `1` | `fake` | `deterministic` |" in report
 
 
 def test_benchmark_manifest_run_filters_split_and_records_skips(tmp_path: Path) -> None:

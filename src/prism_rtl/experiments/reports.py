@@ -218,6 +218,23 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     lines.extend(
         [
             "",
+            "## Direct Baseline Telemetry",
+            "",
+            "| Case | Direct model calls | Providers | Models | Schemas | Total tokens |",
+            "| --- | ---: | --- | --- | --- | ---: |",
+        ]
+    )
+    for row in report.rows:
+        telemetry = row.direct_baseline.model_telemetry
+        lines.append(
+            f"| `{row.case_id}` | `{telemetry.call_count}` | "
+            f"{_list_display(telemetry.providers)} | {_list_display(telemetry.models)} | "
+            f"{_list_display(telemetry.schema_names)} | "
+            f"`{_int_display(telemetry.total_tokens)}` |"
+        )
+    lines.extend(
+        [
+            "",
             "## Model Telemetry",
             "",
             "| Case | PRISM model calls | Providers | Models | Schemas | Total tokens |",
@@ -311,6 +328,20 @@ def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
         status=result.status,
         max_gate=result.max_gate,
         evidence_confidence=result.evidence_confidence,
+        run_id=result.run_id,
+        report_path=result.report_path,
+        model_telemetry=ModelTelemetrySummaryIR(
+            call_count=result.model_call_count,
+            providers=result.model_providers,
+            models=result.models,
+            prompt_profile_versions=result.prompt_profile_versions,
+            schema_names=result.schema_names,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            total_tokens=result.total_tokens,
+            cached_tokens=result.cached_tokens,
+            request_ids_observed=result.request_ids_observed,
+        ),
         notes=result.notes,
     )
 
