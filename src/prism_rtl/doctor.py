@@ -46,6 +46,11 @@ REQUIRED_PUBLIC_PATHS = (
 NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "sync", "--locked", "--dev"),
     ("uv", "run", "prism", "--help"),
+    ("uv", "run", "prism", "providers"),
+    ("uv", "run", "prism", "tools"),
+    ("uv", "run", "prism", "bench"),
+    ("uv", "run", "prism", "memory"),
+    ("uv", "run", "prism", "evolve"),
     ("uv", "run", "prism", "doctor"),
     (
         "uv",

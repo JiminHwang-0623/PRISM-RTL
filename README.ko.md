@@ -100,7 +100,9 @@ smoke manifest import를 차례로 확인합니다. 실행된 smoke check 중 �
 실패하면 `readiness`는 `smoke_failed`가 되고 command는 nonzero로 종료됩니다.
 `no_secret_smoke_commands` 필드는 API key, external benchmark checkout,
 commercial EDA license, local model endpoint, vendored external benchmark source
-없이 fresh clone에서 동작해야 하는 명령 목록입니다. 다만 local `uv` cache가 비어
+없이 fresh clone에서 동작해야 하는 명령 목록입니다. 또한 `providers`, `tools`,
+`bench`, `memory`, `evolve`의 scoped command-group help를 포함해 nested CLI entry
+point가 계속 discoverable하도록 고정합니다. 다만 local `uv` cache가 비어
 있으면 dependency installation 과정에서 Python package를 다운로드할 수 있습니다.
 이 검사는 fake evidence만 사용합니다. 즉 clone 사용성과 artifact integrity를
 증명하지만 hardware correctness나 paper claim 증거는 아닙니다.

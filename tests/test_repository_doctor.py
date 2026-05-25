@@ -42,6 +42,13 @@ def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in report.no_secret_quality_commands
 
 
+def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
+    report = repository_doctor_report()
+
+    for command_group in ("providers", "tools", "bench", "memory", "evolve"):
+        assert ["uv", "run", "prism", command_group] in report.no_secret_smoke_commands
+
+
 def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_path: Path) -> None:
     report = repository_doctor_report(run_smoke=True, run_root=tmp_path)
     by_name = {check.name: check for check in report.smoke_checks}

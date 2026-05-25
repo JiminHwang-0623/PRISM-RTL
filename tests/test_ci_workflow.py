@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from prism_rtl.doctor import NO_SECRET_QUALITY_COMMANDS
+from prism_rtl.doctor import NO_SECRET_QUALITY_COMMANDS, NO_SECRET_SMOKE_COMMANDS
 
 
 def test_ci_workflow_runs_public_quality_gates() -> None:
@@ -24,11 +24,18 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         'prism-wheel-smoke/bin/prism" --help',
         'prism-wheel-smoke/bin/prism" doctor',
         "uv run prism --help",
+        "uv run prism providers",
+        "uv run prism tools",
+        "uv run prism bench",
+        "uv run prism memory",
+        "uv run prism evolve",
+        "uv run prism doctor",
         "uv run prism doctor --run-smoke",
         "uv run prism providers doctor",
         "uv run prism tools doctor",
         "uv run prism tools doctor --open",
         "uv run prism tools doctor --commercial",
+        "uv run prism run examples/gcd/task.yaml --dry-run --max-candidates 1",
         "uv run prism bench fetch benchmarks/sources.yaml",
         "uv run prism bench import benchmarks/manifests/professor_seed.yaml",
         "uv run prism bench import benchmarks/manifests/chstone_smoke.yaml",
@@ -62,6 +69,13 @@ def test_ci_workflow_mirrors_doctor_no_secret_quality_commands() -> None:
         assert _ci_equivalent_fragment(command) in workflow
 
 
+def test_ci_workflow_mirrors_doctor_no_secret_smoke_commands() -> None:
+    workflow = Path("docs/ci/github-actions.yml").read_text(encoding="utf-8")
+
+    for command in NO_SECRET_SMOKE_COMMANDS:
+        assert _ci_smoke_fragment(command) in workflow
+
+
 def _ci_equivalent_fragment(command: str) -> str:
     if command == "uv venv /tmp/prism-wheel-smoke":
         return 'uv venv "$RUNNER_TEMP/prism-wheel-smoke"'
@@ -71,3 +85,34 @@ def _ci_equivalent_fragment(command: str) -> str:
         suffix = command.removeprefix("/tmp/prism-wheel-smoke/bin/prism")
         return f'"$RUNNER_TEMP/prism-wheel-smoke/bin/prism"{suffix}'
     return command
+
+
+def _ci_smoke_fragment(command: tuple[str, ...]) -> str:
+    if command == (
+        "uv",
+        "run",
+        "prism",
+        "doctor",
+        "--run-smoke",
+        "--run-root",
+        "/tmp/prism-doctor-smoke",
+    ):
+        return 'uv run prism doctor --run-smoke --run-root "$RUNNER_TEMP/prism-doctor-smoke"'
+    if command == (
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "fetch",
+        "benchmarks/sources.yaml",
+        "--dest",
+        "/tmp/prism-benchmarks-external",
+        "--dry-run",
+    ):
+        return (
+            "uv run prism bench fetch benchmarks/sources.yaml --dest "
+            '"$RUNNER_TEMP/prism-benchmarks-external" --dry-run'
+        )
+    if command[-2:] == ("--run-root", "/tmp/prism-runs"):
+        return " ".join(command[:-1]) + ' "$RUNNER_TEMP/prism-runs"'
+    return " ".join(command)
