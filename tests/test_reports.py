@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from prism_rtl.config import RunConfig
+from prism_rtl.experiments.reports import model_telemetry_from_events
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.reports.html import render_html
@@ -39,3 +40,66 @@ def test_html_report_renderer_escapes_and_renders_tables() -> None:
     assert "Dangerous &lt;Title&gt;" in html
     assert "<table>" in html
     assert 'class="status-weak_success"' in html
+
+
+def test_model_telemetry_summary_redacts_to_provider_model_schema_usage() -> None:
+    summary = model_telemetry_from_events(
+        [
+            {
+                "event": "tool_evidence",
+                "payload": {
+                    "provider": "not-a-model-provider",
+                    "usage": {"total_tokens": 999},
+                },
+            },
+            {
+                "event": "model_call",
+                "payload": {
+                    "provider": "openai",
+                    "model": "gpt-test",
+                    "prompt_profile_version": "openai-program-analyzer-v1",
+                    "schema_name": "ProgramAnalysisIR",
+                    "request_id": "req_123",
+                    "usage": {
+                        "input_tokens": 11,
+                        "output_tokens": 7,
+                        "total_tokens": 18,
+                        "cached_tokens": 3,
+                    },
+                    "raw_prompt": "must not be copied",
+                },
+            },
+            {
+                "event": "model_call",
+                "payload": {
+                    "provider": "openai",
+                    "model": "gpt-test",
+                    "prompt_profile_version": "openai-planner-v1",
+                    "schema_name": "MicroarchitecturePlanSetIR",
+                    "request_id": None,
+                    "usage": {
+                        "input_tokens": 13,
+                        "output_tokens": 5,
+                        "total_tokens": 18,
+                    },
+                    "api_key": "must not be copied",
+                },
+            },
+        ]
+    )
+
+    assert summary.call_count == 2
+    assert summary.providers == ["openai"]
+    assert summary.models == ["gpt-test"]
+    assert summary.prompt_profile_versions == [
+        "openai-planner-v1",
+        "openai-program-analyzer-v1",
+    ]
+    assert summary.schema_names == ["MicroarchitecturePlanSetIR", "ProgramAnalysisIR"]
+    assert summary.input_tokens == 24
+    assert summary.output_tokens == 12
+    assert summary.total_tokens == 36
+    assert summary.cached_tokens == 3
+    assert summary.request_ids_observed == 1
+    assert "api_key" not in summary.model_dump_json()
+    assert "raw_prompt" not in summary.model_dump_json()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any, Literal, cast
 
 from pydantic import Field
@@ -60,12 +60,26 @@ class PriorReproductionIR(PrismBaseModel):
     tool_flow: Literal["commercial", "open", "fake", "unknown"] = "unknown"
 
 
+class ModelTelemetrySummaryIR(PrismBaseModel):
+    call_count: int = Field(default=0, ge=0)
+    providers: list[str] = Field(default_factory=list)
+    models: list[str] = Field(default_factory=list)
+    prompt_profile_versions: list[str] = Field(default_factory=list)
+    schema_names: list[str] = Field(default_factory=list)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+    cached_tokens: int | None = Field(default=None, ge=0)
+    request_ids_observed: int = Field(default=0, ge=0)
+
+
 class MatrixOutcomeIR(PrismBaseModel):
     status: MatrixStatus = "not_attempted"
     max_gate: str = "none"
     evidence_confidence: EvidenceConfidence = "none"
     run_id: str | None = None
     report_path: str | None = None
+    model_telemetry: ModelTelemetrySummaryIR = Field(default_factory=ModelTelemetrySummaryIR)
     notes: str = ""
 
 
@@ -107,6 +121,7 @@ def success_matrix_row(
     prism_run: Mapping[str, Any],
     episode: Mapping[str, Any],
     prior: Mapping[str, Any] | None = None,
+    model_telemetry: ModelTelemetrySummaryIR | None = None,
     split: BenchmarkSplitName | None = None,
     memory_writes_allowed: bool | None = None,
     selection_reason: str | None = None,
@@ -124,7 +139,7 @@ def success_matrix_row(
             prior_payload.get("prior_reproduction", {})
         ),
         direct_baseline=_baseline_outcome(direct_baseline),
-        prism_result=_prism_outcome(prism_run, episode),
+        prism_result=_prism_outcome(prism_run, episode, model_telemetry=model_telemetry),
     )
     row.comparison_class = _comparison_classes(row)
     row.failure_owner = _failure_owner(episode)
@@ -203,6 +218,23 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     lines.extend(
         [
             "",
+            "## Model Telemetry",
+            "",
+            "| Case | PRISM model calls | Providers | Models | Schemas | Total tokens |",
+            "| --- | ---: | --- | --- | --- | ---: |",
+        ]
+    )
+    for row in report.rows:
+        telemetry = row.prism_result.model_telemetry
+        lines.append(
+            f"| `{row.case_id}` | `{telemetry.call_count}` | "
+            f"{_list_display(telemetry.providers)} | {_list_display(telemetry.models)} | "
+            f"{_list_display(telemetry.schema_names)} | "
+            f"`{_int_display(telemetry.total_tokens)}` |"
+        )
+    lines.extend(
+        [
+            "",
             "## Evidence Scope",
             "",
             "Rows marked `weak_success` are not paper-claimable. They indicate "
@@ -220,6 +252,59 @@ def _memory_write_display(value: bool | None) -> str:
     return "yes" if value else "no"
 
 
+def model_telemetry_from_events(
+    events: Iterable[Mapping[str, Any]],
+) -> ModelTelemetrySummaryIR:
+    calls = [
+        event.get("payload")
+        for event in events
+        if event.get("event") == "model_call" and isinstance(event.get("payload"), Mapping)
+    ]
+    payloads = [call for call in calls if isinstance(call, Mapping)]
+    return ModelTelemetrySummaryIR(
+        call_count=len(payloads),
+        providers=_unique_strings(payload.get("provider") for payload in payloads),
+        models=_unique_strings(payload.get("model") for payload in payloads),
+        prompt_profile_versions=_unique_strings(
+            payload.get("prompt_profile_version") for payload in payloads
+        ),
+        schema_names=_unique_strings(payload.get("schema_name") for payload in payloads),
+        input_tokens=_sum_usage(payloads, "input_tokens"),
+        output_tokens=_sum_usage(payloads, "output_tokens"),
+        total_tokens=_sum_usage(payloads, "total_tokens"),
+        cached_tokens=_sum_usage(payloads, "cached_tokens"),
+        request_ids_observed=sum(1 for payload in payloads if payload.get("request_id")),
+    )
+
+
+def _unique_strings(values: Iterable[object]) -> list[str]:
+    return sorted({str(value) for value in values if isinstance(value, str) and value})
+
+
+def _sum_usage(payloads: Iterable[Mapping[str, Any]], key: str) -> int | None:
+    values: list[int] = []
+    for payload in payloads:
+        usage = payload.get("usage")
+        if not isinstance(usage, Mapping):
+            continue
+        value = usage.get(key)
+        if isinstance(value, int):
+            values.append(value)
+    if not values:
+        return None
+    return sum(values)
+
+
+def _list_display(values: list[str]) -> str:
+    if not values:
+        return "`none`"
+    return ", ".join(f"`{value}`" for value in values)
+
+
+def _int_display(value: int | None) -> str:
+    return "n/a" if value is None else str(value)
+
+
 def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
     return MatrixOutcomeIR(
         status=result.status,
@@ -229,7 +314,12 @@ def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
     )
 
 
-def _prism_outcome(prism_run: Mapping[str, Any], episode: Mapping[str, Any]) -> MatrixOutcomeIR:
+def _prism_outcome(
+    prism_run: Mapping[str, Any],
+    episode: Mapping[str, Any],
+    *,
+    model_telemetry: ModelTelemetrySummaryIR | None = None,
+) -> MatrixOutcomeIR:
     evidence_items = [
         evidence
         for candidate in episode.get("candidates", [])
@@ -252,6 +342,7 @@ def _prism_outcome(prism_run: Mapping[str, Any], episode: Mapping[str, Any]) -> 
         evidence_confidence=confidence,
         run_id=str(prism_run.get("run_id")) if prism_run.get("run_id") else None,
         report_path=str(prism_run.get("report_path")) if prism_run.get("report_path") else None,
+        model_telemetry=model_telemetry or ModelTelemetrySummaryIR(),
         notes=notes,
     )
 

@@ -32,9 +32,19 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["rows"][0]["direct_baseline"]["status"] == "weak_success"
     assert matrix["rows"][0]["prism_result"]["status"] == "weak_success"
     assert matrix["rows"][0]["prism_result"]["max_gate"] == "sim_gold"
+    assert matrix["rows"][0]["prism_result"]["model_telemetry"]["call_count"] == 2
+    assert matrix["rows"][0]["prism_result"]["model_telemetry"]["providers"] == ["fake"]
+    assert matrix["rows"][0]["prism_result"]["model_telemetry"]["models"] == ["deterministic"]
+    assert matrix["rows"][0]["prism_result"]["model_telemetry"]["schema_names"] == [
+        "MicroarchitecturePlanSetIR",
+        "ProgramAnalysisIR",
+    ]
+    assert matrix["rows"][0]["prism_result"]["model_telemetry"]["total_tokens"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]
     assert "## Success Matrix" in report
+    assert "## Model Telemetry" in report
     assert "| `gcd` | `unsplit` | `n/a` |" in report
+    assert "| `gcd` | `2` | `fake` | `deterministic` |" in report
     assert "weak_success" in report
     assert "<table>" in report_html
     assert 'class="status-weak_success"' in report_html

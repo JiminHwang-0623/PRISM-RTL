@@ -13,6 +13,7 @@ from prism_rtl.experiments.baselines import run_direct_baseline
 from prism_rtl.experiments.reports import (
     BenchmarkReportIR,
     SuccessMatrixRowIR,
+    model_telemetry_from_events,
     render_success_matrix_markdown,
     skipped_success_matrix_row,
     success_matrix_row,
@@ -240,6 +241,7 @@ def _run_case(
     direct_baseline = run_direct_baseline(task, case_config)
     prism_result = TeamLeader(case_config).run(task)
     episode = json.loads((Path(prism_result.run_dir) / "episode.json").read_text(encoding="utf-8"))
+    telemetry_events = _load_jsonl(Path(prism_result.run_dir) / "telemetry.jsonl")
     return success_matrix_row(
         task_path=case_path,
         task=task,
@@ -247,7 +249,22 @@ def _run_case(
         prism_run=prism_result.__dict__,
         episode=episode,
         prior=prior_rows.get(task.task_id) or prior_rows.get(case_path),
+        model_telemetry=model_telemetry_from_events(telemetry_events),
         split=split_case.split if split_case else None,
         memory_writes_allowed=split_case.memory_writes_allowed if split_case else None,
         selection_reason=split_case.selection_reason if split_case else None,
     )
+
+
+def _load_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    if not path.exists():
+        return rows
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(payload, dict):
+            rows.append(payload)
+    return rows
