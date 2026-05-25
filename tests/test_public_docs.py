@@ -44,6 +44,14 @@ def test_public_readmes_explain_env_example_and_memory_config() -> None:
         assert "PRISM_MEMORY_VERSION" in readme
 
 
+def test_public_readmes_explain_uv_install_and_locked_sync() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "https://docs.astral.sh/uv/getting-started/installation/" in readme
+        assert "uv sync --locked --dev" in readme
+        assert "uv.lock" in readme
+
+
 def test_readme_explains_doctor_smoke_readiness_fields() -> None:
     readme = Path("README.md").read_text(encoding="utf-8")
 

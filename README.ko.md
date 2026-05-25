@@ -16,16 +16,22 @@ reference program + hardware contract
 
 ## 설치
 
+`uv`가 아직 없다면 먼저 설치해야 합니다. Linux, macOS, Windows용 standalone
+installer와 package-manager 방식은
+[공식 uv 설치 가이드](https://docs.astral.sh/uv/getting-started/installation/)에서
+확인할 수 있습니다.
+
 ```bash
 git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
 cd PRISM-RTL
-uv sync
+uv sync --locked --dev
 uv run prism --help
 uv run prism doctor
 uv run pytest
 ```
 
-Python 3.11 이상이 필요합니다.
+Python 3.11 이상이 필요합니다. `uv sync --locked --dev`는 `uv.lock`을 사용하므로
+local development, smoke check, public CI recipe가 같은 dependency set을 해석합니다.
 
 ## 설정
 
