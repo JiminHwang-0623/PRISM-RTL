@@ -86,10 +86,11 @@ uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 
 Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `ready`,
 `clone_smoke_ready`가 `true`, `smoke_summary.fail`이 `0`일 때 준비된 상태로
-볼 수 있습니다. `doctor --run-smoke`는 가장 짧은 fake-provider harness run을
-실행하고, 생성된 run audit, smoke benchmark audit, `bench fetch --dry-run`
-checkout preview, `professor_seed` import, CHStone smoke manifest import를
-차례로 확인합니다. 실행된 smoke check 중 하나라도
+볼 수 있습니다. Required-path check는 package metadata, `LICENSE`, examples,
+benchmark manifests, public CI recipe를 포함합니다. `doctor --run-smoke`는 가장
+짧은 fake-provider harness run을 실행하고, 생성된 run audit, smoke benchmark
+audit, `bench fetch --dry-run` checkout preview, `professor_seed` import, CHStone
+smoke manifest import를 차례로 확인합니다. 실행된 smoke check 중 하나라도
 실패하면 `readiness`는 `smoke_failed`가 되고 command는 nonzero로 종료됩니다.
 `no_secret_smoke_commands` 필드는 API key, external benchmark checkout,
 commercial EDA license, local model endpoint, vendored external benchmark source

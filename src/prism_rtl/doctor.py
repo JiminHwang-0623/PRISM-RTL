@@ -26,6 +26,7 @@ SmokeStatus = Literal["pass", "fail"]
 REQUIRED_PUBLIC_PATHS = (
     "pyproject.toml",
     "uv.lock",
+    "LICENSE",
     "README.md",
     "README.ko.md",
     ".env.example",

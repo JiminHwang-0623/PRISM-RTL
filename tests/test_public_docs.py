@@ -49,6 +49,7 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
 
     expected_fragments = [
         "clone_smoke_ready",
+        "LICENSE",
         "smoke_summary",
         "readiness",
         "smoke_failed",
@@ -68,6 +69,7 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
 
     expected_fragments = [
         "clone_smoke_ready",
+        "LICENSE",
         "smoke_summary",
         "readiness",
         "smoke_failed",

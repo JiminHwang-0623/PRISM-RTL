@@ -95,6 +95,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert payload["readiness"] == "ready"
     assert payload["clone_smoke_ready"] is True
     assert payload["required_path_summary"]["missing"] == 0
+    assert required_paths["LICENSE"]["present"] is True
     assert required_paths["docs/ci/github-actions.yml"]["present"] is True
     assert payload["tool_smoke"]["readiness"] == "ready"
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]

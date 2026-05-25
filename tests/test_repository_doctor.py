@@ -17,6 +17,14 @@ def test_repository_doctor_marks_missing_required_paths(tmp_path: Path) -> None:
     assert report.tool_smoke.readiness == "ready"
 
 
+def test_repository_doctor_requires_public_license_file() -> None:
+    report = repository_doctor_report()
+    by_path = {row.path: row for row in report.required_paths}
+
+    assert by_path["LICENSE"].present is True
+    assert by_path["LICENSE"].kind == "file"
+
+
 def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
     report = repository_doctor_report()
 
