@@ -270,7 +270,7 @@ def test_commercial_tool_flow_executes_dc_shell_when_target_library_is_configure
     assert evidence[0].tool_name == "dc_shell"
     assert evidence[0].gate_level == "synth"
     assert evidence[0].verdict == "pass"
-    assert evidence[0].status == "current"
+    assert evidence[0].status == "paper-claimable"
     assert any(path.endswith("-dc-synth.tcl") for path in evidence[0].input_artifact_hashes)
     assert any(path.endswith("-synth.v") for path in evidence[0].output_artifact_hashes)
     assert any(path.endswith("-dc-area.rpt") for path in evidence[0].output_artifact_hashes)
@@ -326,14 +326,14 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
                 line for line in content.splitlines() if "report_verification" in line
             )
             report_path = report_line.split()[-1].strip("{}")
-            Path(report_path).write_text("verification succeeded\n", encoding="utf-8")
+            Path(report_path).write_text("Verification SUCCEEDED\n", encoding="utf-8")
         elif command[0] == "pt_shell":
             assert "read_verilog" in content
             assert "set target_library" in content
             report_line = next(line for line in content.splitlines() if "report_timing" in line)
             report_path = report_line.split()[-1].strip("{}")
             Path(report_path).write_text(
-                "data arrival time 1.0\nslack (VIOLATED) -0.12\n",
+                "data arrival time 1.0\nslack (MET) 0.12\n",
                 encoding="utf-8",
             )
         return subprocess.CompletedProcess(command, 0, "ok", "")
@@ -361,21 +361,23 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
 
     by_tool = {item.tool_name: item for item in evidence}
     assert by_tool["dc_shell"].verdict == "pass"
+    assert by_tool["dc_shell"].status == "paper-claimable"
     assert by_tool["fm_shell"].gate_level == "equiv"
     assert by_tool["fm_shell"].verdict == "pass"
-    assert by_tool["fm_shell"].status == "current"
+    assert by_tool["fm_shell"].status == "paper-claimable"
     assert by_tool["pt_shell"].gate_level == "timing"
     assert by_tool["pt_shell"].verdict == "pass"
-    assert by_tool["pt_shell"].status == "current"
+    assert by_tool["pt_shell"].status == "paper-claimable"
     assert str(by_tool["dc_shell"].metrics["synth_netlist_path"]).endswith("-synth.v")
     assert str(by_tool["dc_shell"].metrics["area_report_path"]).endswith("-dc-area.rpt")
     assert str(by_tool["dc_shell"].metrics["timing_report_path"]).endswith("-dc-timing.rpt")
     assert by_tool["dc_shell"].metrics["total_cell_area"] == 64.0
     assert by_tool["dc_shell"].metrics["worst_slack"] == 0.55
     assert by_tool["dc_shell"].metrics["timing_met"] == "true"
+    assert by_tool["fm_shell"].metrics["equivalence_passed"] == "true"
     assert str(by_tool["pt_shell"].metrics["timing_report_path"]).endswith("-pt-timing.rpt")
-    assert by_tool["pt_shell"].metrics["worst_slack"] == -0.12
-    assert by_tool["pt_shell"].metrics["timing_met"] == "false"
+    assert by_tool["pt_shell"].metrics["worst_slack"] == 0.12
+    assert by_tool["pt_shell"].metrics["timing_met"] == "true"
     assert any(
         path.endswith("-fm-equivalence.tcl") for path in by_tool["fm_shell"].input_artifact_hashes
     )
@@ -389,6 +391,115 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
         path.endswith("-pt-timing.rpt") for path in by_tool["pt_shell"].output_artifact_hashes
     )
     assert [call[0] for call in calls] == ["dc_shell", "fm_shell", "pt_shell"]
+
+
+def test_commercial_tool_flow_fails_pt_when_report_has_negative_slack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: f"/synopsys/bin/{tool}" if tool == "pt_shell" else None,
+    )
+
+    def fake_run(
+        command: list[str],
+        *,
+        cwd: Path,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, capture_output, text, check, timeout)
+        script = Path(command[command.index("-f") + 1])
+        content = script.read_text(encoding="utf-8")
+        report_line = next(line for line in content.splitlines() if "report_timing" in line)
+        report_path = report_line.split()[-1].strip("{}")
+        Path(report_path).write_text("slack (VIOLATED) -0.12\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+    netlist_path = (
+        Path(rtl.files[0].path).parent.parent / "tool_logs" / f"{rtl.candidate_id}-synth.v"
+    )
+    netlist_path.parent.mkdir(parents=True, exist_ok=True)
+    netlist_path.write_text("module synthesized; endmodule\n", encoding="utf-8")
+
+    evidence = CommercialToolAdapter(
+        [spec for spec in commercial_tool_specs() if spec.tool_name == "pt_shell"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(
+            tool_flow="commercial",
+            synthesis_target_library="/pdk/slow.db",
+            synthesis_clock_period_ns=2.5,
+        ),
+    )
+
+    assert evidence[0].tool_name == "pt_shell"
+    assert evidence[0].return_code == 0
+    assert evidence[0].verdict == "fail"
+    assert evidence[0].status == "current"
+    assert evidence[0].metrics["worst_slack"] == -0.12
+    assert evidence[0].metrics["timing_met"] == "false"
+    assert evidence[0].failure_summary
+    assert "negative worst slack" in evidence[0].failure_summary
+
+
+def test_commercial_tool_flow_fails_fm_when_report_says_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: f"/synopsys/bin/{tool}" if tool == "fm_shell" else None,
+    )
+
+    def fake_run(
+        command: list[str],
+        *,
+        cwd: Path,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, capture_output, text, check, timeout)
+        script = Path(command[command.index("-f") + 1])
+        content = script.read_text(encoding="utf-8")
+        report_line = next(line for line in content.splitlines() if "report_verification" in line)
+        report_path = report_line.split()[-1].strip("{}")
+        Path(report_path).write_text("Verification FAILED\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+    netlist_path = (
+        Path(rtl.files[0].path).parent.parent / "tool_logs" / f"{rtl.candidate_id}-synth.v"
+    )
+    netlist_path.parent.mkdir(parents=True, exist_ok=True)
+    netlist_path.write_text("module synthesized; endmodule\n", encoding="utf-8")
+
+    evidence = CommercialToolAdapter(
+        [spec for spec in commercial_tool_specs() if spec.tool_name == "fm_shell"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="commercial"),
+    )
+
+    assert evidence[0].tool_name == "fm_shell"
+    assert evidence[0].return_code == 0
+    assert evidence[0].verdict == "fail"
+    assert evidence[0].status == "current"
+    assert evidence[0].metrics["equivalence_passed"] == "false"
+    assert evidence[0].failure_summary
+    assert "equivalence failed" in evidence[0].failure_summary
 
 
 def test_open_tool_flow_executes_available_lint_compile_and_sim_tools(

@@ -6,6 +6,7 @@ from typing import Any, Literal, cast
 from pydantic import Field
 
 from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.task import ProgramTaskIR
 
@@ -465,14 +466,7 @@ def _prism_outcome(
 
 
 def _evidence_confidence(evidence_items: list[dict[str, Any]]) -> EvidenceConfidence:
-    statuses = {item.get("status") for item in evidence_items}
-    if not statuses:
-        return "none"
-    if "fake-only" in statuses:
-        return "fake-only"
-    if statuses == {"paper-claimable"}:
-        return "paper-claimable"
-    return "weak"
+    return evidence_confidence_from_statuses(item.get("status") for item in evidence_items)
 
 
 def _max_gate(evidence_items: list[dict[str, Any]]) -> str:

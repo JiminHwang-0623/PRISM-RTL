@@ -17,6 +17,7 @@ from prism_rtl.agents.verification_planner import DeterministicVerificationPlann
 from prism_rtl.config import RunConfig
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.tool_runner import adapter_for
+from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.harness.anchors import file_anchor, ir_anchor
 from prism_rtl.harness.dispatch_gate import DispatchGate
 from prism_rtl.harness.run_state import RunState
@@ -549,18 +550,10 @@ class TeamLeader:
                 and all(item.verdict in {"pass", "skip"} for item in latest_evidence)
                 else "fail"
             )
-            confidence = (
-                "paper-claimable"
-                if evidence and all(item.status == "paper-claimable" for item in evidence)
-                else "fake-only"
-                if any(item.status == "fake-only" for item in evidence)
-                else "weak"
-            )
+            confidence = evidence_confidence_from_statuses(item.status for item in evidence)
+            if confidence == "none":
+                confidence = "weak"
             review_verdict = cast(Literal["pass", "fail", "skip"], verdict)
-            evidence_confidence = cast(
-                Literal["fake-only", "weak", "paper-claimable"],
-                confidence,
-            )
             episode = CandidateEpisodeIR(
                 run_id=workspace.run_id,
                 candidate_id=plan.candidate_id,
@@ -574,7 +567,7 @@ class TeamLeader:
                 review=CandidateReviewIR(
                     candidate_id=plan.candidate_id,
                     verdict=review_verdict,
-                    evidence_confidence=evidence_confidence,
+                    evidence_confidence=confidence,
                     notes=[
                         "Evidence is fake-only; use commercial/open adapters for hardware claims."
                     ]

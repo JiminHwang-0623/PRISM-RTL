@@ -10,6 +10,7 @@ from prism_rtl.agents.rtl_generator import render_contract_stub_rtl
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
 from prism_rtl.eda.tool_runner import adapter_for
+from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.artifacts import ArtifactReferenceIR, RTLArtifactIR
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
@@ -290,14 +291,7 @@ def _safe_identifier(raw_value: str, fallback: str) -> str:
 def _evidence_confidence(
     evidence: list[ToolRunEvidenceIR],
 ) -> Literal["none", "fake-only", "weak", "paper-claimable"]:
-    statuses = {item.status for item in evidence}
-    if not statuses or statuses <= {"skipped", "stale"}:
-        return "none"
-    if "fake-only" in statuses:
-        return "fake-only"
-    if statuses <= {"paper-claimable"}:
-        return "paper-claimable"
-    return "weak"
+    return evidence_confidence_from_statuses(item.status for item in evidence)
 
 
 def _baseline_status(

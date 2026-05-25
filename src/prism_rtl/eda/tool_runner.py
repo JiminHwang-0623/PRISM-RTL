@@ -29,6 +29,11 @@ _AREA_REPORT_PATTERNS = {
     "noncombinational_area": re.compile(rf"\bNoncombinational\s+area:\s*({_NUMBER_RE})\b", re.I),
 }
 _TIMING_SLACK_RE = re.compile(rf"\bslack\s*(?:\([^)]+\))?\s+({_NUMBER_RE})\b", re.I)
+_FORMALITY_PASS_RE = re.compile(r"\bverification\s+succeeded\b", re.I)
+_FORMALITY_FAIL_RE = re.compile(
+    r"\bverification\s+failed\b|\bnon[-\s]?equivalent\b|\bfailing\s+compare\b",
+    re.I,
+)
 
 
 class EDAToolSpecIR(PrismBaseModel):
@@ -316,6 +321,7 @@ class CommercialToolAdapter(ToolAdapter):
                         )
                     )
                     continue
+                equivalence_report_path = _equivalence_report_path(rtl, log_dir)
                 evidence.append(
                     _run_tool_command(
                         spec=spec,
@@ -325,7 +331,15 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=fm_input_hashes,
                         log_dir=log_dir,
                         config=config,
-                        extra_output_paths=[_equivalence_report_path(rtl, log_dir)],
+                        extra_output_paths=[equivalence_report_path],
+                        extra_metrics={
+                            **_scripted_backend_metrics(
+                                script_path=script_path,
+                                netlist_path=netlist_path,
+                            ),
+                            "equivalence_report_path": equivalence_report_path.as_posix(),
+                        },
+                        metric_report_paths=[equivalence_report_path],
                     )
                 )
                 continue
@@ -1027,9 +1041,14 @@ def _run_tool_command(
     for report_path in metric_report_paths or []:
         if report_path.exists():
             metrics.update(_report_metrics(report_path))
-    verdict: EvidenceVerdict = "pass" if return_code == 0 else "fail"
+    report_failure_summary = (
+        _report_failure_summary(spec, metrics) if return_code == 0 and not timed_out else None
+    )
+    verdict: EvidenceVerdict = (
+        "pass" if return_code == 0 and report_failure_summary is None else "fail"
+    )
     status: EvidenceStatus = "current"
-    summary = None
+    summary = report_failure_summary
     if timed_out:
         summary = f"{spec.tool_name} timed out after {config.timeout_seconds} seconds."
     elif return_code != 0:
@@ -1039,6 +1058,8 @@ def _run_tool_command(
         ):
             verdict = "skip"
             status = "skipped"
+    if verdict == "pass":
+        status = _successful_evidence_status(spec, output_hashes, metrics)
     return ToolRunEvidenceIR(
         run_id=run_id,
         candidate_id=candidate_id,
@@ -1144,7 +1165,53 @@ def _report_metrics(report_path: Path) -> dict[str, MetricValue]:
         worst_slack = min(slack_values)
         metrics["worst_slack"] = worst_slack
         metrics["timing_met"] = _bool_metric(worst_slack >= 0.0)
+    if _FORMALITY_PASS_RE.search(content):
+        metrics["equivalence_passed"] = "true"
+    elif _FORMALITY_FAIL_RE.search(content):
+        metrics["equivalence_passed"] = "false"
     return metrics
+
+
+def _report_failure_summary(spec: EDAToolSpecIR, metrics: Mapping[str, MetricValue]) -> str | None:
+    if spec.tool_name == "pt_shell" and metrics.get("timing_met") == "false":
+        return f"PrimeTime timing report shows negative worst slack: {metrics['worst_slack']}."
+    if spec.tool_name == "fm_shell" and metrics.get("equivalence_passed") == "false":
+        return "Formality report indicates equivalence failed."
+    return None
+
+
+def _successful_evidence_status(
+    spec: EDAToolSpecIR,
+    output_hashes: Mapping[str, str],
+    metrics: Mapping[str, MetricValue],
+) -> EvidenceStatus:
+    if spec.tool_flow != "commercial":
+        return "current"
+    if spec.tool_name == "dc_shell" and all(
+        _metric_path_hashed(metrics, output_hashes, key)
+        for key in ("synth_netlist_path", "area_report_path", "timing_report_path")
+    ):
+        return "paper-claimable"
+    if (
+        spec.tool_name == "fm_shell"
+        and metrics.get("equivalence_passed") == "true"
+        and _metric_path_hashed(metrics, output_hashes, "equivalence_report_path")
+    ):
+        return "paper-claimable"
+    if (
+        spec.tool_name == "pt_shell"
+        and metrics.get("timing_met") == "true"
+        and _metric_path_hashed(metrics, output_hashes, "timing_report_path")
+    ):
+        return "paper-claimable"
+    return "current"
+
+
+def _metric_path_hashed(
+    metrics: Mapping[str, MetricValue], output_hashes: Mapping[str, str], key: str
+) -> bool:
+    value = metrics.get(key)
+    return isinstance(value, str) and value in output_hashes
 
 
 def _commercial_vcs_sim_spec() -> EDAToolSpecIR:

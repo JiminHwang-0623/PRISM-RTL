@@ -234,3 +234,49 @@ def test_benchmark_claim_readiness_blocks_weak_evidence() -> None:
     assert readiness.weak_success_cases == 1
     assert readiness.direct_baseline_attempted_cases == 1
     assert "gcd: PRISM reached sim_gold with weak evidence." in readiness.blockers
+
+
+def test_success_matrix_treats_paper_backend_with_supporting_current_evidence_as_claimable() -> (
+    None
+):
+    task = load_task("examples/gcd/task.yaml")
+
+    row = success_matrix_row(
+        task_path="examples/gcd/task.yaml",
+        task=task,
+        direct_baseline=BaselineResultIR(
+            case_id="gcd",
+            baseline="direct_prompt",
+            status="success",
+            max_gate="timing",
+            evidence_confidence="paper-claimable",
+            run_id="baseline-run",
+            model_call_count=1,
+            model_providers=["openai"],
+            models=["gpt-test"],
+            schema_names=["DirectRTLModelOutputIR"],
+        ),
+        prism_run={"verdict": "pass", "run_id": "prism-run"},
+        episode={
+            "candidates": [
+                {
+                    "evidence": [
+                        {"gate_level": "compile", "status": "current", "verdict": "pass"},
+                        {"gate_level": "sim_gold", "status": "current", "verdict": "pass"},
+                        {"gate_level": "synth", "status": "paper-claimable", "verdict": "pass"},
+                        {"gate_level": "equiv", "status": "paper-claimable", "verdict": "pass"},
+                        {"gate_level": "timing", "status": "paper-claimable", "verdict": "pass"},
+                    ]
+                }
+            ]
+        },
+    )
+
+    readiness = benchmark_claim_readiness([row])
+
+    assert row.prism_result.status == "success"
+    assert row.prism_result.max_gate == "timing"
+    assert row.prism_result.evidence_confidence == "paper-claimable"
+    assert readiness.paper_claimable is True
+    assert readiness.paper_claimable_cases == 1
+    assert readiness.blockers == []
