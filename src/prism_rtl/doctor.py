@@ -17,7 +17,9 @@ from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.llm.provider_doctor import ProviderDoctorReportIR, provider_doctor_report
 
-RepositoryReadiness = Literal["ready", "missing_required_paths", "missing_smoke_dependency"]
+RepositoryReadiness = Literal[
+    "ready", "missing_required_paths", "missing_smoke_dependency", "smoke_failed"
+]
 SmokeStatus = Literal["pass", "fail"]
 
 REQUIRED_PUBLIC_PATHS = (
@@ -38,6 +40,15 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "sync", "--locked", "--dev"),
     ("uv", "run", "prism", "--help"),
     ("uv", "run", "prism", "doctor"),
+    (
+        "uv",
+        "run",
+        "prism",
+        "doctor",
+        "--run-smoke",
+        "--run-root",
+        "/tmp/prism-doctor-smoke",
+    ),
     ("uv", "run", "prism", "providers", "doctor"),
     ("uv", "run", "prism", "tools", "doctor"),
     ("uv", "run", "prism", "run", "examples/gcd/task.yaml", "--dry-run", "--max-candidates", "1"),
@@ -82,6 +93,7 @@ class RepositoryDoctorReportIR(PrismBaseModel):
     provider_report: ProviderDoctorReportIR
     tool_smoke: ToolSmokeReadinessIR
     no_secret_smoke_commands: list[list[str]]
+    smoke_summary: dict[str, int]
     smoke_checks: list[SmokeCheckIR] = Field(default_factory=list)
     optional_followups: list[str] = Field(default_factory=list)
 
@@ -99,16 +111,22 @@ def repository_doctor_report(
     path_counts = Counter("present" if item.present else "missing" for item in required_paths)
     provider_report = provider_doctor_report()
     tool_smoke = _fake_tool_smoke()
+    smoke_checks = (
+        _run_smoke_checks(root_path=root_path, run_root=Path(run_root)) if run_smoke else []
+    )
+    smoke_summary = _smoke_summary(smoke_checks)
     clone_smoke_ready = (
         path_counts["missing"] == 0
         and _provider_ready(provider_report, "fake")
         and tool_smoke.readiness == "ready"
+        and smoke_summary["fail"] == 0
     )
     return RepositoryDoctorReportIR(
         readiness=_repository_readiness(
             missing_required_paths=path_counts["missing"],
             fake_provider_ready=_provider_ready(provider_report, "fake"),
             fake_tool_ready=tool_smoke.readiness == "ready",
+            smoke_failed=smoke_summary["fail"] > 0,
         ),
         clone_smoke_ready=clone_smoke_ready,
         required_paths=required_paths,
@@ -119,9 +137,8 @@ def repository_doctor_report(
         provider_report=provider_report,
         tool_smoke=tool_smoke,
         no_secret_smoke_commands=[list(command) for command in NO_SECRET_SMOKE_COMMANDS],
-        smoke_checks=_run_smoke_checks(root_path=root_path, run_root=Path(run_root))
-        if run_smoke
-        else [],
+        smoke_summary=smoke_summary,
+        smoke_checks=smoke_checks,
         optional_followups=_optional_followups(provider_report),
     )
 
@@ -140,12 +157,24 @@ def _repository_readiness(
     missing_required_paths: int,
     fake_provider_ready: bool,
     fake_tool_ready: bool,
+    smoke_failed: bool,
 ) -> RepositoryReadiness:
     if missing_required_paths:
         return "missing_required_paths"
     if not fake_provider_ready or not fake_tool_ready:
         return "missing_smoke_dependency"
+    if smoke_failed:
+        return "smoke_failed"
     return "ready"
+
+
+def _smoke_summary(smoke_checks: list[SmokeCheckIR]) -> dict[str, int]:
+    counts = Counter(check.status for check in smoke_checks)
+    return {
+        "fail": counts["fail"],
+        "pass": counts["pass"],
+        "total": len(smoke_checks),
+    }
 
 
 def _fake_tool_smoke() -> ToolSmokeReadinessIR:

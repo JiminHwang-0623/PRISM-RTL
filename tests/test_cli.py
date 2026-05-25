@@ -46,6 +46,15 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
         "uv",
         "run",
         "prism",
+        "doctor",
+        "--run-smoke",
+        "--run-root",
+        "/tmp/prism-doctor-smoke",
+    ] in payload["no_secret_smoke_commands"]
+    assert [
+        "uv",
+        "run",
+        "prism",
         "run",
         "examples/gcd/task.yaml",
         "--dry-run",
@@ -63,6 +72,9 @@ def test_cli_doctor_run_smoke_records_evidence(
     by_name = {check["name"]: check for check in payload["smoke_checks"]}
 
     assert result == 0
+    assert payload["clone_smoke_ready"] is True
+    assert payload["readiness"] == "ready"
+    assert payload["smoke_summary"] == {"fail": 0, "pass": 4, "total": 4}
     assert by_name["gcd_dry_run"]["status"] == "pass"
     assert "--run-root" in by_name["gcd_dry_run"]["command"]
     assert str(tmp_path / "doctor-smoke" / "gcd-run") in by_name["gcd_dry_run"]["command"]

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from prism_rtl.doctor import repository_doctor_report
+import pytest
+
+from prism_rtl.doctor import SmokeCheckIR, repository_doctor_report
 
 
 def test_repository_doctor_marks_missing_required_paths(tmp_path: Path) -> None:
@@ -20,6 +22,7 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     by_name = {check.name: check for check in report.smoke_checks}
 
     assert report.clone_smoke_ready is True
+    assert report.smoke_summary == {"fail": 0, "pass": 4, "total": 4}
     assert set(by_name) == {
         "gcd_dry_run",
         "gcd_run_audit",
@@ -48,3 +51,26 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["chstone_import"].details["total_cases"] == 1
     assert Path(str(by_name["chstone_import"].details["report_path"])).exists()
     assert Path(str(by_name["chstone_import"].details["report_html_path"])).exists()
+
+
+def test_repository_doctor_run_smoke_failure_affects_readiness(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
+        return [
+            SmokeCheckIR(
+                name="gcd_dry_run",
+                command=["uv", "run", "prism", "run", "examples/gcd/task.yaml"],
+                status="fail",
+                latency_ms=0,
+                details={"error": "intentional smoke failure"},
+            )
+        ]
+
+    monkeypatch.setattr("prism_rtl.doctor._run_smoke_checks", fake_smoke_checks)
+
+    report = repository_doctor_report(run_smoke=True, run_root=tmp_path)
+
+    assert report.clone_smoke_ready is False
+    assert report.readiness == "smoke_failed"
+    assert report.smoke_summary == {"fail": 1, "pass": 0, "total": 1}
