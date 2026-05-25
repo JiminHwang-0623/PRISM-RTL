@@ -107,6 +107,10 @@ Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 
 
 ## 검증 명령
 
+`docs/ci/github-actions.yml`에는 secret이 필요 없는 GitHub Actions workflow recipe가
+있습니다. 이 recipe는 public local quality gate를 그대로 반영하며 model API key,
+local endpoint, commercial EDA tool, 외부 benchmark checkout을 요구하지 않습니다.
+
 ```bash
 uv run ruff format .
 uv run ruff check .

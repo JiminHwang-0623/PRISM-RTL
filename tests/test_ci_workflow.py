@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+
+def test_ci_workflow_runs_public_quality_gates() -> None:
+    workflow = Path("docs/ci/github-actions.yml").read_text(encoding="utf-8")
+
+    expected_fragments = [
+        "uses: actions/checkout@v6",
+        "uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b",
+        "run: uv python install 3.11",
+        "run: uv sync --locked --dev",
+        "run: uv run ruff format --check .",
+        "run: uv run ruff check .",
+        "run: uv run mypy src tests",
+        "run: uv run pytest",
+        "uv run prism --help",
+        "uv run prism providers doctor",
+        "uv run prism tools doctor",
+        "uv run prism bench import benchmarks/manifests/chstone_smoke.yaml",
+    ]
+
+    for fragment in expected_fragments:
+        assert fragment in workflow
+
+
+def test_ci_workflow_does_not_require_secret_backed_smoke() -> None:
+    workflow = Path("docs/ci/github-actions.yml").read_text(encoding="utf-8")
+
+    forbidden_fragments = [
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "PRISM_LOCAL_BASE_URL",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "dry-call --provider openai",
+        "dry-call --provider anthropic",
+        "--tool-flow commercial",
+    ]
+
+    for fragment in forbidden_fragments:
+        assert fragment not in workflow

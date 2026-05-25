@@ -219,6 +219,11 @@ This keeps the harness replayable:
 
 ## Development
 
+The repository versions a no-secret GitHub Actions workflow recipe at
+`docs/ci/github-actions.yml`. It mirrors the public local quality gates and does
+not require model API keys, local endpoints, commercial EDA tools, or external
+benchmark checkouts.
+
 ```bash
 uv run ruff format .
 uv run ruff check .

@@ -1,0 +1,55 @@
+name: CI
+
+"on":
+  push:
+    branches:
+      - main
+      - "codex/**"
+      - "codex-*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Python quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --locked --dev
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Type check
+        run: uv run mypy src tests
+
+      - name: Test
+        run: uv run pytest
+
+      - name: Smoke CLI
+        run: |
+          uv run prism --help
+          uv run prism providers doctor
+          uv run prism tools doctor
+          uv run prism bench import benchmarks/manifests/chstone_smoke.yaml --run-root "$RUNNER_TEMP/prism-runs"
