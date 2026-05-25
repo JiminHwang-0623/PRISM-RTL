@@ -74,13 +74,14 @@ uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 The doctor output is JSON. A no-secret clone is ready when `readiness` is
 `ready`, `clone_smoke_ready` is `true`, and `smoke_summary.fail` is `0`.
 `doctor --run-smoke` executes the shortest fake-provider harness run, audits
-the generated run, audits a smoke benchmark run, and imports the CHStone smoke
-manifest. If any executed smoke check fails, `readiness` becomes `smoke_failed`
-and the command exits nonzero. The `no_secret_smoke_commands` field lists the
-commands expected to work in a fresh clone without API keys, network fetches,
-commercial EDA licenses, local model endpoints, or vendored external benchmark
-sources. These checks use fake evidence only; they prove clone usability and
-artifact integrity, not hardware-correctness or paper-claim evidence.
+the generated run, audits a smoke benchmark run, imports `professor_seed`, and
+imports the CHStone smoke manifest. If any executed smoke check fails,
+`readiness` becomes `smoke_failed` and the command exits nonzero. The
+`no_secret_smoke_commands` field lists the commands expected to work in a fresh
+clone without API keys, network fetches, commercial EDA licenses, local model
+endpoints, or vendored external benchmark sources. These checks use fake evidence
+only; they prove clone usability and artifact integrity, not hardware-correctness
+or paper-claim evidence.
 
 ## Providers
 

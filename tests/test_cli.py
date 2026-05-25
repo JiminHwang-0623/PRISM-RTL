@@ -55,6 +55,16 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
         "uv",
         "run",
         "prism",
+        "bench",
+        "import",
+        "benchmarks/manifests/professor_seed.yaml",
+        "--run-root",
+        "/tmp/prism-runs",
+    ] in payload["no_secret_smoke_commands"]
+    assert [
+        "uv",
+        "run",
+        "prism",
         "run",
         "examples/gcd/task.yaml",
         "--dry-run",
@@ -74,7 +84,7 @@ def test_cli_doctor_run_smoke_records_evidence(
     assert result == 0
     assert payload["clone_smoke_ready"] is True
     assert payload["readiness"] == "ready"
-    assert payload["smoke_summary"] == {"fail": 0, "pass": 4, "total": 4}
+    assert payload["smoke_summary"] == {"fail": 0, "pass": 5, "total": 5}
     assert by_name["gcd_dry_run"]["status"] == "pass"
     assert "--run-root" in by_name["gcd_dry_run"]["command"]
     assert str(tmp_path / "doctor-smoke" / "gcd-run") in by_name["gcd_dry_run"]["command"]
@@ -87,6 +97,12 @@ def test_cli_doctor_run_smoke_records_evidence(
         str(tmp_path / "doctor-smoke" / "bench-run") in by_name["smoke_benchmark_audit"]["command"]
     )
     assert by_name["smoke_benchmark_audit"]["details"]["audit_kind"] == "benchmark"
+    assert by_name["professor_seed_import"]["status"] == "pass"
+    assert by_name["professor_seed_import"]["details"]["total_cases"] == 8
+    assert by_name["professor_seed_import"]["details"]["ready_cases"] >= 3
+    assert by_name["professor_seed_import"]["details"]["pending_cases"] <= 5
+    assert by_name["professor_seed_import"]["details"]["invalid_cases"] == 0
+    assert Path(by_name["professor_seed_import"]["details"]["report_html_path"]).exists()
     assert by_name["chstone_import"]["status"] == "pass"
     assert by_name["chstone_import"]["details"]["total_cases"] == 1
     assert Path(by_name["chstone_import"]["details"]["report_html_path"]).exists()

@@ -22,11 +22,12 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     by_name = {check.name: check for check in report.smoke_checks}
 
     assert report.clone_smoke_ready is True
-    assert report.smoke_summary == {"fail": 0, "pass": 4, "total": 4}
+    assert report.smoke_summary == {"fail": 0, "pass": 5, "total": 5}
     assert set(by_name) == {
         "gcd_dry_run",
         "gcd_run_audit",
         "smoke_benchmark_audit",
+        "professor_seed_import",
         "chstone_import",
     }
     assert by_name["gcd_dry_run"].status == "pass"
@@ -47,6 +48,13 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["smoke_benchmark_audit"].details["audit_kind"] == "benchmark"
     assert by_name["smoke_benchmark_audit"].details["benchmark_rows"] == 1
     assert by_name["smoke_benchmark_audit"].details["nested_runs_checked"] == 1
+    assert by_name["professor_seed_import"].status == "pass"
+    assert by_name["professor_seed_import"].details["total_cases"] == 8
+    assert by_name["professor_seed_import"].details["ready_cases"] >= 3
+    assert by_name["professor_seed_import"].details["pending_cases"] <= 5
+    assert by_name["professor_seed_import"].details["invalid_cases"] == 0
+    assert Path(str(by_name["professor_seed_import"].details["report_path"])).exists()
+    assert Path(str(by_name["professor_seed_import"].details["report_html_path"])).exists()
     assert by_name["chstone_import"].status == "pass"
     assert by_name["chstone_import"].details["total_cases"] == 1
     assert Path(str(by_name["chstone_import"].details["report_path"])).exists()

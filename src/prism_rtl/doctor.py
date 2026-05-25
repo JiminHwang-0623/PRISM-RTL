@@ -30,9 +30,14 @@ REQUIRED_PUBLIC_PATHS = (
     ".env.example",
     "examples/gcd/task.yaml",
     "examples/fir_16tap/task.yaml",
+    "examples/matrix_vector_4x4/task.yaml",
     "benchmarks/sources.yaml",
     "benchmarks/lock.yaml",
+    "benchmarks/manifests/smoke.yaml",
+    "benchmarks/manifests/professor_seed.yaml",
     "benchmarks/manifests/chstone_smoke.yaml",
+    "benchmarks/tasks/chstone/sha/task.yaml",
+    "benchmarks/tasks/machsuite/aes/aes/task.yaml",
     "docs/ci/github-actions.yml",
 )
 
@@ -52,6 +57,16 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "prism", "providers", "doctor"),
     ("uv", "run", "prism", "tools", "doctor"),
     ("uv", "run", "prism", "run", "examples/gcd/task.yaml", "--dry-run", "--max-candidates", "1"),
+    (
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "import",
+        "benchmarks/manifests/professor_seed.yaml",
+        "--run-root",
+        "/tmp/prism-runs",
+    ),
     (
         "uv",
         "run",
@@ -205,7 +220,24 @@ def _run_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
         gcd_smoke,
         _run_audit_smoke("gcd_run_audit", gcd_smoke),
         _run_smoke_benchmark_audit(root_path, smoke_root / "bench-run"),
-        _run_chstone_import_smoke(root_path, smoke_root / "bench-import"),
+        _run_benchmark_import_smoke(
+            name="professor_seed_import",
+            manifest="benchmarks/manifests/professor_seed.yaml",
+            run_root=smoke_root / "bench-import-professor",
+            root_path=root_path,
+            expected_total_cases=8,
+            min_ready_cases=3,
+            max_pending_cases=5,
+        ),
+        _run_benchmark_import_smoke(
+            name="chstone_import",
+            manifest="benchmarks/manifests/chstone_smoke.yaml",
+            run_root=smoke_root / "bench-import-chstone",
+            root_path=root_path,
+            expected_total_cases=1,
+            min_ready_cases=0,
+            max_pending_cases=1,
+        ),
     ]
 
 
@@ -257,26 +289,56 @@ def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
     )
 
 
-def _run_chstone_import_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
+def _run_benchmark_import_smoke(
+    *,
+    name: str,
+    manifest: str,
+    run_root: Path,
+    root_path: Path,
+    expected_total_cases: int,
+    min_ready_cases: int,
+    max_pending_cases: int,
+) -> SmokeCheckIR:
     command = [
         "uv",
         "run",
         "prism",
         "bench",
         "import",
-        "benchmarks/manifests/chstone_smoke.yaml",
+        manifest,
         "--run-root",
         run_root.as_posix(),
     ]
     started = time.perf_counter()
     try:
         result = import_benchmark_manifest(
-            root_path / "benchmarks/manifests/chstone_smoke.yaml",
+            root_path / manifest,
             sources_path=root_path / "benchmarks/sources.yaml",
             lock_path=root_path / "benchmarks/lock.yaml",
             run_root=run_root,
         )
-        status: SmokeStatus = "pass" if result.summary.total_cases == 1 else "fail"
+        expected_summary: dict[str, int] = {
+            "total_cases": expected_total_cases,
+            "min_ready_cases": min_ready_cases,
+            "max_pending_cases": max_pending_cases,
+            "invalid_cases": 0,
+        }
+        actual_summary = {
+            "total_cases": result.summary.total_cases,
+            "ready_cases": result.summary.ready_cases,
+            "pending_cases": result.summary.pending_cases,
+            "invalid_cases": result.summary.invalid_cases,
+        }
+        status: SmokeStatus = (
+            "pass"
+            if (
+                result.summary.total_cases == expected_total_cases
+                and result.summary.ready_cases >= min_ready_cases
+                and result.summary.pending_cases <= max_pending_cases
+                and result.summary.invalid_cases == 0
+            )
+            else "fail"
+        )
         details: dict[str, Any] = {
             "manifest_id": result.manifest_id,
             "run_dir": result.run_dir,
@@ -285,13 +347,16 @@ def _run_chstone_import_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
             "report_html_path": result.report_html_path,
             "ready_cases": result.summary.ready_cases,
             "pending_cases": result.summary.pending_cases,
+            "invalid_cases": result.summary.invalid_cases,
             "total_cases": result.summary.total_cases,
+            "actual_summary": actual_summary,
+            "expected_summary": expected_summary,
         }
     except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
         status = "fail"
         details = {"error": f"{type(exc).__name__}: {exc}"}
     return SmokeCheckIR(
-        name="chstone_import",
+        name=name,
         command=command,
         status=status,
         latency_ms=int((time.perf_counter() - started) * 1000),
