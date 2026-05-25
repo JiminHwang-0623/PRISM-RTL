@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+from prism_rtl import __version__
 from prism_rtl.audit import audit_run_directory
 from prism_rtl.config import ProviderName, RunConfig, ToolFlowName
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
@@ -64,6 +65,7 @@ def _help_handler(parser: argparse.ArgumentParser) -> Callable[[argparse.Namespa
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="prism", description="PRISM-RTL program-to-RTL harness")
+    parser.add_argument("--version", action="version", version=f"prism {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     inspect_p = sub.add_parser("inspect", help="Load and validate a task manifest")

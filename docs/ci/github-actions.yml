@@ -59,11 +59,13 @@ jobs:
           uv venv "$RUNNER_TEMP/prism-wheel-smoke"
           uv pip install --python "$RUNNER_TEMP/prism-wheel-smoke/bin/python" "$WHEEL"
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --help
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --version
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor
 
       - name: Smoke CLI
         run: |
           uv run prism --help
+          uv run prism --version
           uv run prism providers
           uv run prism tools
           uv run prism bench

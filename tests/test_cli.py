@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from prism_rtl import __version__
 from prism_rtl.cli import main
 from prism_rtl.datasets.splits import split_benchmark_manifest
 
@@ -17,6 +18,15 @@ def test_cli_help_builds_all_nested_parsers(capsys: pytest.CaptureFixture[str]) 
     captured = capsys.readouterr()
     assert exc.value.code == 0
     assert "PRISM-RTL program-to-RTL harness" in captured.out
+
+
+def test_cli_version_matches_package_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    captured = capsys.readouterr()
+
+    assert exc.value.code == 0
+    assert captured.out.strip() == f"prism {__version__}"
 
 
 @pytest.mark.parametrize(
@@ -99,6 +109,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert required_paths["docs/ci/github-actions.yml"]["present"] is True
     assert payload["tool_smoke"]["readiness"] == "ready"
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
+    assert ["uv", "run", "prism", "--version"] in payload["no_secret_smoke_commands"]
     for command_group in ("providers", "tools", "bench", "memory", "evolve"):
         assert ["uv", "run", "prism", command_group] in payload["no_secret_smoke_commands"]
     assert "uv run ruff format --check ." in payload["no_secret_quality_commands"]
@@ -108,6 +119,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
         'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"'
         in payload["no_secret_quality_commands"]
     )
+    assert "/tmp/prism-wheel-smoke/bin/prism --version" in payload["no_secret_quality_commands"]
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in payload["no_secret_quality_commands"]
     assert [
         "uv",

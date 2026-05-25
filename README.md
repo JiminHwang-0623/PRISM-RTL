@@ -25,6 +25,7 @@ git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
 cd PRISM-RTL
 uv sync --locked --dev
 uv run prism --help
+uv run prism --version
 uv run prism doctor
 uv run pytest
 ```
@@ -338,6 +339,7 @@ WHEEL="$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)"
 uv venv /tmp/prism-wheel-smoke
 uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism --help
+/tmp/prism-wheel-smoke/bin/prism --version
 /tmp/prism-wheel-smoke/bin/prism doctor
 ```
 

@@ -4,11 +4,14 @@ import tomllib
 from importlib import resources
 from pathlib import Path
 
+from prism_rtl import __version__
+
 
 def test_package_metadata_exposes_prism_console_script() -> None:
     pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
 
     assert pyproject["project"]["name"] == "prism-rtl"
+    assert pyproject["project"]["version"] == __version__
     assert pyproject["project"]["requires-python"] == ">=3.11"
     assert pyproject["project"]["scripts"]["prism"] == "prism_rtl.cli:main"
 

@@ -39,12 +39,14 @@ def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
         in report.no_secret_quality_commands
     )
     assert "/tmp/prism-wheel-smoke/bin/prism --help" in report.no_secret_quality_commands
+    assert "/tmp/prism-wheel-smoke/bin/prism --version" in report.no_secret_quality_commands
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in report.no_secret_quality_commands
 
 
 def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
     report = repository_doctor_report()
 
+    assert ["uv", "run", "prism", "--version"] in report.no_secret_smoke_commands
     for command_group in ("providers", "tools", "bench", "memory", "evolve"):
         assert ["uv", "run", "prism", command_group] in report.no_secret_smoke_commands
 

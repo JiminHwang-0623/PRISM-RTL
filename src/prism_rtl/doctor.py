@@ -46,6 +46,7 @@ REQUIRED_PUBLIC_PATHS = (
 NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "sync", "--locked", "--dev"),
     ("uv", "run", "prism", "--help"),
+    ("uv", "run", "prism", "--version"),
     ("uv", "run", "prism", "providers"),
     ("uv", "run", "prism", "tools"),
     ("uv", "run", "prism", "bench"),
@@ -110,6 +111,7 @@ NO_SECRET_QUALITY_COMMANDS: tuple[str, ...] = (
     "uv venv /tmp/prism-wheel-smoke",
     'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"',
     "/tmp/prism-wheel-smoke/bin/prism --help",
+    "/tmp/prism-wheel-smoke/bin/prism --version",
     "/tmp/prism-wheel-smoke/bin/prism doctor",
 )
 
