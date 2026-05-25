@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tomllib
+from importlib import resources
 from pathlib import Path
 
 
@@ -35,8 +36,15 @@ def test_package_metadata_exposes_public_links_and_classifiers() -> None:
         "Programming Language :: Python :: 3.12",
         "Topic :: Scientific/Engineering :: Artificial Intelligence",
         "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+        "Typing :: Typed",
     }
     assert expected_classifiers.issubset(classifiers)
+
+
+def test_installed_package_declares_inline_types_for_type_checkers() -> None:
+    marker = resources.files("prism_rtl").joinpath("py.typed")
+
+    assert marker.is_file()
 
 
 def test_wheel_build_includes_prism_package() -> None:
