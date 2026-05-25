@@ -46,6 +46,22 @@ export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_OPENAI_MODEL"
 ```
 
+모델 호출 없이 provider 설정 readiness를 먼저 확인할 수 있습니다.
+
+```bash
+uv run prism providers doctor
+uv run prism providers doctor --provider openai
+```
+
+Doctor report는 설정된/누락된 환경 변수 이름과 boolean만 출력하며 API key 값이나 local
+endpoint URL은 출력하지 않습니다. Readiness가 준비된 뒤 실제 provider contract를 최소
+호출로 확인하려면 다음을 실행합니다.
+
+```bash
+uv run prism dry-call --provider openai --model gpt-5.5
+uv run prism dry-call --provider anthropic
+```
+
 API 키나 secret 값은 telemetry에 기록하지 않습니다.
 
 ## Tool Flow

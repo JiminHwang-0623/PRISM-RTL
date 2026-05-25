@@ -66,6 +66,20 @@ uv run prism run examples/gcd/task.yaml \
   --model Qwen/Qwen3-32B
 ```
 
+Check provider readiness without making a model call:
+
+```bash
+uv run prism providers doctor
+uv run prism providers doctor --provider openai
+```
+
+The doctor report includes configured/missing environment variable names and booleans only; it does not echo API key values or local endpoint URLs. To exercise the live provider contract after readiness is green, use:
+
+```bash
+uv run prism dry-call --provider openai --model gpt-5.5
+uv run prism dry-call --provider anthropic
+```
+
 Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned.
 
 ## Tool Flows

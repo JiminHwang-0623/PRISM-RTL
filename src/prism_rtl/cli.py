@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-from prism_rtl.config import RunConfig, ToolFlowName
+from prism_rtl.config import ProviderName, RunConfig, ToolFlowName
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
@@ -20,6 +20,7 @@ from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.llm.provider_doctor import provider_doctor_report
 from prism_rtl.llm.router import ProviderRouter
 from prism_rtl.memory.sqlite_store import MemoryStore
 
@@ -54,6 +55,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
     models_p = sub.add_parser("models", help="List provider configuration hints")
     models_p.set_defaults(handler=_cmd_models)
+
+    providers_p = sub.add_parser("providers", help="Provider utilities")
+    providers_sub = providers_p.add_subparsers(dest="providers_command")
+    providers_doctor_p = providers_sub.add_parser(
+        "doctor", help="Check provider configuration readiness"
+    )
+    providers_doctor_p.add_argument("--provider", choices=["openai", "anthropic", "local", "fake"])
+    providers_doctor_p.set_defaults(handler=_cmd_providers_doctor)
 
     dry_p = sub.add_parser("dry-call", help="Exercise the provider contract with a tiny schema")
     dry_p.add_argument(
@@ -224,6 +233,13 @@ def _cmd_models(args: argparse.Namespace) -> int:
             sort_keys=True,
         )
     )
+    return 0
+
+
+def _cmd_providers_doctor(args: argparse.Namespace) -> int:
+    provider = cast(ProviderName | None, args.provider)
+    result = provider_doctor_report(provider=provider)
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
 
 

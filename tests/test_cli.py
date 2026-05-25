@@ -265,6 +265,55 @@ def test_cli_memory_list_initializes_base_version(
     assert payload["versions"][0]["label"] == "base-empty"
 
 
+def test_cli_providers_doctor_reports_redacted_readiness(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-secret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic-secret")
+    monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-test")
+    monkeypatch.delenv("PRISM_LOCAL_BASE_URL", raising=False)
+    monkeypatch.delenv("PRISM_LOCAL_API_KEY", raising=False)
+    monkeypatch.delenv("PRISM_LOCAL_MODEL", raising=False)
+
+    result = main(["providers", "doctor"])
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    by_provider = {row["provider"]: row for row in payload["providers"]}
+
+    assert result == 0
+    assert "sk-test-openai-secret" not in captured
+    assert "sk-test-anthropic-secret" not in captured
+    assert payload["summary"] == {"missing_config": 1, "ready": 3}
+    assert by_provider["openai"]["readiness"] == "ready"
+    assert by_provider["openai"]["api_key_configured"] is True
+    assert by_provider["openai"]["model"] == "gpt-test"
+    assert by_provider["anthropic"]["readiness"] == "ready"
+    assert by_provider["local"]["readiness"] == "missing_config"
+    assert by_provider["local"]["missing_config"] == ["PRISM_LOCAL_BASE_URL"]
+    assert by_provider["fake"]["readiness"] == "ready"
+
+
+def test_cli_providers_doctor_filters_without_leaking_local_endpoint(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:8000/v1")
+    monkeypatch.setenv("PRISM_LOCAL_MODEL", "local-smoke")
+
+    result = main(["providers", "doctor", "--provider", "local"])
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+
+    assert result == 0
+    assert "127.0.0.1" not in captured
+    assert payload["summary"] == {"missing_config": 0, "ready": 1}
+    assert [row["provider"] for row in payload["providers"]] == ["local"]
+    assert payload["providers"][0]["readiness"] == "ready"
+    assert payload["providers"][0]["base_url_configured"] is True
+    assert payload["providers"][0]["model"] == "local-smoke"
+
+
 def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture[str]) -> None:
     result = main(["tools", "doctor", "--open"])
 
