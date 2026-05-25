@@ -249,6 +249,11 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism --help
 /tmp/prism-wheel-smoke/bin/prism --version
 /tmp/prism-wheel-smoke/bin/prism audit --help
+/tmp/prism-wheel-smoke/bin/prism providers
+/tmp/prism-wheel-smoke/bin/prism tools
+/tmp/prism-wheel-smoke/bin/prism bench
+/tmp/prism-wheel-smoke/bin/prism memory
+/tmp/prism-wheel-smoke/bin/prism evolve
 /tmp/prism-wheel-smoke/bin/prism doctor
 ```
 

@@ -128,6 +128,11 @@ def test_public_readmes_include_package_build_gate() -> None:
         assert "/prism --help" in readme
         assert "/prism --version" in readme
         assert "/prism audit --help" in readme
+        assert "/prism providers" in readme
+        assert "/prism tools" in readme
+        assert "/prism bench" in readme
+        assert "/prism memory" in readme
+        assert "/prism evolve" in readme
         assert "/prism doctor" in readme
         assert "uv run pytest tests/test_public_hygiene.py" in readme
 

@@ -61,6 +61,11 @@ jobs:
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --help
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --version
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" audit --help
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" providers
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" tools
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" bench
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" memory
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" evolve
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor
 
       - name: Smoke CLI

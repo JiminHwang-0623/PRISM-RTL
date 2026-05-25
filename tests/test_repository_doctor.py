@@ -42,6 +42,10 @@ def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
     assert "/tmp/prism-wheel-smoke/bin/prism --help" in report.no_secret_quality_commands
     assert "/tmp/prism-wheel-smoke/bin/prism --version" in report.no_secret_quality_commands
     assert "/tmp/prism-wheel-smoke/bin/prism audit --help" in report.no_secret_quality_commands
+    for command_group in ("providers", "tools", "bench", "memory", "evolve"):
+        assert (
+            f"/tmp/prism-wheel-smoke/bin/prism {command_group}" in report.no_secret_quality_commands
+        )
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in report.no_secret_quality_commands
 
 
