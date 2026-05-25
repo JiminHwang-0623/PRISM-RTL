@@ -190,6 +190,11 @@ uv run mypy src tests
 uv run pytest tests/test_public_hygiene.py
 uv run pytest
 uv build
+WHEEL="$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)"
+uv venv /tmp/prism-wheel-smoke
+uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
+/tmp/prism-wheel-smoke/bin/prism --help
+/tmp/prism-wheel-smoke/bin/prism doctor
 ```
 
 공개 문서와 예제는 fresh clone 사용자가 이해하고 실행할 수 있는 수준으로 유지합니다. private 계획, raw run tree, EDA 로그, secret, 외부 benchmark checkout은 Git에 넣지 않습니다.

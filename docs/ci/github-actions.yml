@@ -53,6 +53,14 @@ jobs:
       - name: Build package
         run: uv build
 
+      - name: Smoke built wheel
+        run: |
+          WHEEL="$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)"
+          uv venv "$RUNNER_TEMP/prism-wheel-smoke"
+          uv pip install --python "$RUNNER_TEMP/prism-wheel-smoke/bin/python" "$WHEEL"
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --help
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor
+
       - name: Smoke CLI
         run: |
           uv run prism --help

@@ -43,6 +43,10 @@ def test_public_readmes_include_package_build_gate() -> None:
     for path in (Path("README.md"), Path("README.ko.md")):
         readme = path.read_text(encoding="utf-8")
         assert "uv build" in readme
+        assert "uv pip install --python" in readme
+        assert "prism-wheel-smoke" in readme
+        assert "/prism --help" in readme
+        assert "/prism doctor" in readme
         assert "uv run pytest tests/test_public_hygiene.py" in readme
 
 

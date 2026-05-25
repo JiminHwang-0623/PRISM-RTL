@@ -302,6 +302,11 @@ uv run mypy src tests
 uv run pytest tests/test_public_hygiene.py
 uv run pytest
 uv build
+WHEEL="$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)"
+uv venv /tmp/prism-wheel-smoke
+uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
+/tmp/prism-wheel-smoke/bin/prism --help
+/tmp/prism-wheel-smoke/bin/prism doctor
 ```
 
 Public docs and examples should be understandable from a fresh clone. Keep private planning notes, raw run trees, EDA logs, secrets, and external benchmark repositories out of Git.
