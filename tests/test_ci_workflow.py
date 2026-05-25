@@ -23,6 +23,8 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "uv pip install --python",
         'prism-wheel-smoke/bin/prism" --help',
         'prism-wheel-smoke/bin/prism" audit --help',
+        'prism-wheel-smoke/bin/prism" models',
+        'prism-wheel-smoke/bin/prism" dry-call --provider fake',
         'prism-wheel-smoke/bin/prism" providers',
         'prism-wheel-smoke/bin/prism" tools',
         'prism-wheel-smoke/bin/prism" bench',
@@ -35,6 +37,8 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
             '"$RUNNER_TEMP/prism-wheel-doctor.json"'
         ),
         "uv run prism --help",
+        "uv run prism models",
+        "uv run prism dry-call --provider fake",
         "uv run prism providers",
         "uv run prism tools",
         "uv run prism bench",

@@ -134,12 +134,12 @@ executed smoke check fails,
 `no_secret_smoke_commands` field lists the commands expected to work in a fresh
 clone without API keys, external benchmark checkouts, commercial EDA licenses,
 local model endpoints, or vendored external benchmark sources. It includes
-scoped command-group help for `providers`, `tools`, `bench`, `memory`, and
-`evolve`, plus `audit --help`, so nested CLI entry points and the artifact-audit
-surface stay discoverable. Dependency
-installation may still download Python packages when the local `uv` cache is
-empty. These checks use fake evidence only; they prove clone usability and
-artifact integrity, not hardware-correctness or paper-claim evidence. The
+model-hint and fake provider dry-call checks, scoped command-group help for
+`providers`, `tools`, `bench`, `memory`, and `evolve`, plus `audit --help`, so
+provider routing, nested CLI entry points, and the artifact-audit surface stay
+discoverable. Dependency installation may still download Python packages when
+the local `uv` cache is empty. These checks use fake evidence only; they prove
+clone usability and artifact integrity, not hardware-correctness or paper-claim evidence. The
 `research_claim_readiness` object keeps that boundary explicit. It reports
 whether a non-fake provider is configured, the `professor_seed` benchmark
 manifests are present, `PRISM_SYNTH_TARGET_LIBRARY` is configured for commercial
@@ -364,6 +364,8 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism --help
 /tmp/prism-wheel-smoke/bin/prism --version
 /tmp/prism-wheel-smoke/bin/prism audit --help
+/tmp/prism-wheel-smoke/bin/prism models
+/tmp/prism-wheel-smoke/bin/prism dry-call --provider fake
 /tmp/prism-wheel-smoke/bin/prism providers
 /tmp/prism-wheel-smoke/bin/prism tools
 /tmp/prism-wheel-smoke/bin/prism bench

@@ -130,6 +130,10 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
     assert ["uv", "run", "prism", "--version"] in payload["no_secret_smoke_commands"]
     assert ["uv", "run", "prism", "audit", "--help"] in payload["no_secret_smoke_commands"]
+    assert ["uv", "run", "prism", "models"] in payload["no_secret_smoke_commands"]
+    assert ["uv", "run", "prism", "dry-call", "--provider", "fake"] in (
+        payload["no_secret_smoke_commands"]
+    )
     assert [
         "uv",
         "run",
@@ -149,6 +153,11 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     )
     assert "/tmp/prism-wheel-smoke/bin/prism --version" in payload["no_secret_quality_commands"]
     assert "/tmp/prism-wheel-smoke/bin/prism audit --help" in payload["no_secret_quality_commands"]
+    assert "/tmp/prism-wheel-smoke/bin/prism models" in payload["no_secret_quality_commands"]
+    assert (
+        "/tmp/prism-wheel-smoke/bin/prism dry-call --provider fake"
+        in payload["no_secret_quality_commands"]
+    )
     for command_group in ("providers", "tools", "bench", "memory", "evolve"):
         assert (
             f"/tmp/prism-wheel-smoke/bin/prism {command_group}"

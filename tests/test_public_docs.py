@@ -128,6 +128,8 @@ def test_public_readmes_include_package_build_gate() -> None:
         assert "/prism --help" in readme
         assert "/prism --version" in readme
         assert "/prism audit --help" in readme
+        assert "/prism models" in readme
+        assert "/prism dry-call --provider fake" in readme
         assert "/prism providers" in readme
         assert "/prism tools" in readme
         assert "/prism bench" in readme
