@@ -48,6 +48,14 @@ uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_
 
 API 키나 secret 값은 telemetry에 기록하지 않습니다.
 
+## Tool Flow
+
+- `fake`: 항상 실행 가능한 harness plumbing 검증용 flow이며 hardware correctness 또는 paper claim 증거로 쓰지 않습니다.
+- `commercial`: `vcs`가 있으면 Synopsys VCS compile과 생성된 simulation binary 실행을 기록합니다. DC/Formality/PrimeTime은 synthesis/equivalence/timing script가 준비되기 전까지 readiness evidence로 남깁니다.
+- `open`: Verilator, Icarus, `vvp`, Yosys가 있을 때 lint/compile/golden simulation/synthesis gate를 실행하고, 없는 도구는 skipped evidence로 기록합니다.
+
+`prism run`과 `prism bench run`에서는 `--timeout-seconds N`으로 외부 tool invocation 제한 시간을 지정할 수 있습니다.
+
 ## 아키텍처 메모
 
 Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 `FailureCardIR`로 정규화되고, 후보 verdict가 확정되기 전에 `max_repairs` 한도 안에서 bounded repair attempt가 기록됩니다.

@@ -161,6 +161,92 @@ class DetectOnlyToolAdapter(ToolAdapter):
         return evidence
 
 
+class CommercialToolAdapter(ToolAdapter):
+    name = "commercial-exec"
+    tool_flow: ToolFlowName = "commercial"
+
+    def __init__(self, specs: Sequence[EDAToolSpecIR] | None = None) -> None:
+        self.specs = list(specs or commercial_tool_specs())
+
+    def run(
+        self,
+        *,
+        run_id: str,
+        candidate_id: str,
+        rtl: RTLArtifactIR,
+        verification: VerificationPlanIR,
+        config: RunConfig,
+    ) -> list[ToolRunEvidenceIR]:
+        evidence: list[ToolRunEvidenceIR] = []
+        input_hashes = _input_hashes(rtl, verification)
+        log_dir = _candidate_tool_log_dir(rtl, verification)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        for spec in self.specs:
+            found = shutil.which(spec.tool_name)
+            if found is None:
+                evidence.append(
+                    _missing_tool_evidence(
+                        spec=spec,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=input_hashes,
+                        config=config,
+                    )
+                )
+                continue
+            if spec.tool_name != "vcs":
+                evidence.append(
+                    _detected_tool_evidence(
+                        spec=spec,
+                        found=found,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=input_hashes,
+                        config=config,
+                    )
+                )
+                continue
+            command = _render_command(spec, rtl, verification, log_dir)
+            compile_evidence = _run_tool_command(
+                spec=spec,
+                command=command,
+                run_id=run_id,
+                candidate_id=candidate_id,
+                input_hashes=input_hashes,
+                log_dir=log_dir,
+                config=config,
+            )
+            evidence.append(compile_evidence)
+            if compile_evidence.verdict != "pass":
+                continue
+            sim_spec = _commercial_vcs_sim_spec()
+            sim_command = _render_command(sim_spec, rtl, verification, log_dir)
+            if not _sim_output_path(rtl, log_dir, tool_flow="commercial").exists():
+                evidence.append(
+                    _missing_sim_output_evidence(
+                        spec=sim_spec,
+                        command=sim_command,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=input_hashes,
+                        config=config,
+                    )
+                )
+                continue
+            evidence.append(
+                _run_tool_command(
+                    spec=sim_spec,
+                    command=sim_command,
+                    run_id=run_id,
+                    candidate_id=candidate_id,
+                    input_hashes=input_hashes,
+                    log_dir=log_dir,
+                    config=config,
+                )
+            )
+        return evidence
+
+
 class OpenSourceToolAdapter(ToolAdapter):
     name = "open-exec"
     tool_flow: ToolFlowName = "open"
@@ -195,7 +281,10 @@ class OpenSourceToolAdapter(ToolAdapter):
                 )
                 continue
             command = _render_command(spec, rtl, verification, log_dir)
-            if spec.tool_name == "vvp" and not _sim_output_path(rtl, log_dir).exists():
+            if (
+                spec.tool_name == "vvp"
+                and not _sim_output_path(rtl, log_dir, tool_flow="open").exists()
+            ):
                 evidence.append(
                     _missing_sim_output_evidence(
                         spec=spec,
@@ -208,7 +297,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                 )
                 continue
             evidence.append(
-                _run_open_tool(
+                _run_tool_command(
                     spec=spec,
                     command=command,
                     run_id=run_id,
@@ -227,7 +316,15 @@ def commercial_tool_specs() -> list[EDAToolSpecIR]:
             tool_flow="commercial",
             tool_name="vcs",
             gate_level="compile",
-            command=["vcs", "-full64", "-sverilog", "<rtl>", "<testbench>"],
+            command=[
+                "vcs",
+                "-full64",
+                "-sverilog",
+                "-o",
+                "<sim-output>",
+                "<rtl>",
+                "<testbench>",
+            ],
             claim_scope="compile-plan",
         ),
         EDAToolSpecIR(
@@ -305,7 +402,7 @@ def tool_specs_for_flow(tool_flow: ToolFlowName) -> list[EDAToolSpecIR]:
 
 def adapter_for(config: RunConfig) -> ToolAdapter:
     if config.tool_flow == "commercial":
-        return DetectOnlyToolAdapter("commercial", commercial_tool_specs())
+        return CommercialToolAdapter()
     if config.tool_flow == "open":
         return OpenSourceToolAdapter()
     return FakeToolAdapter()
@@ -347,6 +444,48 @@ def _detection_outcome(
             f"{spec.tool_name} was detected at {found}; this adapter records readiness "
             "but does not execute the external tool yet."
         ),
+    )
+
+
+def _detected_tool_evidence(
+    *,
+    spec: EDAToolSpecIR,
+    found: str,
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    config: RunConfig,
+) -> ToolRunEvidenceIR:
+    verdict, status, return_code, summary = _detection_outcome(
+        spec, found, config.allow_skip_missing_tools
+    )
+    now = utc_now()
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=spec.command,
+        cwd=str(Path.cwd()),
+        redacted_env={},
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=now,
+        completed_at=now,
+        tool_version=None,
+        input_artifact_hashes=input_hashes,
+        metrics={
+            "available": "true",
+            "detected_path": found,
+            "claim_scope": spec.claim_scope,
+        },
+        log_digest=sha256_text(
+            stable_json_hash(spec.model_dump(mode="json")) + f":{found}:{verdict}:{status}"
+        ),
+        failure_summary=summary,
     )
 
 
@@ -403,7 +542,10 @@ def _missing_sim_output_evidence(
     verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
     status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
     return_code = None if config.allow_skip_missing_tools else 1
-    summary = "Icarus compile output was missing; vvp sim_gold execution was skipped."
+    summary = (
+        "Simulation compile output was missing; "
+        f"{spec.tool_name} {spec.gate_level} execution was skipped."
+    )
     now = utc_now()
     return ToolRunEvidenceIR(
         run_id=run_id,
@@ -441,7 +583,7 @@ def _missing_sim_output_evidence(
     )
 
 
-def _run_open_tool(
+def _run_tool_command(
     *,
     spec: EDAToolSpecIR,
     command: list[str],
@@ -490,6 +632,10 @@ def _run_open_tool(
         ),
         encoding="utf-8",
     )
+    output_hashes = {log_path.as_posix(): sha256_file(log_path)}
+    sim_output = _command_output_after_flag(command, "-o")
+    if sim_output is not None and sim_output.exists():
+        output_hashes[sim_output.as_posix()] = sha256_file(sim_output)
     verdict: EvidenceVerdict = "pass" if return_code == 0 else "fail"
     status: EvidenceStatus = "current"
     summary = None
@@ -520,7 +666,7 @@ def _run_open_tool(
         started_at=started_at,
         completed_at=completed_at,
         input_artifact_hashes=input_hashes,
-        output_artifact_hashes={log_path.as_posix(): sha256_file(log_path)},
+        output_artifact_hashes=output_hashes,
         metrics={
             "available": "true",
             "claim_scope": spec.claim_scope,
@@ -542,7 +688,7 @@ def _render_command(
     testbench_paths = _testbench_paths(verification)
     first_rtl = rtl_paths[0].as_posix() if rtl_paths else "<rtl>"
     first_testbench = testbench_paths[0].as_posix() if testbench_paths else "<testbench>"
-    sim_output = _sim_output_path(rtl, log_dir).as_posix()
+    sim_output = _sim_output_path(rtl, log_dir, tool_flow=spec.tool_flow).as_posix()
     rendered: list[str] = []
     for token in spec.command:
         if token == "<rtl>":
@@ -560,8 +706,30 @@ def _render_command(
     return rendered
 
 
-def _sim_output_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
-    return log_dir / f"{rtl.candidate_id}-icarus-sim.out"
+def _command_output_after_flag(command: list[str], flag: str) -> Path | None:
+    try:
+        flag_index = command.index(flag)
+    except ValueError:
+        return None
+    output_index = flag_index + 1
+    if output_index >= len(command):
+        return None
+    return Path(command[output_index])
+
+
+def _commercial_vcs_sim_spec() -> EDAToolSpecIR:
+    return EDAToolSpecIR(
+        tool_flow="commercial",
+        tool_name="vcs-simv",
+        gate_level="sim_gold",
+        command=["<sim-output>"],
+        claim_scope="golden-simulation",
+    )
+
+
+def _sim_output_path(rtl: RTLArtifactIR, log_dir: Path, *, tool_flow: ToolFlowName) -> Path:
+    prefix = "vcs" if tool_flow == "commercial" else "icarus"
+    return log_dir / f"{rtl.candidate_id}-{prefix}-sim.out"
 
 
 def _input_hashes(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> dict[str, str]:
@@ -609,6 +777,11 @@ def _looks_like_tool_runtime_unavailable(output: str) -> bool:
         "command not found",
         "no such file or directory",
         "permission denied",
+        "license checkout",
+        "cannot obtain license",
+        "failed to check out a license",
+        "license server",
+        "licensing error",
     ]
     return any(marker in lowered for marker in unavailable_markers)
 

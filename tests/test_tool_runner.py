@@ -11,9 +11,11 @@ from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
 from prism_rtl.eda.tool_runner import (
+    CommercialToolAdapter,
     DetectOnlyToolAdapter,
     FakeToolAdapter,
     OpenSourceToolAdapter,
+    adapter_for,
     commercial_tool_specs,
     open_tool_specs,
 )
@@ -106,6 +108,99 @@ def test_detect_only_tool_flow_detected_tools_remain_skipped(
     )
 
 
+def test_adapter_for_commercial_uses_executing_commercial_adapter() -> None:
+    adapter = adapter_for(RunConfig(tool_flow="commercial"))
+
+    assert isinstance(adapter, CommercialToolAdapter)
+
+
+def test_commercial_tool_flow_executes_vcs_compile_and_sim_then_detects_later_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: f"/synopsys/bin/{tool}",
+    )
+    calls: list[list[str]] = []
+
+    def fake_run(
+        command: list[str],
+        *,
+        cwd: Path,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, capture_output, text, check, timeout)
+        calls.append(command)
+        if command[0] == "vcs":
+            Path(command[command.index("-o") + 1]).write_text("compiled", encoding="utf-8")
+        else:
+            assert Path(command[0]).exists()
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = CommercialToolAdapter(commercial_tool_specs()).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="commercial"),
+    )
+
+    by_tool = {item.tool_name: item for item in evidence}
+    assert by_tool["vcs"].gate_level == "compile"
+    assert by_tool["vcs"].verdict == "pass"
+    assert by_tool["vcs"].status == "current"
+    assert by_tool["vcs-simv"].gate_level == "sim_gold"
+    assert by_tool["vcs-simv"].verdict == "pass"
+    assert by_tool["vcs-simv"].status == "current"
+    assert by_tool["dc_shell"].verdict == "skip"
+    assert by_tool["fm_shell"].verdict == "skip"
+    assert by_tool["pt_shell"].verdict == "skip"
+    assert by_tool["dc_shell"].metrics["available"] == "true"
+    assert "-o" in by_tool["vcs"].command
+    assert by_tool["vcs"].output_artifact_hashes
+    assert any(path.endswith("-vcs-sim.out") for path in by_tool["vcs"].output_artifact_hashes)
+    assert by_tool["vcs-simv"].output_artifact_hashes
+    assert len(calls) == 2
+
+
+def test_commercial_tool_flow_skips_vcs_sim_when_compile_output_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: "/synopsys/bin/vcs" if tool == "vcs" else None,
+    )
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "ok", ""),
+    )
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = CommercialToolAdapter(
+        [spec for spec in commercial_tool_specs() if spec.tool_name == "vcs"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="commercial", allow_skip_missing_tools=True),
+    )
+
+    by_tool = {item.tool_name: item for item in evidence}
+    assert by_tool["vcs"].verdict == "pass"
+    assert by_tool["vcs-simv"].gate_level == "sim_gold"
+    assert by_tool["vcs-simv"].verdict == "skip"
+    assert by_tool["vcs-simv"].status == "skipped"
+    assert by_tool["vcs-simv"].failure_summary
+    assert "compile output" in by_tool["vcs-simv"].failure_summary
+
+
 def test_open_tool_flow_executes_available_lint_compile_and_sim_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -154,6 +249,9 @@ def test_open_tool_flow_executes_available_lint_compile_and_sim_tools(
     assert by_tool["verilator"].status == "current"
     assert by_tool["iverilog"].verdict == "pass"
     assert by_tool["iverilog"].status == "current"
+    assert any(
+        path.endswith("-icarus-sim.out") for path in by_tool["iverilog"].output_artifact_hashes
+    )
     assert by_tool["vvp"].gate_level == "sim_gold"
     assert by_tool["vvp"].verdict == "pass"
     assert by_tool["vvp"].status == "current"

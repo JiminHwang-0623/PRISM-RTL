@@ -156,6 +156,7 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
     parser.add_argument("--mode", choices=["inference", "train"], default="inference")
     parser.add_argument("--memory-db")
     parser.add_argument("--memory-version", type=int)
+    parser.add_argument("--timeout-seconds", type=int, default=60)
     parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
 
 
@@ -172,6 +173,7 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         mode=args.mode,
         memory_db=args.memory_db,
         memory_version=args.memory_version,
+        timeout_seconds=args.timeout_seconds,
         allow_skip_missing_tools=args.allow_skip_missing_tools,
     )
 

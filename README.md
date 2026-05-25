@@ -73,7 +73,7 @@ Use `--dry-run` when you want deterministic local behavior without model calls. 
 Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
-- `commercial`: serious deployment path; exposes VCS/DC/Formality/PrimeTime command specs and records skipped evidence until licensed tools are wired for a run.
+- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available, and records DC/Formality/PrimeTime readiness evidence until synthesis/equivalence/timing scripts are configured.
 - `open`: optional convenience path; runs Verilator lint, Icarus compile, `vvp` self-checking golden simulation, and Yosys synthesis gates when available, while recording skipped evidence when tools are unavailable.
 
 ```bash
@@ -81,6 +81,8 @@ uv run prism tools doctor
 uv run prism tools doctor --commercial
 uv run prism tools doctor --open
 ```
+
+Use `--timeout-seconds N` on `prism run` or `prism bench run` to bound external tool invocations.
 
 Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
 

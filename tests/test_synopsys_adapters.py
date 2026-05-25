@@ -9,7 +9,7 @@ from prism_rtl.eda.formality import make_adapter as make_formality_adapter
 from prism_rtl.eda.primetime import make_adapter as make_primetime_adapter
 from prism_rtl.eda.synopsys_dc import make_adapter as make_dc_adapter
 from prism_rtl.eda.synopsys_vcs import make_adapter as make_vcs_adapter
-from prism_rtl.eda.tool_runner import DetectOnlyToolAdapter
+from prism_rtl.eda.tool_runner import CommercialToolAdapter, DetectOnlyToolAdapter, ToolAdapter
 
 
 def test_commercial_tool_specs_cover_synopsys_gate_ladder() -> None:
@@ -35,11 +35,15 @@ def test_commercial_tool_specs_cover_synopsys_gate_ladder() -> None:
     ],
 )
 def test_synopsys_adapter_modules_expose_single_tool_specs(
-    factory: Callable[[], DetectOnlyToolAdapter], tool_name: str, gate_level: str
+    factory: Callable[[], ToolAdapter], tool_name: str, gate_level: str
 ) -> None:
     adapter = factory()
 
     assert adapter.tool_flow == "commercial"
+    if tool_name == "vcs":
+        assert isinstance(adapter, CommercialToolAdapter)
+    else:
+        assert isinstance(adapter, DetectOnlyToolAdapter)
     assert len(adapter.specs) == 1
     assert adapter.specs[0].tool_name == tool_name
     assert adapter.specs[0].gate_level == gate_level

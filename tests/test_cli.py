@@ -199,6 +199,30 @@ def test_cli_bench_run_accepts_split_filter(
     assert payload["rows"][0]["prism_result"]["status"] == "not_attempted"
 
 
+def test_cli_run_accepts_timeout_seconds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+            "--timeout-seconds",
+            "7",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    episode = json.loads(Path(payload["run_dir"], "episode.json").read_text(encoding="utf-8"))
+
+    assert result == 0
+    assert episode["candidates"][0]["evidence"][0]["timeout_seconds"] == 7
+
+
 def test_cli_memory_list_initializes_base_version(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

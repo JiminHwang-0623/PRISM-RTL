@@ -1,5 +1,6 @@
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.tool_runner import (
+    CommercialToolAdapter,
     DetectOnlyToolAdapter,
     EDAToolSpecIR,
     FakeToolAdapter,
@@ -12,6 +13,7 @@ from prism_rtl.eda.tool_runner import (
 )
 
 __all__ = [
+    "CommercialToolAdapter",
     "DetectOnlyToolAdapter",
     "EDAToolSpecIR",
     "FailureNormalizer",
