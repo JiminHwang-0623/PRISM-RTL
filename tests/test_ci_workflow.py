@@ -93,6 +93,15 @@ def _ci_smoke_fragment(command: tuple[str, ...]) -> str:
         "run",
         "prism",
         "doctor",
+        "--output",
+        "/tmp/prism-doctor.json",
+    ):
+        return 'uv run prism doctor --output "$RUNNER_TEMP/prism-doctor.json"'
+    if command == (
+        "uv",
+        "run",
+        "prism",
+        "doctor",
         "--run-smoke",
         "--run-root",
         "/tmp/prism-doctor-smoke",

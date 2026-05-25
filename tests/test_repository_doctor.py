@@ -52,6 +52,14 @@ def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
         "uv",
         "run",
         "prism",
+        "doctor",
+        "--output",
+        "/tmp/prism-doctor.json",
+    ] in report.no_secret_smoke_commands
+    assert [
+        "uv",
+        "run",
+        "prism",
         "run",
         "examples/fir_16tap/task.yaml",
         "--tool-flow",
