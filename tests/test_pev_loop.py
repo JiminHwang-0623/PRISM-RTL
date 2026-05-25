@@ -50,12 +50,20 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     telemetry_text = (Path(result.run_dir) / "telemetry.jsonl").read_text(encoding="utf-8")
     telemetry_lines = [json.loads(line) for line in telemetry_text.splitlines()]
     model_calls = [line for line in telemetry_lines if line["event"] == "model_call"]
+    dispatch_reservations = [
+        line["payload"] for line in telemetry_lines if line["event"] == "dispatch_reserved"
+    ]
 
     assert [call["payload"]["schema_name"] for call in model_calls] == [
         "ProgramAnalysisIR",
         "MicroarchitecturePlanSetIR",
     ]
     assert {call["payload"]["provider"] for call in model_calls} == {"fake"}
+    assert any(
+        reservation["kind"] == "model_call" and reservation["schema_name"] == "ProgramAnalysisIR"
+        for reservation in dispatch_reservations
+    )
+    assert any(reservation["kind"] == "tool_run" for reservation in dispatch_reservations)
 
 
 def test_pev_loop_attempts_bounded_repair_after_failed_gate(

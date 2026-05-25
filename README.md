@@ -161,7 +161,7 @@ This keeps the harness replayable:
 - artifact references include path, SHA256, producer, and stage;
 - tool evidence includes command, redacted environment, artifact hashes, verdict, metrics, and log digest;
 - failed gates are normalized into failure cards and bounded repair attempts before a candidate verdict is finalized;
-- duplicate dispatches are gated by deterministic keys;
+- model calls, tool runs, repairs, and write proposals are gated by deterministic dispatch keys;
 - stale evidence is not cited as proof after an input artifact changes.
 
 ## Development

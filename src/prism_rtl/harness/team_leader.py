@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, TypeVar, cast
 
 from prism_rtl.agents.memory_curator import MemoryCurator
 from prism_rtl.agents.microarchitecture_planner import DeterministicMicroarchitecturePlanner
@@ -24,6 +24,8 @@ from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.anchors import ArtifactAnchorIR
+from prism_rtl.ir.artifacts import RTLArtifactIR
+from prism_rtl.ir.base import PrismBaseModel, stable_json_hash
 from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanSetIR
@@ -31,12 +33,17 @@ from prism_rtl.ir.reasoning import ReasoningArtifactIR
 from prism_rtl.ir.repair import RepairAttemptIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
+from prism_rtl.ir.verification import VerificationPlanIR
+from prism_rtl.llm.prompt_profiles import profile_for
 from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.llm.types import ModelCallResultIR
 from prism_rtl.memory.models import MemoryPromotionRunIR, MemorySnapshotIR
 from prism_rtl.memory.sqlite_store import MemoryStore
 from prism_rtl.memory.write_gate import MemoryWriteGate
 from prism_rtl.reasoning.templates import write_reasoning_artifacts
 from prism_rtl.reports.markdown import render_run_report
+
+T = TypeVar("T", bound=PrismBaseModel)
 
 
 @dataclass
@@ -102,19 +109,24 @@ class TeamLeader:
             )
 
         deterministic_analysis = self.analyzer.analyze(task)
-        analysis_call = provider_router.call_structured(
+        analysis_payload = _task_payload(
+            task,
+            {
+                "instruction": (
+                    "Produce ProgramAnalysisIR for the reference program and "
+                    "hardware contract. Keep assumptions explicit and preserve "
+                    "source_hashes exactly."
+                ),
+                "fallback_analysis": deterministic_analysis.model_dump(mode="json"),
+            },
+        )
+        analysis_call = _call_structured_with_gate(
+            provider_router,
+            dispatch_gate,
+            telemetry,
             role="program_analyzer",
-            user_payload=_task_payload(
-                task,
-                {
-                    "instruction": (
-                        "Produce ProgramAnalysisIR for the reference program and "
-                        "hardware contract. Keep assumptions explicit and preserve "
-                        "source_hashes exactly."
-                    ),
-                    "fallback_analysis": deterministic_analysis.model_dump(mode="json"),
-                },
-            ),
+            intent=f"{task.task_id}:program_analysis",
+            user_payload=analysis_payload,
             schema=type(deterministic_analysis),
             fake_value=deterministic_analysis,
         )
@@ -127,7 +139,10 @@ class TeamLeader:
             stage="program_analysis",
             semantic_anchor="ProgramAnalysisIR",
         )
-        tx.commit(
+        _commit_with_write_gate(
+            tx,
+            dispatch_gate,
+            telemetry,
             ProposalEnvelopeIR(
                 proposal_id=uuid.uuid4().hex,
                 run_id=workspace.run_id,
@@ -139,7 +154,7 @@ class TeamLeader:
                     stage="program_analysis", summary="Accept validated ProgramAnalysisIR."
                 ),
                 program_analysis=analysis,
-            )
+            ),
         )
         telemetry.record("program_analysis_committed", {"state_hash": run_state.state.state_hash})
 
@@ -148,20 +163,25 @@ class TeamLeader:
             task_id=task.task_id,
             candidates=deterministic_plans,
         )
-        plan_call = provider_router.call_structured(
+        plan_payload = _task_payload(
+            task,
+            {
+                "instruction": (
+                    "Produce at least two MicroarchitecturePlanIR candidates. "
+                    "Make spatialization, scheduling, resource binding, memory "
+                    "banking, expected latency, and expected initiation interval explicit."
+                ),
+                "program_analysis": analysis.model_dump(mode="json"),
+                "fallback_candidates": plan_set.model_dump(mode="json"),
+            },
+        )
+        plan_call = _call_structured_with_gate(
+            provider_router,
+            dispatch_gate,
+            telemetry,
             role="microarchitecture_planner",
-            user_payload=_task_payload(
-                task,
-                {
-                    "instruction": (
-                        "Produce at least two MicroarchitecturePlanIR candidates. "
-                        "Make spatialization, scheduling, resource binding, memory "
-                        "banking, expected latency, and expected initiation interval explicit."
-                    ),
-                    "program_analysis": analysis.model_dump(mode="json"),
-                    "fallback_candidates": plan_set.model_dump(mode="json"),
-                },
-            ),
+            intent=f"{task.task_id}:microarchitecture_plan",
+            user_payload=plan_payload,
             schema=MicroarchitecturePlanSetIR,
             fake_value=plan_set,
         )
@@ -177,7 +197,10 @@ class TeamLeader:
             )
             for plan in plans
         ]
-        tx.commit(
+        _commit_with_write_gate(
+            tx,
+            dispatch_gate,
+            telemetry,
             ProposalEnvelopeIR(
                 proposal_id=uuid.uuid4().hex,
                 run_id=workspace.run_id,
@@ -190,7 +213,7 @@ class TeamLeader:
                     summary="Accept validated microarchitecture candidates.",
                 ),
                 microarchitecture_plans=plans,
-            )
+            ),
         )
         telemetry.record(
             "microarchitecture_plans_committed",
@@ -229,7 +252,10 @@ class TeamLeader:
                 for artifact in reasoning_artifacts
             ]
             _run_reasoning_checks(reasoning_artifacts, telemetry)
-            tx.commit(
+            _commit_with_write_gate(
+                tx,
+                dispatch_gate,
+                telemetry,
                 ProposalEnvelopeIR(
                     proposal_id=uuid.uuid4().hex,
                     run_id=workspace.run_id,
@@ -247,7 +273,7 @@ class TeamLeader:
                             artifact.model_dump(mode="json") for artifact in reasoning_artifacts
                         ]
                     ),
-                )
+                ),
             )
 
             rtl = self.rtl_generator.generate(task, plan, workspace)
@@ -260,7 +286,10 @@ class TeamLeader:
                 )
                 for artifact in rtl.files
             ]
-            tx.commit(
+            _commit_with_write_gate(
+                tx,
+                dispatch_gate,
+                telemetry,
                 ProposalEnvelopeIR(
                     proposal_id=uuid.uuid4().hex,
                     run_id=workspace.run_id,
@@ -273,7 +302,7 @@ class TeamLeader:
                         stage="rtl_generation", summary="Accept isolated generated RTL artifacts."
                     ),
                     patch_bundle=PatchBundleIR(generated_artifacts=[rtl.model_dump(mode="json")]),
-                )
+                ),
             )
 
             verification = self.verification_planner.plan(task, plan, rtl, workspace)
@@ -286,7 +315,10 @@ class TeamLeader:
                 )
                 for artifact in verification.testbenches
             ]
-            tx.commit(
+            _commit_with_write_gate(
+                tx,
+                dispatch_gate,
+                telemetry,
                 ProposalEnvelopeIR(
                     proposal_id=uuid.uuid4().hex,
                     run_id=workspace.run_id,
@@ -302,7 +334,7 @@ class TeamLeader:
                     patch_bundle=PatchBundleIR(
                         generated_artifacts=[verification.model_dump(mode="json")]
                     ),
-                )
+                ),
             )
 
             evidence: list[ToolRunEvidenceIR] = []
@@ -312,12 +344,55 @@ class TeamLeader:
             repair_read_anchors: list[ArtifactAnchorIR] = []
 
             for attempt_index in range(self.config.max_repairs + 1):
-                latest_evidence = tool_adapter.run(
-                    run_id=workspace.run_id,
+                tool_input_hash = _tool_input_hash(rtl, verification)
+                tool_config_hash = _tool_config_hash(self.config)
+                tool_key = dispatch_gate.tool_run_key(
                     candidate_id=plan.candidate_id,
-                    rtl=rtl,
-                    verification=verification,
-                    config=self.config,
+                    tool_flow=self.config.tool_flow,
+                    input_artifact_hash=tool_input_hash,
+                    tool_config_hash=tool_config_hash,
+                )
+                if not dispatch_gate.reserve_active(tool_key):
+                    telemetry.record(
+                        "dispatch_duplicate_skipped",
+                        {
+                            "kind": "tool_run",
+                            "candidate_id": plan.candidate_id,
+                            "tool_flow": self.config.tool_flow,
+                        },
+                    )
+                    raise RuntimeError(
+                        f"Duplicate active tool run for candidate {plan.candidate_id}"
+                    )
+                telemetry.record(
+                    "dispatch_reserved",
+                    {
+                        "kind": "tool_run",
+                        "candidate_id": plan.candidate_id,
+                        "tool_flow": self.config.tool_flow,
+                        "input_artifact_hash": tool_input_hash,
+                        "tool_config_hash": tool_config_hash,
+                    },
+                )
+                try:
+                    latest_evidence = tool_adapter.run(
+                        run_id=workspace.run_id,
+                        candidate_id=plan.candidate_id,
+                        rtl=rtl,
+                        verification=verification,
+                        config=self.config,
+                    )
+                except Exception:
+                    dispatch_gate.release(tool_key)
+                    raise
+                dispatch_gate.complete(tool_key)
+                telemetry.record(
+                    "dispatch_completed",
+                    {
+                        "kind": "tool_run",
+                        "candidate_id": plan.candidate_id,
+                        "tool_flow": self.config.tool_flow,
+                    },
                 )
                 evidence.extend(latest_evidence)
                 evidence_anchors = [
@@ -333,7 +408,10 @@ class TeamLeader:
                     )
                     for item in latest_evidence
                 ]
-                tx.commit(
+                _commit_with_write_gate(
+                    tx,
+                    dispatch_gate,
+                    telemetry,
                     ProposalEnvelopeIR(
                         proposal_id=uuid.uuid4().hex,
                         run_id=workspace.run_id,
@@ -346,7 +424,7 @@ class TeamLeader:
                             stage="tool_flow", summary="Record normalized tool evidence."
                         ),
                         evidence=latest_evidence,
-                    )
+                    ),
                 )
 
                 attempt_failures = [
@@ -370,7 +448,10 @@ class TeamLeader:
                     )
                     for failure in attempt_failures
                 ]
-                tx.commit(
+                _commit_with_write_gate(
+                    tx,
+                    dispatch_gate,
+                    telemetry,
                     ProposalEnvelopeIR(
                         proposal_id=uuid.uuid4().hex,
                         run_id=workspace.run_id,
@@ -384,7 +465,7 @@ class TeamLeader:
                             summary="Record stage-aware failure routing for failed evidence.",
                         ),
                         failures=attempt_failures,
-                    )
+                    ),
                 )
                 telemetry.record(
                     "failure_routed",
@@ -401,20 +482,18 @@ class TeamLeader:
                     break
 
                 for failure, failure_anchor in zip(attempt_failures, failure_anchors, strict=True):
-                    repair_key = dispatch_gate.key(
-                        role="repair_agent",
-                        intent=f"{failure.recurrence_signature}:{attempt_index + 1}",
-                        input_hashes={
-                            "failure": failure.stable_hash(),
-                            "attempt": str(attempt_index + 1),
-                        },
+                    repair_key = dispatch_gate.repair_key(
+                        candidate_id=plan.candidate_id,
+                        failure_signature=failure.recurrence_signature,
+                        blamed_anchor=_primary_blamed_anchor(failure),
                     )
-                    if not dispatch_gate.reserve(repair_key):
+                    if not dispatch_gate.reserve_active(repair_key):
                         telemetry.record(
                             "repair_duplicate_skipped",
                             {
                                 "candidate_id": plan.candidate_id,
                                 "failure_id": failure.failure_id,
+                                "blamed_anchor": _primary_blamed_anchor(failure),
                             },
                         )
                         continue
@@ -430,7 +509,10 @@ class TeamLeader:
                             f"repair:{repair_attempt.candidate_id}:{failure.recurrence_signature}"
                         ),
                     )
-                    tx.commit(
+                    _commit_with_write_gate(
+                        tx,
+                        dispatch_gate,
+                        telemetry,
                         ProposalEnvelopeIR(
                             proposal_id=uuid.uuid4().hex,
                             run_id=workspace.run_id,
@@ -447,7 +529,7 @@ class TeamLeader:
                                 generated_artifacts=[repair_attempt.model_dump(mode="json")]
                             ),
                             repair_attempts=[repair_attempt],
-                        )
+                        ),
                     )
                     repair_attempts.append(repair_attempt)
                     repair_read_anchors.append(repair_anchor)
@@ -597,6 +679,152 @@ def _write_memory_promotions(
             notes=notes,
         ),
     )
+
+
+def _call_structured_with_gate(
+    provider_router: ProviderRouter,
+    dispatch_gate: DispatchGate,
+    telemetry: TelemetrySink,
+    *,
+    role: str,
+    intent: str,
+    user_payload: dict[str, object],
+    schema: type[T],
+    fake_value: T | None = None,
+) -> ModelCallResultIR[T]:
+    profile = profile_for(provider_router.config.provider, role)
+    input_hash = stable_json_hash(user_payload)
+    key = dispatch_gate.model_call_key(
+        role=role,
+        intent=intent,
+        provider=provider_router.config.provider,
+        model=provider_router.config.model,
+        prompt_profile_version=profile.version,
+        schema_name=schema.__name__,
+        input_hashes={"payload": input_hash},
+    )
+    if not dispatch_gate.reserve(key):
+        telemetry.record(
+            "dispatch_duplicate_skipped",
+            {
+                "kind": "model_call",
+                "role": role,
+                "intent": intent,
+                "schema_name": schema.__name__,
+                "prompt_profile_version": profile.version,
+            },
+        )
+        raise RuntimeError(f"Duplicate model call dispatch for {role}:{intent}")
+    telemetry.record(
+        "dispatch_reserved",
+        {
+            "kind": "model_call",
+            "role": role,
+            "intent": intent,
+            "schema_name": schema.__name__,
+            "prompt_profile_version": profile.version,
+            "input_hash": input_hash,
+        },
+    )
+    try:
+        result = provider_router.call_structured(
+            role=role,
+            user_payload=user_payload,
+            schema=schema,
+            fake_value=fake_value,
+        )
+    except Exception:
+        dispatch_gate.release(key)
+        raise
+    dispatch_gate.complete(key)
+    telemetry.record(
+        "dispatch_completed",
+        {
+            "kind": "model_call",
+            "role": role,
+            "intent": intent,
+            "schema_name": schema.__name__,
+        },
+    )
+    return result
+
+
+def _commit_with_write_gate(
+    tx: TransactionManager,
+    dispatch_gate: DispatchGate,
+    telemetry: TelemetrySink,
+    proposal: ProposalEnvelopeIR,
+) -> str:
+    reserved: list[str] = []
+    reserved_set: set[str] = set()
+    for anchor in proposal.write_set:
+        key = dispatch_gate.write_proposal_key(
+            candidate_id=proposal.candidate_id,
+            semantic_anchor=anchor.semantic_anchor or anchor.anchor,
+        )
+        if key in reserved_set:
+            continue
+        if not dispatch_gate.reserve_active(key):
+            for reserved_key in reserved:
+                dispatch_gate.release(reserved_key)
+            telemetry.record(
+                "dispatch_duplicate_skipped",
+                {
+                    "kind": "write_proposal",
+                    "candidate_id": proposal.candidate_id,
+                    "semantic_anchor": anchor.semantic_anchor or anchor.anchor,
+                },
+            )
+            raise RuntimeError(
+                "Duplicate active write proposal for "
+                f"{proposal.candidate_id}:{anchor.semantic_anchor or anchor.anchor}"
+            )
+        reserved.append(key)
+        reserved_set.add(key)
+    try:
+        state_hash = tx.commit(proposal)
+    except Exception:
+        for key in reserved:
+            dispatch_gate.release(key)
+        raise
+    for key in reserved:
+        dispatch_gate.complete(key)
+    return state_hash
+
+
+def _tool_input_hash(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> str:
+    artifacts = [
+        artifact.model_dump(mode="json")
+        for artifact in [*rtl.files, *verification.testbenches, *verification.assertions]
+    ]
+    return stable_json_hash(
+        {
+            "candidate_id": rtl.candidate_id,
+            "artifacts": sorted(artifacts, key=lambda item: str(item["path"])),
+            "golden_vectors": [
+                vector.model_dump(mode="json") for vector in verification.golden_vectors
+            ],
+            "scoreboard_mode": verification.scoreboard_mode,
+            "gate_order": verification.gate_order,
+        }
+    )
+
+
+def _tool_config_hash(config: RunConfig) -> str:
+    return stable_json_hash(
+        {
+            "tool_flow": config.tool_flow,
+            "timeout_seconds": config.timeout_seconds,
+            "allow_skip_missing_tools": config.allow_skip_missing_tools,
+            "dry_run": config.dry_run,
+        }
+    )
+
+
+def _primary_blamed_anchor(failure: FailureCardIR) -> str:
+    if failure.blamed_anchors:
+        return failure.blamed_anchors[0]
+    return failure.blamed_stage
 
 
 def _task_payload(task: ProgramTaskIR, payload: dict[str, object]) -> dict[str, object]:
