@@ -183,6 +183,68 @@ class CommercialToolAdapter(ToolAdapter):
         log_dir.mkdir(parents=True, exist_ok=True)
         for spec in self.specs:
             found = shutil.which(spec.tool_name)
+            if spec.tool_name == "dc_shell":
+                script_path = _write_synthesis_script(rtl, log_dir, config)
+                dc_input_hashes = {
+                    **input_hashes,
+                    script_path.as_posix(): sha256_file(script_path),
+                }
+                command = _render_command(
+                    spec,
+                    rtl,
+                    verification,
+                    log_dir,
+                    synthesis_script=script_path,
+                )
+                if found is None:
+                    evidence.append(
+                        _missing_tool_evidence(
+                            spec=spec,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=dc_input_hashes,
+                            config=config,
+                            command=command,
+                            extra_metrics={
+                                "script_path": script_path.as_posix(),
+                                "target_library_configured": _bool_metric(
+                                    bool(config.synthesis_target_library)
+                                ),
+                            },
+                        )
+                    )
+                    continue
+                if not config.synthesis_target_library:
+                    evidence.append(
+                        _missing_synthesis_config_evidence(
+                            spec=spec,
+                            found=found,
+                            command=command,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=dc_input_hashes,
+                            config=config,
+                            script_path=script_path,
+                        )
+                    )
+                    continue
+                evidence.append(
+                    _run_tool_command(
+                        spec=spec,
+                        command=command,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=dc_input_hashes,
+                        log_dir=log_dir,
+                        config=config,
+                        extra_output_paths=[
+                            _synthesis_netlist_path(rtl, log_dir),
+                            _synthesis_area_report_path(rtl, log_dir),
+                            _synthesis_timing_report_path(rtl, log_dir),
+                        ],
+                    )
+                )
+                continue
             if found is None:
                 evidence.append(
                     _missing_tool_evidence(
@@ -496,6 +558,8 @@ def _missing_tool_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    command: list[str] | None = None,
+    extra_metrics: dict[str, str] | None = None,
 ) -> ToolRunEvidenceIR:
     found = None
     verdict, status, return_code, summary = _detection_outcome(
@@ -508,7 +572,7 @@ def _missing_tool_evidence(
         tool_flow=spec.tool_flow,
         tool_name=spec.tool_name,
         gate_level=spec.gate_level,
-        command=spec.command,
+        command=command or spec.command,
         cwd=str(Path.cwd()),
         redacted_env={},
         timeout_seconds=config.timeout_seconds,
@@ -522,9 +586,70 @@ def _missing_tool_evidence(
             "available": "false",
             "detected_path": "",
             "claim_scope": spec.claim_scope,
+            **(extra_metrics or {}),
         },
         log_digest=sha256_text(
             stable_json_hash(spec.model_dump(mode="json")) + f":missing:{verdict}:{status}"
+        ),
+        failure_summary=summary,
+    )
+
+
+def _missing_synthesis_config_evidence(
+    *,
+    spec: EDAToolSpecIR,
+    found: str,
+    command: list[str],
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    config: RunConfig,
+    script_path: Path,
+) -> ToolRunEvidenceIR:
+    verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
+    status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
+    return_code = None if config.allow_skip_missing_tools else 2
+    now = utc_now()
+    summary = (
+        "dc_shell was detected and a synthesis script was generated, but no target "
+        "library was configured. Set PRISM_SYNTH_TARGET_LIBRARY or pass "
+        "--synthesis-target-library to execute synthesis."
+    )
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=command,
+        cwd=str(Path.cwd()),
+        redacted_env={},
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=now,
+        completed_at=now,
+        input_artifact_hashes=input_hashes,
+        metrics={
+            "available": "true",
+            "detected_path": found,
+            "claim_scope": spec.claim_scope,
+            "requires_target_library": "true",
+            "target_library_configured": "false",
+            "script_path": script_path.as_posix(),
+        },
+        log_digest=sha256_text(
+            stable_json_hash(
+                {
+                    "spec": spec.model_dump(mode="json"),
+                    "command": command,
+                    "candidate_id": candidate_id,
+                    "script_hash": input_hashes[script_path.as_posix()],
+                    "verdict": verdict,
+                    "status": status,
+                }
+            )
         ),
         failure_summary=summary,
     )
@@ -592,6 +717,7 @@ def _run_tool_command(
     input_hashes: dict[str, str],
     log_dir: Path,
     config: RunConfig,
+    extra_output_paths: Sequence[Path] | None = None,
 ) -> ToolRunEvidenceIR:
     started_at = utc_now()
     stdout = ""
@@ -636,6 +762,9 @@ def _run_tool_command(
     sim_output = _command_output_after_flag(command, "-o")
     if sim_output is not None and sim_output.exists():
         output_hashes[sim_output.as_posix()] = sha256_file(sim_output)
+    for output_path in extra_output_paths or []:
+        if output_path.exists():
+            output_hashes[output_path.as_posix()] = sha256_file(output_path)
     verdict: EvidenceVerdict = "pass" if return_code == 0 else "fail"
     status: EvidenceStatus = "current"
     summary = None
@@ -683,12 +812,17 @@ def _render_command(
     rtl: RTLArtifactIR,
     verification: VerificationPlanIR,
     log_dir: Path,
+    *,
+    synthesis_script: Path | None = None,
 ) -> list[str]:
     rtl_paths = _rtl_paths(rtl)
     testbench_paths = _testbench_paths(verification)
     first_rtl = rtl_paths[0].as_posix() if rtl_paths else "<rtl>"
     first_testbench = testbench_paths[0].as_posix() if testbench_paths else "<testbench>"
     sim_output = _sim_output_path(rtl, log_dir, tool_flow=spec.tool_flow).as_posix()
+    synthesis_script_text = (
+        synthesis_script if synthesis_script is not None else _synthesis_script_path(rtl, log_dir)
+    ).as_posix()
     rendered: list[str] = []
     for token in spec.command:
         if token == "<rtl>":
@@ -697,11 +831,14 @@ def _render_command(
             rendered.extend(path.as_posix() for path in testbench_paths)
         elif token == "<sim-output>":
             rendered.append(sim_output)
+        elif token == "<synthesis-script>":
+            rendered.append(synthesis_script_text)
         else:
             rendered.append(
                 token.replace("<rtl>", first_rtl)
                 .replace("<testbench>", first_testbench)
                 .replace("<sim-output>", sim_output)
+                .replace("<synthesis-script>", synthesis_script_text)
             )
     return rendered
 
@@ -730,6 +867,93 @@ def _commercial_vcs_sim_spec() -> EDAToolSpecIR:
 def _sim_output_path(rtl: RTLArtifactIR, log_dir: Path, *, tool_flow: ToolFlowName) -> Path:
     prefix = "vcs" if tool_flow == "commercial" else "icarus"
     return log_dir / f"{rtl.candidate_id}-{prefix}-sim.out"
+
+
+def _write_synthesis_script(rtl: RTLArtifactIR, log_dir: Path, config: RunConfig) -> Path:
+    script_path = _synthesis_script_path(rtl, log_dir)
+    rtl_paths = _rtl_paths(rtl)
+    target_library = _tcl_list(config.synthesis_target_library)
+    link_library = _tcl_list(config.synthesis_link_library)
+    target_block = (
+        f"set target_library {target_library}\n"
+        if config.synthesis_target_library
+        else "# Configure PRISM_SYNTH_TARGET_LIBRARY to enable dc_shell synthesis.\n"
+    )
+    if config.synthesis_link_library:
+        link_block = f'set link_library [concat "*" {link_library} $target_library]\n'
+    elif config.synthesis_target_library:
+        link_block = 'set link_library [concat "*" $target_library]\n'
+    else:
+        link_block = ""
+    clock_block = ""
+    if config.synthesis_clock_period_ns is not None:
+        clock_block = (
+            f"if {{[sizeof_collection [get_ports clk -quiet]] > 0}} {{\n"
+            f"    create_clock -name prism_clk -period {config.synthesis_clock_period_ns:g} "
+            "[get_ports clk]\n"
+            "}\n"
+        )
+    netlist_path = _tcl_braced(_synthesis_netlist_path(rtl, log_dir).as_posix())
+    area_report_path = _tcl_braced(_synthesis_area_report_path(rtl, log_dir).as_posix())
+    timing_report_path = _tcl_braced(_synthesis_timing_report_path(rtl, log_dir).as_posix())
+    content = "\n".join(
+        [
+            "# PRISM-RTL generated Design Compiler synthesis script.",
+            f"set top_module {_tcl_braced(rtl.top_module)}",
+            f"set rtl_files [list {' '.join(_tcl_braced(path.as_posix()) for path in rtl_paths)}]",
+            target_block.rstrip(),
+            link_block.rstrip(),
+            f"set netlist_path {netlist_path}",
+            f"set area_report_path {area_report_path}",
+            f"set timing_report_path {timing_report_path}",
+            clock_block.rstrip(),
+            "foreach rtl_file $rtl_files {",
+            "    read_file -format sverilog $rtl_file",
+            "}",
+            "current_design $top_module",
+            "link",
+            "uniquify",
+            "check_design",
+            "compile",
+            f"report_area > {area_report_path}",
+            f"report_timing -max_paths 10 > {timing_report_path}",
+            f"write -format verilog -hierarchy -output {netlist_path}",
+            "quit",
+            "",
+        ]
+    )
+    script_path.write_text(content, encoding="utf-8")
+    return script_path
+
+
+def _synthesis_script_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-dc-synth.tcl"
+
+
+def _synthesis_netlist_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-synth.v"
+
+
+def _synthesis_area_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-dc-area.rpt"
+
+
+def _synthesis_timing_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-dc-timing.rpt"
+
+
+def _tcl_list(raw: str | None) -> str:
+    if raw is None:
+        return "[list]"
+    return "[list " + " ".join(_tcl_braced(part) for part in raw.split()) + "]"
+
+
+def _tcl_braced(value: str) -> str:
+    return "{" + value.replace("}", "\\}") + "}"
+
+
+def _bool_metric(value: bool) -> str:
+    return "true" if value else "false"
 
 
 def _input_hashes(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> dict[str, str]:

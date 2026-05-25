@@ -27,6 +27,9 @@ class RunConfig(PrismBaseModel):
     memory_version: int | None = Field(default=None, ge=1)
     timeout_seconds: int = Field(default=60, ge=1)
     allow_skip_missing_tools: bool = True
+    synthesis_target_library: str | None = None
+    synthesis_link_library: str | None = None
+    synthesis_clock_period_ns: float | None = Field(default=None, gt=0)
 
     @classmethod
     def from_env(
@@ -45,6 +48,9 @@ class RunConfig(PrismBaseModel):
         memory_version: int | None = None,
         timeout_seconds: int = 60,
         allow_skip_missing_tools: bool = True,
+        synthesis_target_library: str | None = None,
+        synthesis_link_library: str | None = None,
+        synthesis_clock_period_ns: float | None = None,
     ) -> RunConfig:
         selected_provider = cast(
             ProviderName, provider or os.getenv("PRISM_DEFAULT_PROVIDER", "fake")
@@ -71,6 +77,12 @@ class RunConfig(PrismBaseModel):
             else _memory_version_from_env(),
             timeout_seconds=timeout_seconds,
             allow_skip_missing_tools=allow_skip_missing_tools,
+            synthesis_target_library=synthesis_target_library
+            or os.getenv("PRISM_SYNTH_TARGET_LIBRARY"),
+            synthesis_link_library=synthesis_link_library or os.getenv("PRISM_SYNTH_LINK_LIBRARY"),
+            synthesis_clock_period_ns=synthesis_clock_period_ns
+            if synthesis_clock_period_ns is not None
+            else _float_from_env("PRISM_SYNTH_CLOCK_PERIOD_NS"),
         )
 
     @property
@@ -99,3 +111,10 @@ def _memory_version_from_env() -> int | None:
     if not raw:
         return None
     return int(raw)
+
+
+def _float_from_env(name: str) -> float | None:
+    raw = os.getenv(name)
+    if not raw:
+        return None
+    return float(raw)

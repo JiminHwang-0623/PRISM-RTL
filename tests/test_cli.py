@@ -223,6 +223,33 @@ def test_cli_run_accepts_timeout_seconds(
     assert episode["candidates"][0]["evidence"][0]["timeout_seconds"] == 7
 
 
+def test_cli_run_accepts_synthesis_options(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+            "--synthesis-link-library",
+            "/pdk/slow.db /pdk/io.db",
+            "--synthesis-clock-period-ns",
+            "3.2",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+
+    assert result == 0
+    assert Path(payload["run_dir"], "episode.json").exists()
+
+
 def test_cli_memory_list_initializes_base_version(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

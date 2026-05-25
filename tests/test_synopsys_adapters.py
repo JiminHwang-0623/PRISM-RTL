@@ -40,7 +40,7 @@ def test_synopsys_adapter_modules_expose_single_tool_specs(
     adapter = factory()
 
     assert adapter.tool_flow == "commercial"
-    if tool_name == "vcs":
+    if tool_name in {"vcs", "dc_shell"}:
         assert isinstance(adapter, CommercialToolAdapter)
     else:
         assert isinstance(adapter, DetectOnlyToolAdapter)

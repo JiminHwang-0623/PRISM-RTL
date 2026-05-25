@@ -73,7 +73,7 @@ Use `--dry-run` when you want deterministic local behavior without model calls. 
 Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
-- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available, and records DC/Formality/PrimeTime readiness evidence until synthesis/equivalence/timing scripts are configured.
+- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available. It also generates a Design Compiler synthesis script for `dc_shell`; set `PRISM_SYNTH_TARGET_LIBRARY` or pass `--synthesis-target-library` to execute synthesis, otherwise the script is hashed and recorded as skipped configuration-required evidence. Formality and PrimeTime remain readiness evidence until equivalence/timing scripts are configured.
 - `open`: optional convenience path; runs Verilator lint, Icarus compile, `vvp` self-checking golden simulation, and Yosys synthesis gates when available, while recording skipped evidence when tools are unavailable.
 
 ```bash
@@ -83,6 +83,14 @@ uv run prism tools doctor --open
 ```
 
 Use `--timeout-seconds N` on `prism run` or `prism bench run` to bound external tool invocations.
+For commercial synthesis, configure library inputs through environment variables or CLI flags:
+
+```bash
+export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
+export PRISM_SYNTH_LINK_LIBRARY="/path/to/slow.db /path/to/io.db"
+export PRISM_SYNTH_CLOCK_PERIOD_NS=2.5
+uv run prism run examples/gcd/task.yaml --tool-flow commercial
+```
 
 Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
 
