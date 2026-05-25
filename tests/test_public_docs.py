@@ -134,6 +134,8 @@ def test_public_readmes_include_package_build_gate() -> None:
         assert "/prism memory" in readme
         assert "/prism evolve" in readme
         assert "/prism doctor" in readme
+        assert "/prism doctor --run-smoke" in readme
+        assert "/tmp/prism-wheel-doctor.json" in readme
         assert "uv run pytest tests/test_public_hygiene.py" in readme
 
 

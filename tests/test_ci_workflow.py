@@ -29,6 +29,11 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         'prism-wheel-smoke/bin/prism" memory',
         'prism-wheel-smoke/bin/prism" evolve',
         'prism-wheel-smoke/bin/prism" doctor',
+        (
+            'prism-wheel-smoke/bin/prism" doctor --run-smoke --run-root '
+            '"$RUNNER_TEMP/prism-wheel-doctor-smoke" --output '
+            '"$RUNNER_TEMP/prism-wheel-doctor.json"'
+        ),
         "uv run prism --help",
         "uv run prism providers",
         "uv run prism tools",
@@ -88,6 +93,16 @@ def _ci_equivalent_fragment(command: str) -> str:
         return 'uv venv "$RUNNER_TEMP/prism-wheel-smoke"'
     if command == 'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"':
         return 'uv pip install --python "$RUNNER_TEMP/prism-wheel-smoke/bin/python" "$WHEEL"'
+    if command == (
+        "/tmp/prism-wheel-smoke/bin/prism doctor --run-smoke "
+        "--run-root /tmp/prism-wheel-doctor-smoke "
+        "--output /tmp/prism-wheel-doctor.json"
+    ):
+        return (
+            '"$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor --run-smoke --run-root '
+            '"$RUNNER_TEMP/prism-wheel-doctor-smoke" --output '
+            '"$RUNNER_TEMP/prism-wheel-doctor.json"'
+        )
     if command.startswith("/tmp/prism-wheel-smoke/bin/prism "):
         suffix = command.removeprefix("/tmp/prism-wheel-smoke/bin/prism")
         return f'"$RUNNER_TEMP/prism-wheel-smoke/bin/prism"{suffix}'

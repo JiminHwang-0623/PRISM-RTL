@@ -255,6 +255,7 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism memory
 /tmp/prism-wheel-smoke/bin/prism evolve
 /tmp/prism-wheel-smoke/bin/prism doctor
+/tmp/prism-wheel-smoke/bin/prism doctor --run-smoke --run-root /tmp/prism-wheel-doctor-smoke --output /tmp/prism-wheel-doctor.json
 ```
 
 공개 문서와 예제는 fresh clone 사용자가 이해하고 실행할 수 있는 수준으로 유지합니다. private 계획, raw run tree, EDA 로그, secret, 외부 benchmark checkout은 Git에 넣지 않습니다.

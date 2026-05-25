@@ -47,6 +47,11 @@ def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
             f"/tmp/prism-wheel-smoke/bin/prism {command_group}" in report.no_secret_quality_commands
         )
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in report.no_secret_quality_commands
+    assert (
+        "/tmp/prism-wheel-smoke/bin/prism doctor --run-smoke "
+        "--run-root /tmp/prism-wheel-doctor-smoke "
+        "--output /tmp/prism-wheel-doctor.json"
+    ) in report.no_secret_quality_commands
 
 
 def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:

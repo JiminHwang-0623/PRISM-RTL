@@ -67,6 +67,7 @@ jobs:
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" memory
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" evolve
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor --run-smoke --run-root "$RUNNER_TEMP/prism-wheel-doctor-smoke" --output "$RUNNER_TEMP/prism-wheel-doctor.json"
 
       - name: Smoke CLI
         run: |

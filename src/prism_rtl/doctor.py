@@ -138,6 +138,9 @@ NO_SECRET_QUALITY_COMMANDS: tuple[str, ...] = (
     "/tmp/prism-wheel-smoke/bin/prism memory",
     "/tmp/prism-wheel-smoke/bin/prism evolve",
     "/tmp/prism-wheel-smoke/bin/prism doctor",
+    "/tmp/prism-wheel-smoke/bin/prism doctor --run-smoke "
+    "--run-root /tmp/prism-wheel-doctor-smoke "
+    "--output /tmp/prism-wheel-doctor.json",
 )
 
 RESEARCH_BENCHMARK_PATHS = (

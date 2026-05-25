@@ -370,6 +370,7 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism memory
 /tmp/prism-wheel-smoke/bin/prism evolve
 /tmp/prism-wheel-smoke/bin/prism doctor
+/tmp/prism-wheel-smoke/bin/prism doctor --run-smoke --run-root /tmp/prism-wheel-doctor-smoke --output /tmp/prism-wheel-doctor.json
 ```
 
 Public docs and examples should be understandable from a fresh clone. Keep private planning notes, raw run trees, EDA logs, secrets, and external benchmark repositories out of Git.
