@@ -115,10 +115,11 @@ and current git commit/status without echoing the workspace path, home
 directory, API keys, or endpoint URLs.
 The required-path checks include package metadata, `LICENSE`, examples,
 benchmark manifests, and the public CI recipe. `doctor --run-smoke` executes
-the shortest fake-provider harness run, audits the generated run, audits a
-smoke benchmark run, previews benchmark source checkouts with
-`bench fetch --dry-run`, imports `professor_seed`, and imports the CHStone smoke
-manifest. If any executed smoke check fails,
+the shortest fake-provider harness run, audits the generated run, exercises
+the quickstart `fir_16tap` fake flow and audits that run, audits a smoke
+benchmark run, previews benchmark source checkouts with `bench fetch --dry-run`,
+imports `professor_seed`, and imports the CHStone smoke manifest. If any
+executed smoke check fails,
 `readiness` becomes `smoke_failed` and the command exits nonzero. The
 `no_secret_smoke_commands` field lists the commands expected to work in a fresh
 clone without API keys, external benchmark checkouts, commercial EDA licenses,

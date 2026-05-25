@@ -77,6 +77,17 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
         "uv",
         "run",
         "prism",
+        "run",
+        "examples/fir_16tap/task.yaml",
+        "--tool-flow",
+        "fake",
+        "--max-candidates",
+        "1",
+    ),
+    (
+        "uv",
+        "run",
+        "prism",
         "bench",
         "fetch",
         "benchmarks/sources.yaml",
@@ -326,9 +337,12 @@ def _fake_tool_smoke() -> ToolSmokeReadinessIR:
 def _run_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
     smoke_root = run_root / "doctor-smoke"
     gcd_smoke = _run_gcd_dry_run_smoke(root_path, smoke_root / "gcd-run")
+    fir_smoke = _run_fir_fake_smoke(root_path, smoke_root / "fir-run")
     return [
         gcd_smoke,
         _run_audit_smoke("gcd_run_audit", gcd_smoke),
+        fir_smoke,
+        _run_audit_smoke("fir_run_audit", fir_smoke),
         _run_smoke_benchmark_audit(root_path, smoke_root / "bench-run"),
         _run_benchmark_fetch_dry_run_smoke(root_path, smoke_root / "bench-fetch-dry-run"),
         _run_benchmark_import_smoke(
@@ -393,6 +407,55 @@ def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
         details = {"error": f"{type(exc).__name__}: {exc}"}
     return SmokeCheckIR(
         name="gcd_dry_run",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
+
+
+def _run_fir_fake_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
+    command = [
+        "uv",
+        "run",
+        "prism",
+        "run",
+        "examples/fir_16tap/task.yaml",
+        "--tool-flow",
+        "fake",
+        "--run-root",
+        run_root.as_posix(),
+        "--max-candidates",
+        "1",
+        "--max-repairs",
+        "0",
+    ]
+    started = time.perf_counter()
+    try:
+        task = load_task(root_path / "examples/fir_16tap/task.yaml")
+        result = TeamLeader(
+            RunConfig.from_env(
+                provider="fake",
+                tool_flow="fake",
+                run_root=run_root.as_posix(),
+                max_candidates=1,
+                max_repairs=0,
+            )
+        ).run(task)
+        status: SmokeStatus = "pass" if result.verdict == "pass" else "fail"
+        details: dict[str, Any] = {
+            "run_id": result.run_id,
+            "run_dir": result.run_dir,
+            "report_path": result.report_path,
+            "report_html_path": result.report_html_path,
+            "verdict": result.verdict,
+            "state_hash": result.state_hash,
+        }
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name="fir_fake_run",
         command=command,
         status=status,
         latency_ms=int((time.perf_counter() - started) * 1000),

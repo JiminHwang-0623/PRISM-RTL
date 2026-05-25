@@ -70,6 +70,8 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
         "professor_seed",
         "bench fetch",
         "fake evidence",
+        "quickstart",
+        "fir_16tap",
     ]
 
     for fragment in expected_fragments:
@@ -94,6 +96,8 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
         "professor_seed",
         "bench fetch",
         "fake evidence",
+        "quickstart",
+        "fir_16tap",
     ]
 
     for fragment in expected_fragments:

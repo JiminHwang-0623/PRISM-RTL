@@ -48,6 +48,17 @@ def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
     report = repository_doctor_report()
 
     assert ["uv", "run", "prism", "--version"] in report.no_secret_smoke_commands
+    assert [
+        "uv",
+        "run",
+        "prism",
+        "run",
+        "examples/fir_16tap/task.yaml",
+        "--tool-flow",
+        "fake",
+        "--max-candidates",
+        "1",
+    ] in report.no_secret_smoke_commands
     for command_group in ("providers", "tools", "bench", "memory", "evolve"):
         assert ["uv", "run", "prism", command_group] in report.no_secret_smoke_commands
 
@@ -85,10 +96,12 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     by_name = {check.name: check for check in report.smoke_checks}
 
     assert report.clone_smoke_ready is True
-    assert report.smoke_summary == {"fail": 0, "pass": 6, "total": 6}
+    assert report.smoke_summary == {"fail": 0, "pass": 8, "total": 8}
     assert set(by_name) == {
         "gcd_dry_run",
         "gcd_run_audit",
+        "fir_fake_run",
+        "fir_run_audit",
         "smoke_benchmark_audit",
         "benchmark_fetch_dry_run",
         "professor_seed_import",
@@ -105,6 +118,17 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["gcd_run_audit"].details["audit_kind"] == "run"
     assert by_name["gcd_run_audit"].details["artifact_hashes_checked"] >= 3
     assert by_name["gcd_run_audit"].details["evidence_hashes_checked"] >= 3
+    assert by_name["fir_fake_run"].status == "pass"
+    assert "--tool-flow" in by_name["fir_fake_run"].command
+    assert "fake" in by_name["fir_fake_run"].command
+    assert str(tmp_path / "doctor-smoke" / "fir-run") in by_name["fir_fake_run"].command
+    assert by_name["fir_fake_run"].details["verdict"] == "pass"
+    assert Path(str(by_name["fir_fake_run"].details["report_path"])).exists()
+    assert Path(str(by_name["fir_fake_run"].details["report_html_path"])).exists()
+    assert by_name["fir_run_audit"].status == "pass"
+    assert by_name["fir_run_audit"].details["audit_kind"] == "run"
+    assert by_name["fir_run_audit"].details["artifact_hashes_checked"] >= 3
+    assert by_name["fir_run_audit"].details["evidence_hashes_checked"] >= 3
     assert by_name["smoke_benchmark_audit"].status == "pass"
     assert "--run-root" in by_name["smoke_benchmark_audit"].command
     assert str(tmp_path / "doctor-smoke" / "bench-run") in by_name["smoke_benchmark_audit"].command

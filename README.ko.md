@@ -98,9 +98,10 @@ Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `
 git commit/status를 기록하지만 workspace path, home directory, API key, endpoint
 URL은 출력하지 않습니다. Required-path check는 package metadata, `LICENSE`, examples,
 benchmark manifests, public CI recipe를 포함합니다. `doctor --run-smoke`는 가장
-짧은 fake-provider harness run을 실행하고, 생성된 run audit, smoke benchmark
-audit, `bench fetch --dry-run` checkout preview, `professor_seed` import, CHStone
-smoke manifest import를 차례로 확인합니다. 실행된 smoke check 중 하나라도
+짧은 fake-provider harness run을 실행하고, 생성된 run audit, quickstart
+`fir_16tap` fake flow와 그 run audit, smoke benchmark audit, `bench fetch --dry-run`
+checkout preview, `professor_seed` import, CHStone smoke manifest import를 차례로
+확인합니다. 실행된 smoke check 중 하나라도
 실패하면 `readiness`는 `smoke_failed`가 되고 command는 nonzero로 종료됩니다.
 `no_secret_smoke_commands` 필드는 API key, external benchmark checkout,
 commercial EDA license, local model endpoint, vendored external benchmark source
