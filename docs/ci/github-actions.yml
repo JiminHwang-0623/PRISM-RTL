@@ -60,6 +60,7 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/prism-wheel-smoke/bin/python" "$WHEEL"
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --help
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --version
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" audit --help
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" doctor
 
       - name: Smoke CLI

@@ -131,6 +131,7 @@ NO_SECRET_QUALITY_COMMANDS: tuple[str, ...] = (
     'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"',
     "/tmp/prism-wheel-smoke/bin/prism --help",
     "/tmp/prism-wheel-smoke/bin/prism --version",
+    "/tmp/prism-wheel-smoke/bin/prism audit --help",
     "/tmp/prism-wheel-smoke/bin/prism doctor",
 )
 

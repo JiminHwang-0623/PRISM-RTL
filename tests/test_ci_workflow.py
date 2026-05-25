@@ -22,6 +22,7 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "Smoke built wheel",
         "uv pip install --python",
         'prism-wheel-smoke/bin/prism" --help',
+        'prism-wheel-smoke/bin/prism" audit --help',
         'prism-wheel-smoke/bin/prism" doctor',
         "uv run prism --help",
         "uv run prism providers",

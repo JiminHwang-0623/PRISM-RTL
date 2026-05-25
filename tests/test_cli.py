@@ -148,6 +148,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
         in payload["no_secret_quality_commands"]
     )
     assert "/tmp/prism-wheel-smoke/bin/prism --version" in payload["no_secret_quality_commands"]
+    assert "/tmp/prism-wheel-smoke/bin/prism audit --help" in payload["no_secret_quality_commands"]
     assert "/tmp/prism-wheel-smoke/bin/prism doctor" in payload["no_secret_quality_commands"]
     assert [
         "uv",
