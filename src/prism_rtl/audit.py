@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -26,6 +27,26 @@ CheckKind = Literal[
     "required_file", "artifact", "evidence_input", "evidence_output", "linked_report"
 ]
 CheckStatus = Literal["ok", "missing", "hash_mismatch", "not_checked"]
+
+FORBIDDEN_TELEMETRY_KEYS = frozenset(
+    {
+        "api_key",
+        "authorization",
+        "base_url",
+        "endpoint_url",
+        "raw_prompt",
+        "raw_response",
+        "system_prompt",
+        "user_prompt",
+    }
+)
+LIKELY_SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{30,}\b"),
+    re.compile(r"\bsk-(?!test)[A-Za-z0-9_-]{20,}\b"),
+    re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
+)
 
 REQUIRED_RUN_FILES = (
     "episode.json",
@@ -70,6 +91,7 @@ class RunAuditIR(PrismBaseModel):
     paper_claimable_evidence: int = Field(default=0, ge=0)
     artifact_hashes_checked: int = Field(default=0, ge=0)
     evidence_hashes_checked: int = Field(default=0, ge=0)
+    telemetry_events: int = Field(default=0, ge=0)
 
 
 def audit_run_directory(run_dir: str | Path) -> RunAuditIR:
@@ -120,6 +142,9 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         except Exception as exc:
             schema_errors.append(f"state.json: {exc}")
 
+    telemetry_events, telemetry_blockers = _audit_telemetry_file(
+        root, schema_errors, required=False
+    )
     artifact_checks = [
         _hash_check(
             root=root,
@@ -146,6 +171,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
 
     blockers.extend(_check_blockers("artifact", artifact_checks))
     blockers.extend(_check_blockers("evidence", evidence_checks))
+    blockers.extend(telemetry_blockers)
     blockers.extend(
         evidence_replay_metadata_blockers(
             evidence,
@@ -180,6 +206,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         paper_claimable_evidence=sum(1 for item in evidence if item.status == "paper-claimable"),
         artifact_hashes_checked=artifact_hashes_checked,
         evidence_hashes_checked=evidence_hashes_checked,
+        telemetry_events=telemetry_events,
     )
 
 
@@ -206,6 +233,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
     nested_audits: list[RunAuditIR] = []
     direct_baseline_evidence_checks: list[RunArtifactCheckIR] = []
     direct_baseline_evidence: list[ToolRunEvidenceIR] = []
+    direct_baseline_telemetry_events = 0
     if report is not None:
         recomputed = benchmark_claim_readiness(report.rows)
         if recomputed.model_dump(mode="json") != report.claim_readiness.model_dump(mode="json"):
@@ -229,12 +257,15 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
                 schema_errors=schema_errors,
             )
         )
-        direct_baseline_evidence_checks, direct_baseline_evidence, direct_baseline_blockers = (
-            _direct_baseline_evidence_audit(
-                report=report,
-                report_checks=report_checks,
-                schema_errors=schema_errors,
-            )
+        (
+            direct_baseline_evidence_checks,
+            direct_baseline_evidence,
+            direct_baseline_blockers,
+            direct_baseline_telemetry_events,
+        ) = _direct_baseline_evidence_audit(
+            report=report,
+            report_checks=report_checks,
+            schema_errors=schema_errors,
         )
         blockers.extend(direct_baseline_blockers)
         for nested in nested_audits:
@@ -282,6 +313,8 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         artifact_hashes_checked=sum(nested.artifact_hashes_checked for nested in nested_audits),
         evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits)
         + sum(1 for check in direct_baseline_evidence_checks if check.status == "ok"),
+        telemetry_events=sum(nested.telemetry_events for nested in nested_audits)
+        + direct_baseline_telemetry_events,
     )
 
 
@@ -293,6 +326,88 @@ def _read_json(path: Path, schema_errors: list[str]) -> object:
     except json.JSONDecodeError as exc:
         schema_errors.append(f"{path.name}: invalid JSON at line {exc.lineno}: {exc.msg}")
         return None
+
+
+def _audit_telemetry_file(
+    root: Path, schema_errors: list[str], *, required: bool
+) -> tuple[int, list[str]]:
+    telemetry_path = root / "telemetry.jsonl"
+    if not telemetry_path.exists():
+        if required:
+            return 0, ["telemetry.jsonl missing"]
+        return 0, []
+
+    blockers: list[str] = []
+    event_count = 0
+    for line_number, line in enumerate(
+        telemetry_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            schema_errors.append(f"telemetry.jsonl line {line_number}: invalid JSON: {exc.msg}")
+            continue
+        if not isinstance(row, Mapping):
+            schema_errors.append(f"telemetry.jsonl line {line_number}: expected object")
+            continue
+        event_count += 1
+        event = row.get("event")
+        if not isinstance(event, str) or not event:
+            schema_errors.append(
+                f"telemetry.jsonl line {line_number}: event must be a non-empty string"
+            )
+        payload = row.get("payload")
+        if "payload" in row and not isinstance(payload, Mapping):
+            schema_errors.append(f"telemetry.jsonl line {line_number}: payload must be an object")
+        blockers.extend(_telemetry_privacy_blockers(row, line_number=line_number))
+    if event_count == 0:
+        blockers.append("telemetry.jsonl has no events")
+    return event_count, blockers
+
+
+def _telemetry_privacy_blockers(value: object, *, line_number: int, path: str = "$") -> list[str]:
+    blockers: list[str] = []
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            key_text = str(key)
+            normalized = key_text.lower().replace("-", "_")
+            child_path = f"{path}.{key_text}"
+            if _is_forbidden_telemetry_key(normalized):
+                blockers.append(
+                    f"telemetry.jsonl line {line_number}: forbidden telemetry key {child_path}"
+                )
+            blockers.extend(
+                _telemetry_privacy_blockers(
+                    child,
+                    line_number=line_number,
+                    path=child_path,
+                )
+            )
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            blockers.extend(
+                _telemetry_privacy_blockers(
+                    child,
+                    line_number=line_number,
+                    path=f"{path}[{index}]",
+                )
+            )
+    elif isinstance(value, str) and any(
+        pattern.search(value) for pattern in LIKELY_SECRET_PATTERNS
+    ):
+        blockers.append(f"telemetry.jsonl line {line_number}: likely secret value at {path}")
+    return blockers
+
+
+def _is_forbidden_telemetry_key(normalized_key: str) -> bool:
+    return (
+        normalized_key in FORBIDDEN_TELEMETRY_KEYS
+        or normalized_key.endswith("_api_key")
+        or normalized_key.endswith("_password")
+        or normalized_key.endswith("_secret")
+    )
 
 
 def _required_file_check(root: Path, name: str) -> RunArtifactCheckIR:
@@ -586,10 +701,11 @@ def _direct_baseline_evidence_audit(
     report: BenchmarkReportIR,
     report_checks: Iterable[RunArtifactCheckIR],
     schema_errors: list[str],
-) -> tuple[list[RunArtifactCheckIR], list[ToolRunEvidenceIR], list[str]]:
+) -> tuple[list[RunArtifactCheckIR], list[ToolRunEvidenceIR], list[str], int]:
     checks: list[RunArtifactCheckIR] = []
     evidence_items: list[ToolRunEvidenceIR] = []
     blockers: list[str] = []
+    telemetry_events = 0
     checks_by_source = {check.source: check for check in report_checks}
     for row in report.rows:
         outcome = row.direct_baseline
@@ -600,6 +716,11 @@ def _direct_baseline_evidence_audit(
         if check is None or check.status != "ok" or check.resolved_path is None:
             continue
         report_dir = Path(check.resolved_path).parent
+        row_telemetry_events, row_telemetry_blockers = _audit_telemetry_file(
+            report_dir, schema_errors, required=outcome.run_id is not None
+        )
+        telemetry_events += row_telemetry_events
+        blockers.extend(f"{source}: {blocker}" for blocker in row_telemetry_blockers)
         payload = _read_json(report_dir / "tool_evidence.json", schema_errors)
         if not isinstance(payload, Mapping):
             if outcome.max_gate != "none":
@@ -633,7 +754,7 @@ def _direct_baseline_evidence_audit(
         checks.extend(row_checks)
         blockers.extend(_check_blockers("direct baseline evidence", row_checks))
         blockers.extend(evidence_replay_metadata_blockers(parsed_evidence))
-    return checks, evidence_items, blockers
+    return checks, evidence_items, blockers, telemetry_events
 
 
 def _source_from_report_check(report_checks: Iterable[RunArtifactCheckIR], run_dir: str) -> str:

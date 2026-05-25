@@ -456,6 +456,68 @@ def test_cli_audit_run_directory_validates_state_schema(
     assert any("state.json" in error for error in audit_payload["schema_errors"])
 
 
+def test_cli_audit_run_directory_validates_telemetry_jsonl(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    likely_secret = "sk-" + "live-" + ("a" * 20)
+    (run_dir / "telemetry.jsonl").write_text(
+        '{"event":"model_call","payload":{"provider":"fake"}}\n'
+        '{"event":"leak","payload":{"raw_prompt":"secret design prompt"}}\n'
+        f'{{"event":"leak","payload":{{"model":"{likely_secret}"}}}}\n',
+        encoding="utf-8",
+    )
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert audit_payload["telemetry_events"] == 3
+    assert any("forbidden telemetry key" in blocker for blocker in audit_payload["blockers"])
+    assert any("likely secret value" in blocker for blocker in audit_payload["blockers"])
+
+
+def test_cli_audit_run_directory_rejects_invalid_telemetry_jsonl(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    (run_dir / "telemetry.jsonl").write_text('{"event":"run_started"}\nnot-json\n')
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("telemetry.jsonl line 2" in error for error in audit_payload["schema_errors"])
+
+
 def test_cli_audit_run_directory_reports_hash_mismatch(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

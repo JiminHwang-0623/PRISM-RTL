@@ -62,6 +62,10 @@ def test_public_readmes_explain_archive_audit_rebase() -> None:
         assert "run_id" in readme
         assert "baseline_result.json" in readme
         assert "model telemetry" in readme
+        assert "telemetry.jsonl" in readme
+        assert "raw prompt" in readme
+        assert "API key" in readme
+        assert "likely secret" in readme
         assert "tool_evidence.json" in readme
         assert "raw-vs-PRISM" in readme
 
