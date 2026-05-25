@@ -77,7 +77,16 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     matrix = json.loads(Path(result.success_matrix_path).read_text(encoding="utf-8"))
     report = Path(result.report_path).read_text(encoding="utf-8")
     direct = matrix["rows"][0]["direct_baseline"]
+    direct_report_relative = (
+        Path(direct["report_path"]).relative_to(Path(result.run_dir)).as_posix()
+    )
+    prism_report_relative = (
+        Path(matrix["rows"][0]["prism_result"]["report_path"])
+        .relative_to(Path(result.run_dir))
+        .as_posix()
+    )
 
+    assert matrix["run_dir"] == result.run_dir
     assert direct["status"] == "weak_success"
     assert direct["max_gate"] == "sim_gold"
     assert direct["run_id"] is not None
@@ -87,8 +96,9 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     assert direct["model_telemetry"]["schema_names"] == ["DirectRTLModelOutputIR"]
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 1
     assert "| `gcd` | `1` | `fake` | `deterministic` |" in report
-    assert direct["report_path"] in report
-    assert matrix["rows"][0]["prism_result"]["report_path"] in report
+    assert f"Direct report: `{direct_report_relative}`" in report
+    assert f"PRISM report: `{prism_report_relative}`" in report
+    assert tmp_path.as_posix() not in report
 
 
 def test_benchmark_manifest_run_filters_split_and_records_skips(tmp_path: Path) -> None:

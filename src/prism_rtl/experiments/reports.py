@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 from typing import Any, Literal, cast
 
 from pydantic import Field
@@ -118,6 +119,7 @@ class BenchmarkClaimReadinessIR(PrismBaseModel):
 class BenchmarkReportIR(PrismBaseModel):
     manifest_id: str
     run_id: str
+    run_dir: str | None = None
     rows: list[SuccessMatrixRowIR]
     claim_readiness: BenchmarkClaimReadinessIR = Field(default_factory=BenchmarkClaimReadinessIR)
     split_manifest_path: str | None = None
@@ -300,11 +302,13 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
         ]
     )
     for row in report.rows:
+        direct_report = _path_display(row.direct_baseline.report_path, root=report.run_dir)
+        prism_report = _path_display(row.prism_result.report_path, root=report.run_dir)
         lines.extend(
             [
                 f"- Case `{row.case_id}`",
-                f"- Direct report: `{_path_display(row.direct_baseline.report_path)}`",
-                f"- PRISM report: `{_path_display(row.prism_result.report_path)}`",
+                f"- Direct report: `{direct_report}`",
+                f"- PRISM report: `{prism_report}`",
                 f"- Failure owner: `{row.failure_owner.stage}`"
                 + (
                     f" ({row.failure_owner.reason})" if row.failure_owner.reason is not None else ""
@@ -453,8 +457,15 @@ def _int_display(value: int | None) -> str:
     return "n/a" if value is None else str(value)
 
 
-def _path_display(value: str | None) -> str:
-    return value or "none"
+def _path_display(value: str | None, *, root: str | None = None) -> str:
+    if not value:
+        return "none"
+    if root:
+        try:
+            return Path(value).relative_to(Path(root)).as_posix()
+        except ValueError:
+            pass
+    return value
 
 
 def _note_display(value: str) -> str:

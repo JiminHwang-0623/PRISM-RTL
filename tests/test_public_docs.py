@@ -65,6 +65,8 @@ def test_public_readmes_explain_archive_audit_rebase() -> None:
         assert "baseline_result.json" in readme
         assert "model telemetry" in readme
         assert "telemetry.jsonl" in readme
+        assert "relative" in readme
+        assert "benchmark run" in readme
         assert "raw prompt" in readme
         assert "API key" in readme
         assert "likely secret" in readme

@@ -231,8 +231,10 @@ separate prior claims, prior reproduction, direct baseline results, and PRISM re
 so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
 `sim_gold`, `assert`, `synth`, `equiv`, `timing`, or `ppa_target`.
 The human report also lists direct-baseline and PRISM run report paths per case,
-plus the evidence confidence attached to each outcome, so the machine-readable
-matrix and the inspectable artifacts stay connected.
+rendered relative to the benchmark run directory when possible, plus the evidence
+confidence attached to each outcome. This keeps the machine-readable matrix and
+the inspectable artifacts connected even after a run directory is archived or
+copied elsewhere.
 Direct baselines run before PRISM when the benchmark is not in `--dry-run` mode:
 they use a single structured model call to emit raw RTL, then reuse the same
 verification planner and tool adapter boundary as PRISM. Each direct-baseline and

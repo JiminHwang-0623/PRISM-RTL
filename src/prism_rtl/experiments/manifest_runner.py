@@ -161,6 +161,7 @@ def run_benchmark_manifest(
     report = BenchmarkReportIR(
         manifest_id=manifest_id,
         run_id=run_id,
+        run_dir=run_dir.as_posix(),
         rows=rows,
         claim_readiness=claim_readiness,
         split_manifest_path=resolved_split_manifest_path,

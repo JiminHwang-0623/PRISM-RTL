@@ -153,8 +153,10 @@ uv run prism bench split benchmarks/manifests/chstone_smoke.yaml
 
 benchmark run은 `success_matrix.json`, `report.md`, `report.html`을 생성합니다.
 사람이 읽는 report는 case별 direct-baseline/PRISM run report 경로와 outcome별
-evidence confidence를 함께 보여주므로 machine-readable matrix와 inspect 가능한
-artifact를 바로 연결할 수 있습니다.
+evidence confidence를 함께 보여줍니다. 가능한 경우 report path는 benchmark run
+directory 기준 relative path로 렌더링되므로 run directory를 archive하거나 다른
+위치로 copy한 뒤에도 machine-readable matrix와 inspect 가능한 artifact를 바로
+연결할 수 있습니다.
 Claim-readiness summary는 weak, fake-only, skipped, simulation-only evidence가
 paper-claimable synthesis/equivalence/timing/PPA proof로 오해되지 않게 합니다.
 Matrix가 paper-claimable이 되려면 모든 attempted PRISM row가 `synth` 이상의
