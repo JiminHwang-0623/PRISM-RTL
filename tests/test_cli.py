@@ -19,6 +19,62 @@ def test_cli_help_builds_all_nested_parsers(capsys: pytest.CaptureFixture[str]) 
     assert "PRISM-RTL program-to-RTL harness" in captured.out
 
 
+@pytest.mark.parametrize(
+    ("argv", "snippet"),
+    [
+        (["providers"], "Provider utilities"),
+        (["tools"], "Tool-flow utilities"),
+        (["bench"], "Benchmark utilities"),
+        (["memory"], "Memory utilities"),
+        (["evolve"], "Governed harness-evolution utilities"),
+    ],
+)
+def test_cli_command_groups_print_scoped_help(
+    argv: list[str], snippet: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(argv)
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert snippet in captured.out
+    assert "PRISM-RTL program-to-RTL harness" not in captured.out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["inspect", "--help"],
+        ["run", "--help"],
+        ["audit", "--help"],
+        ["doctor", "--help"],
+        ["models", "--help"],
+        ["providers", "--help"],
+        ["providers", "doctor", "--help"],
+        ["dry-call", "--help"],
+        ["tools", "--help"],
+        ["tools", "doctor", "--help"],
+        ["bench", "--help"],
+        ["bench", "fetch", "--help"],
+        ["bench", "import", "--help"],
+        ["bench", "split", "--help"],
+        ["bench", "run", "--help"],
+        ["bench", "report", "--help"],
+        ["memory", "--help"],
+        ["memory", "list", "--help"],
+        ["evolve", "--help"],
+        ["evolve", "propose", "--help"],
+        ["evolve", "eval", "--help"],
+    ],
+)
+def test_cli_nested_help_paths_build(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(argv)
+    captured = capsys.readouterr()
+
+    assert exc.value.code == 0
+    assert "usage:" in captured.out
+
+
 def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

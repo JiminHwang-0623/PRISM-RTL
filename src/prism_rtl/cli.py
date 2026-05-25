@@ -53,6 +53,15 @@ def main(argv: list[str] | None = None) -> int:
     return handler(args)
 
 
+def _help_handler(parser: argparse.ArgumentParser) -> Callable[[argparse.Namespace], int]:
+    def handler(args: argparse.Namespace) -> int:
+        _ = args
+        parser.print_help()
+        return 0
+
+    return handler
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="prism", description="PRISM-RTL program-to-RTL harness")
     sub = parser.add_subparsers(dest="command")
@@ -78,7 +87,10 @@ def _build_parser() -> argparse.ArgumentParser:
     models_p = sub.add_parser("models", help="List provider configuration hints")
     models_p.set_defaults(handler=_cmd_models)
 
-    providers_p = sub.add_parser("providers", help="Provider utilities")
+    providers_p = sub.add_parser(
+        "providers", help="Provider utilities", description="Provider utilities"
+    )
+    providers_p.set_defaults(handler=_help_handler(providers_p))
     providers_sub = providers_p.add_subparsers(dest="providers_command")
     providers_doctor_p = providers_sub.add_parser(
         "doctor", help="Check provider configuration readiness"
@@ -94,7 +106,8 @@ def _build_parser() -> argparse.ArgumentParser:
     dry_p.add_argument("--base-url")
     dry_p.set_defaults(handler=_cmd_dry_call)
 
-    tools_p = sub.add_parser("tools", help="Tool-flow utilities")
+    tools_p = sub.add_parser("tools", help="Tool-flow utilities", description="Tool-flow utilities")
+    tools_p.set_defaults(handler=_help_handler(tools_p))
     tools_sub = tools_p.add_subparsers(dest="tools_command")
     doctor_p = tools_sub.add_parser("doctor", help="Check EDA tool availability")
     doctor_p.add_argument("--commercial", action="store_true")
@@ -104,7 +117,8 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_p.add_argument("--synthesis-clock-period-ns", type=float)
     doctor_p.set_defaults(handler=_cmd_tools_doctor)
 
-    bench_p = sub.add_parser("bench", help="Benchmark utilities")
+    bench_p = sub.add_parser("bench", help="Benchmark utilities", description="Benchmark utilities")
+    bench_p.set_defaults(handler=_help_handler(bench_p))
     bench_sub = bench_p.add_subparsers(dest="bench_command")
     fetch_p = bench_sub.add_parser("fetch", help="Print or fetch external benchmark sources")
     fetch_p.add_argument("sources")
@@ -149,13 +163,19 @@ def _build_parser() -> argparse.ArgumentParser:
     report_p.add_argument("run_dir")
     report_p.set_defaults(handler=_cmd_bench_report)
 
-    memory_p = sub.add_parser("memory", help="Memory utilities")
+    memory_p = sub.add_parser("memory", help="Memory utilities", description="Memory utilities")
+    memory_p.set_defaults(handler=_help_handler(memory_p))
     memory_sub = memory_p.add_subparsers(dest="memory_command")
     memory_list_p = memory_sub.add_parser("list", help="List local memory versions")
     memory_list_p.add_argument("--memory-db")
     memory_list_p.set_defaults(handler=_cmd_memory_list)
 
-    evolve_p = sub.add_parser("evolve", help="Governed harness-evolution utilities")
+    evolve_p = sub.add_parser(
+        "evolve",
+        help="Governed harness-evolution utilities",
+        description="Governed harness-evolution utilities",
+    )
+    evolve_p.set_defaults(handler=_help_handler(evolve_p))
     evolve_sub = evolve_p.add_subparsers(dest="evolve_command")
     evolve_propose_p = evolve_sub.add_parser(
         "propose", help="Cluster run telemetry into harness mutation proposals"
