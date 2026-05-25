@@ -52,6 +52,14 @@ def test_public_readmes_explain_audit_conflict_ledger() -> None:
         assert "ConflictCardIR" in readme
 
 
+def test_public_readmes_explain_archive_audit_rebase() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "<run_id>/..." in readme
+        assert "archive" in readme
+        assert "copy" in readme
+
+
 def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
     for path in (Path("README.md"), Path("README.ko.md")):
         readme = path.read_text(encoding="utf-8")

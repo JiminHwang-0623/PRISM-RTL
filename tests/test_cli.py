@@ -377,6 +377,56 @@ def test_cli_audit_run_directory_checks_archived_hashes(
     assert {check["status"] for check in audit_payload["required_files"]} == {"ok"}
 
 
+def test_cli_audit_archive_prefers_archived_files_when_original_exists(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path / "runs"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    original_run_dir = Path(run_payload["run_dir"])
+    archived_run_dir = tmp_path / "archive" / original_run_dir.name
+    shutil.copytree(original_run_dir, archived_run_dir)
+
+    artifacts = json.loads((archived_run_dir / "artifacts.json").read_text(encoding="utf-8"))
+    recorded_rtl_path = Path(
+        next(
+            entry["path"]
+            for artifact in artifacts["artifacts"]
+            for entry in artifact.get("files", [])
+            if entry.get("kind") == "rtl"
+        )
+    )
+    archived_rtl_path = _archived_path_for_recorded_path(
+        recorded_rtl_path, archived_run_dir, original_run_dir.name
+    )
+    archived_rtl_path.write_text(
+        archived_rtl_path.read_text(encoding="utf-8") + "\n// archived tamper\n",
+        encoding="utf-8",
+    )
+
+    audit_result = main(["audit", archived_run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("hash mismatch" in blocker for blocker in audit_payload["blockers"])
+    assert any(
+        check["resolved_path"] == archived_rtl_path.as_posix()
+        and check["status"] == "hash_mismatch"
+        for check in audit_payload["artifact_checks"]
+    )
+
+
 def test_cli_audit_run_directory_validates_state_schema(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -611,6 +661,64 @@ def test_cli_audit_benchmark_directory_checks_matrix_links(
     assert audit_payload["nested_runs_checked"] == 1
     assert audit_payload["artifact_hashes_checked"] >= 3
     assert audit_payload["evidence_hashes_checked"] >= 3
+
+
+def test_cli_audit_benchmark_archive_prefers_archived_nested_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--provider",
+            "fake",
+            "--tool-flow",
+            "fake",
+            "--run-root",
+            str(tmp_path / "bench"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+    original_run_dir = Path(bench_payload["run_dir"])
+    archived_run_dir = tmp_path / "archive" / original_run_dir.name
+    shutil.copytree(original_run_dir, archived_run_dir)
+
+    matrix = json.loads((archived_run_dir / "success_matrix.json").read_text(encoding="utf-8"))
+    nested_report_path = Path(matrix["rows"][0]["prism_result"]["report_path"])
+    archived_report_path = _archived_path_for_recorded_path(
+        nested_report_path, archived_run_dir, original_run_dir.name
+    )
+    nested_archived_run_dir = archived_report_path.parent
+    artifacts = json.loads((nested_archived_run_dir / "artifacts.json").read_text(encoding="utf-8"))
+    recorded_rtl_path = Path(
+        next(
+            entry["path"]
+            for artifact in artifacts["artifacts"]
+            for entry in artifact.get("files", [])
+            if entry.get("kind") == "rtl"
+        )
+    )
+    archived_rtl_path = _archived_path_for_recorded_path(
+        recorded_rtl_path, nested_archived_run_dir, nested_archived_run_dir.name
+    )
+    archived_rtl_path.write_text(
+        archived_rtl_path.read_text(encoding="utf-8") + "\n// archived nested tamper\n",
+        encoding="utf-8",
+    )
+
+    audit_result = main(["audit", archived_run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 1
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is False
+    assert any("nested PRISM run audit failed" in blocker for blocker in audit_payload["blockers"])
 
 
 def test_cli_audit_benchmark_directory_recomputes_claim_readiness(
@@ -880,6 +988,14 @@ def _git(args: list[str], cwd: Path) -> None:
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def _archived_path_for_recorded_path(recorded_path: Path, archive_root: Path, run_id: str) -> Path:
+    parts = recorded_path.parts
+    assert run_id in parts
+    index = len(parts) - 1 - list(reversed(parts)).index(run_id)
+    suffix = Path(*parts[index + 1 :])
+    return archive_root / suffix
 
 
 def _write_sources_with_clone_root(tmp_path: Path, clone_root: Path) -> Path:

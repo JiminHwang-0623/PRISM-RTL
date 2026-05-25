@@ -373,15 +373,14 @@ def _presence_check(
 
 def _resolve_recorded_path(path: str, root: Path, run_id: str | None) -> Path:
     recorded = Path(path)
-    if recorded.exists():
-        return recorded
     if not recorded.is_absolute():
         return root / recorded
     if run_id is not None:
         parts = recorded.parts
         if run_id in parts:
-            index = parts.index(run_id)
-            suffix = Path(*parts[index + 1 :])
+            index = len(parts) - 1 - list(reversed(parts)).index(run_id)
+            suffix_parts = parts[index + 1 :]
+            suffix = Path(*suffix_parts) if suffix_parts else Path()
             return root / suffix
     return recorded
 
