@@ -10,6 +10,7 @@ from typing import cast
 import yaml
 
 from prism_rtl.config import RunConfig
+from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
@@ -70,6 +71,15 @@ def _build_parser() -> argparse.ArgumentParser:
     fetch_p.add_argument("--dest", default="benchmarks/external")
     fetch_p.add_argument("--dry-run", action="store_true")
     fetch_p.set_defaults(handler=_cmd_bench_fetch)
+
+    import_p = bench_sub.add_parser(
+        "import", help="Stage benchmark task/source metadata without vendoring sources"
+    )
+    import_p.add_argument("manifest")
+    import_p.add_argument("--sources", default="benchmarks/sources.yaml")
+    import_p.add_argument("--lock", default="benchmarks/lock.yaml")
+    import_p.add_argument("--run-root", default="runs")
+    import_p.set_defaults(handler=_cmd_bench_import)
 
     bench_run_p = bench_sub.add_parser("run", help="Run a benchmark manifest")
     bench_run_p.add_argument("manifest")
@@ -206,6 +216,17 @@ def _cmd_bench_fetch(args: argparse.Namespace) -> int:
             "Network fetch is intentionally explicit. Re-run with --dry-run for metadata preview."
         )
     print(json.dumps({"dry_run": True, "operations": operations}, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_bench_import(args: argparse.Namespace) -> int:
+    result = import_benchmark_manifest(
+        args.manifest,
+        sources_path=args.sources,
+        lock_path=args.lock,
+        run_root=args.run_root,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
 
 

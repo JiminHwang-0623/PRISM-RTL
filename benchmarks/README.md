@@ -4,8 +4,13 @@ PRISM-RTL tracks benchmark metadata, manifests, and lockfiles. External reposito
 
 ```bash
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
+uv run prism bench import benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
+
+Each benchmark import writes an `import_manifest.json` and `report.md` under
+`runs/<import_id>/`. The import report separates ready local seed tasks from external
+cases that still need an ignored upstream checkout or a PRISM task manifest.
 
 Each benchmark run writes a `success_matrix.json` and `report.md` under `runs/<bench_run_id>/`. Do not commit cloned benchmark repositories, proprietary tool outputs, raw waveforms, or large generated run trees. Commit only metadata, task manifests, summarized evidence, and reproducible instructions.

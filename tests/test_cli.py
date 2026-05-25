@@ -33,6 +33,33 @@ def test_cli_bench_fetch_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
     assert "machsuite" in captured.out
 
 
+def test_cli_bench_import_writes_metadata_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(
+        [
+            "bench",
+            "import",
+            "benchmarks/manifests/professor_seed.yaml",
+            "--sources",
+            "benchmarks/sources.yaml",
+            "--lock",
+            "benchmarks/lock.yaml",
+            "--run-root",
+            str(tmp_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert result == 0
+    assert payload["manifest_id"] == "professor_seed"
+    assert payload["summary"]["ready_cases"] == 3
+    assert payload["summary"]["pending_cases"] == 5
+    assert Path(payload["import_manifest_path"]).exists()
+    assert Path(payload["report_path"]).exists()
+
+
 def test_cli_bench_run_writes_matrix(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     result = main(
         [
