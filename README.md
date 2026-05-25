@@ -55,10 +55,11 @@ uv run prism audit runs/<benchmark_run_id>
 
 The audit validates required files, persisted schema payloads, artifact hashes, and
 tool-evidence input/output hashes. For benchmark directories, it also recomputes claim
-readiness and checks linked direct-baseline/PRISM reports. Archived directories can be
-moved after creation; paths recorded under the original `<run_id>/...` are rebased to
-the audited directory and validated from the archived copy under review. The audit
-output includes a `conflicts` count from
+readiness and checks linked direct-baseline/PRISM reports, including that each linked
+report belongs to the `run_id` recorded in the success-matrix row. Archived directories
+can be moved after creation; paths recorded under the original `<run_id>/...` are
+rebased to the audited directory and validated from the archived copy under review. The
+audit output includes a `conflicts` count from
 `state.json`; nonzero values point to recorded `ConflictCardIR` entries for rejected
 transaction proposals such as stale reads or incompatible writes.
 

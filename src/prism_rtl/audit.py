@@ -214,6 +214,14 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         report_checks = _benchmark_report_checks(root=root, run_id=run_id, report=report)
         blockers.extend(_check_blockers("linked report", report_checks))
         nested_audits = _nested_prism_run_audits(report_checks)
+        blockers.extend(
+            _benchmark_link_identity_blockers(
+                report=report,
+                report_checks=report_checks,
+                nested_audits=nested_audits,
+                schema_errors=schema_errors,
+            )
+        )
         for nested in nested_audits:
             if nested.ok:
                 continue
@@ -417,6 +425,58 @@ def _nested_prism_run_audits(report_checks: Iterable[RunArtifactCheckIR]) -> lis
             continue
         audits.append(_audit_prism_run_directory(Path(check.resolved_path).parent))
     return audits
+
+
+def _benchmark_link_identity_blockers(
+    *,
+    report: BenchmarkReportIR,
+    report_checks: Iterable[RunArtifactCheckIR],
+    nested_audits: Iterable[RunAuditIR],
+    schema_errors: list[str],
+) -> list[str]:
+    blockers: list[str] = []
+    checks_by_source = {check.source: check for check in report_checks}
+    nested_by_dir = {Path(nested.run_dir).as_posix(): nested for nested in nested_audits}
+    for row in report.rows:
+        for label, outcome in (
+            ("direct_baseline", row.direct_baseline),
+            ("prism_result", row.prism_result),
+        ):
+            if outcome.report_path is None:
+                continue
+            source = f"case:{row.case_id}:{label}"
+            check = checks_by_source.get(source)
+            if check is None or check.status != "ok" or check.resolved_path is None:
+                continue
+            report_dir = Path(check.resolved_path).parent
+            report_kind = "PRISM" if label == "prism_result" else "direct baseline"
+            if outcome.run_id is None:
+                blockers.append(f"{source}: linked {report_kind} report is missing run_id.")
+                continue
+            if report_dir.name != outcome.run_id:
+                blockers.append(
+                    f"{source}: linked {report_kind} report run_id mismatch: "
+                    f"matrix has {outcome.run_id!r}, report directory is {report_dir.name!r}."
+                )
+            if label == "prism_result":
+                nested = nested_by_dir.get(report_dir.as_posix())
+                if nested is not None and nested.run_id != outcome.run_id:
+                    blockers.append(
+                        f"{source}: linked PRISM report run_id mismatch: "
+                        f"matrix has {outcome.run_id!r}, nested run has {nested.run_id!r}."
+                    )
+            else:
+                baseline_payload = _read_json(report_dir / "baseline_result.json", schema_errors)
+                if not isinstance(baseline_payload, Mapping):
+                    blockers.append(f"{source}: linked direct baseline report lacks metadata.")
+                    continue
+                baseline_run_id = _string_or_none(baseline_payload.get("run_id"))
+                if baseline_run_id != outcome.run_id:
+                    blockers.append(
+                        f"{source}: linked direct baseline report run_id mismatch: "
+                        f"matrix has {outcome.run_id!r}, metadata has {baseline_run_id!r}."
+                    )
+    return blockers
 
 
 def _source_from_report_check(report_checks: Iterable[RunArtifactCheckIR], run_dir: str) -> str:

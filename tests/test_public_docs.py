@@ -58,6 +58,8 @@ def test_public_readmes_explain_archive_audit_rebase() -> None:
         assert "<run_id>/..." in readme
         assert "archive" in readme
         assert "copy" in readme
+        assert "success-matrix row" in readme
+        assert "run_id" in readme
 
 
 def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
