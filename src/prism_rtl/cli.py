@@ -68,6 +68,9 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_p = tools_sub.add_parser("doctor", help="Check EDA tool availability")
     doctor_p.add_argument("--commercial", action="store_true")
     doctor_p.add_argument("--open", action="store_true")
+    doctor_p.add_argument("--synthesis-target-library")
+    doctor_p.add_argument("--synthesis-link-library")
+    doctor_p.add_argument("--synthesis-clock-period-ns", type=float)
     doctor_p.set_defaults(handler=_cmd_tools_doctor)
 
     bench_p = sub.add_parser("bench", help="Benchmark utilities")
@@ -249,21 +252,69 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
         tool_flow = "open"
     else:
         tool_flow = "fake"
+    config = RunConfig.from_env(
+        tool_flow=tool_flow,
+        synthesis_target_library=args.synthesis_target_library,
+        synthesis_link_library=args.synthesis_link_library,
+        synthesis_clock_period_ns=args.synthesis_clock_period_ns,
+    )
     rows = []
     for spec in tool_specs_for_flow(tool_flow):
         path = "built-in" if spec.tool_name == "prism-fake-tool" else shutil.which(spec.tool_name)
-        rows.append(
-            {
-                "tool": spec.tool_name,
-                "tool_flow": spec.tool_flow,
-                "gate_level": spec.gate_level,
-                "available": bool(path),
-                "path": path,
-                "claim_scope": spec.claim_scope,
-            }
-        )
-    print(json.dumps({"tools": rows}, indent=2, sort_keys=True))
+        row = {
+            "tool": spec.tool_name,
+            "tool_flow": spec.tool_flow,
+            "gate_level": spec.gate_level,
+            "available": bool(path),
+            "path": path,
+            "claim_scope": spec.claim_scope,
+        }
+        if tool_flow == "commercial":
+            row.update(_commercial_doctor_readiness(spec.tool_name, bool(path), config))
+        else:
+            row["readiness"] = "ready" if path else "missing_tool"
+        rows.append(row)
+    payload: dict[str, object] = {"tools": rows}
+    if tool_flow == "commercial":
+        payload["config"] = _commercial_doctor_config(config)
+    print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
+
+
+def _commercial_doctor_config(config: RunConfig) -> dict[str, bool]:
+    return {
+        "synthesis_target_library_configured": bool(config.synthesis_target_library),
+        "synthesis_link_library_configured": bool(config.synthesis_link_library),
+        "synthesis_clock_period_ns_configured": config.synthesis_clock_period_ns is not None,
+    }
+
+
+def _commercial_doctor_readiness(
+    tool_name: str, available: bool, config: RunConfig
+) -> dict[str, object]:
+    missing_config: list[str] = []
+    prerequisites: list[str] = []
+    if not available:
+        readiness = "missing_tool"
+    elif tool_name == "dc_shell":
+        if not config.synthesis_target_library:
+            missing_config.append("PRISM_SYNTH_TARGET_LIBRARY")
+        readiness = "missing_config" if missing_config else "ready"
+    elif tool_name == "fm_shell":
+        prerequisites.append("dc_shell synthesized netlist")
+        readiness = "requires_run_artifact"
+    elif tool_name == "pt_shell":
+        prerequisites.append("dc_shell synthesized netlist")
+        if not config.synthesis_target_library:
+            missing_config.append("PRISM_SYNTH_TARGET_LIBRARY")
+        readiness = "missing_config" if missing_config else "requires_run_artifact"
+    else:
+        readiness = "ready"
+    return {
+        "readiness": readiness,
+        "missing_config": missing_config,
+        "prerequisites": prerequisites,
+    }
 
 
 def _cmd_bench_fetch(args: argparse.Namespace) -> int:

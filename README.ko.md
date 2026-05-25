@@ -62,7 +62,12 @@ export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
 export PRISM_SYNTH_LINK_LIBRARY="/path/to/slow.db /path/to/io.db"
 export PRISM_SYNTH_CLOCK_PERIOD_NS=2.5
 uv run prism run examples/gcd/task.yaml --tool-flow commercial
+uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.db
 ```
+
+`tools doctor --commercial`은 tool binary availability와 함께 `PRISM_SYNTH_TARGET_LIBRARY`
+누락, Formality/PrimeTime이 요구하는 prior `dc_shell` synthesized netlist 같은 readiness
+blocker를 함께 보고합니다.
 
 ## 아키텍처 메모
 

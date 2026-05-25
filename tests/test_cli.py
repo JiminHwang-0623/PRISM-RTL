@@ -280,6 +280,57 @@ def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture
     assert {row["tool_flow"] for row in payload["tools"]} == {"open"}
 
 
+def test_cli_tools_doctor_commercial_reports_config_readiness(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("prism_rtl.cli.shutil.which", lambda tool: f"/eda/{tool}")
+    monkeypatch.delenv("PRISM_SYNTH_TARGET_LIBRARY", raising=False)
+
+    result = main(["tools", "doctor", "--commercial"])
+
+    payload = json.loads(capsys.readouterr().out)
+    by_tool = {row["tool"]: row for row in payload["tools"]}
+
+    assert result == 0
+    assert payload["config"]["synthesis_target_library_configured"] is False
+    assert by_tool["vcs"]["readiness"] == "ready"
+    assert by_tool["dc_shell"]["readiness"] == "missing_config"
+    assert by_tool["dc_shell"]["missing_config"] == ["PRISM_SYNTH_TARGET_LIBRARY"]
+    assert by_tool["fm_shell"]["readiness"] == "requires_run_artifact"
+    assert by_tool["fm_shell"]["prerequisites"] == ["dc_shell synthesized netlist"]
+    assert by_tool["pt_shell"]["readiness"] == "missing_config"
+    assert by_tool["pt_shell"]["missing_config"] == ["PRISM_SYNTH_TARGET_LIBRARY"]
+    assert by_tool["pt_shell"]["prerequisites"] == ["dc_shell synthesized netlist"]
+
+
+def test_cli_tools_doctor_commercial_accepts_synthesis_config_flags(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("prism_rtl.cli.shutil.which", lambda tool: f"/eda/{tool}")
+
+    result = main(
+        [
+            "tools",
+            "doctor",
+            "--commercial",
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+            "--synthesis-clock-period-ns",
+            "2.5",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    by_tool = {row["tool"]: row for row in payload["tools"]}
+
+    assert result == 0
+    assert payload["config"]["synthesis_target_library_configured"] is True
+    assert payload["config"]["synthesis_clock_period_ns_configured"] is True
+    assert by_tool["dc_shell"]["readiness"] == "ready"
+    assert by_tool["pt_shell"]["readiness"] == "requires_run_artifact"
+    assert by_tool["pt_shell"]["missing_config"] == []
+
+
 def test_cli_evolve_propose_and_eval_skip_regression(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -90,7 +90,12 @@ export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
 export PRISM_SYNTH_LINK_LIBRARY="/path/to/slow.db /path/to/io.db"
 export PRISM_SYNTH_CLOCK_PERIOD_NS=2.5
 uv run prism run examples/gcd/task.yaml --tool-flow commercial
+uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.db
 ```
+
+`tools doctor --commercial` reports both binary availability and readiness blockers such as
+missing `PRISM_SYNTH_TARGET_LIBRARY` or the run-artifact prerequisite that Formality and
+PrimeTime need a synthesized netlist from a prior `dc_shell` gate.
 
 Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
 
