@@ -903,6 +903,42 @@ def test_cli_audit_benchmark_directory_checks_matrix_links(
     )
 
 
+def test_cli_audit_benchmark_directory_can_require_paper_claimable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--provider",
+            "fake",
+            "--tool-flow",
+            "fake",
+            "--run-root",
+            str(tmp_path / "bench"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+
+    audit_result = main(["audit", bench_payload["run_dir"], "--require-paper-claimable"])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 1
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is True
+    assert audit_payload["claim_readiness"]["paper_claimable"] is False
+    assert any(
+        "PRISM reached sim_gold" in blocker
+        for blocker in audit_payload["claim_readiness"]["blockers"]
+    )
+
+
 def test_cli_audit_benchmark_archive_prefers_archived_nested_runs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

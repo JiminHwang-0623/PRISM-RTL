@@ -77,6 +77,7 @@ Audit a run or benchmark directory before sharing or citing it:
 ```bash
 uv run prism audit runs/<run_id>
 uv run prism audit runs/<benchmark_run_id>
+uv run prism audit runs/<benchmark_run_id> --require-paper-claimable
 ```
 
 The audit validates required files, persisted schema payloads, artifact hashes, and
@@ -90,6 +91,9 @@ paper-claimable and which blockers remain. For direct baselines, it also checks 
 `baseline_result.json` status, gate, notes, and redacted model telemetry match the matrix
 row, then validates linked `tool_evidence.json` input/output hashes, telemetry, and
 replay metadata before trusting raw-vs-PRISM comparisons.
+Use `--require-paper-claimable` when the audit is a paper-artifact release gate:
+the command exits nonzero if the benchmark archive is internally valid but the
+recomputed `claim_readiness.paper_claimable` value is still `false`.
 Archived directories can be moved after
 creation; paths recorded under the original `<run_id>/...` are rebased to the audited
 directory and validated from the archived copy under review. The audit output includes a

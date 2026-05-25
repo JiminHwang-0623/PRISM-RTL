@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import cast
 
 from prism_rtl import __version__
-from prism_rtl.audit import audit_run_directory
+from prism_rtl.audit import RunAuditIR, audit_run_directory
 from prism_rtl.config import ProviderName, RunConfig, ToolFlowName
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
@@ -79,6 +79,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     audit_p = sub.add_parser("audit", help="Validate a PRISM run directory and artifact hashes")
     audit_p.add_argument("run_dir")
+    audit_p.add_argument(
+        "--require-paper-claimable",
+        action="store_true",
+        help="Return nonzero for benchmark audits whose claim_readiness is not paper-claimable",
+    )
     audit_p.set_defaults(handler=_cmd_audit)
 
     doctor_p = sub.add_parser("doctor", help="Check clone-ready public repository readiness")
@@ -258,7 +263,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
 def _cmd_audit(args: argparse.Namespace) -> int:
     result = audit_run_directory(args.run_dir)
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    if args.require_paper_claimable:
+        return 0 if _audit_paper_claimable(result) else 1
     return 0 if result.ok else 1
+
+
+def _audit_paper_claimable(result: RunAuditIR) -> bool:
+    return bool(result.ok and result.claim_readiness and result.claim_readiness.paper_claimable)
 
 
 def _cmd_doctor(args: argparse.Namespace) -> int:

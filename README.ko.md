@@ -69,6 +69,7 @@ uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
 ```bash
 uv run prism audit runs/<run_id>
 uv run prism audit runs/<benchmark_run_id>
+uv run prism audit runs/<benchmark_run_id> --require-paper-claimable
 ```
 
 Audit은 필수 파일, 저장된 schema payload, artifact hash, tool-evidence
@@ -80,7 +81,10 @@ API key, likely secret value가 archive trace에 들어오면 거부합니다. B
 노출하므로, archive된 matrix가 실제로 paper-claimable인지와 남은 blocker를 바로
 확인할 수 있습니다. Direct baseline은 linked `baseline_result.json`의 status, gate, notes,
 redacted model telemetry가 matrix row와 같은지 확인하고, linked `tool_evidence.json`
-input/output hash, telemetry, replay metadata까지 검증한 뒤 raw-vs-PRISM 비교를 신뢰합니다. 생성 뒤 archive 위치가 바뀌어도 원래
+input/output hash, telemetry, replay metadata까지 검증한 뒤 raw-vs-PRISM 비교를 신뢰합니다.
+`--require-paper-claimable`은 audit을 paper-artifact release gate로 쓸 때 사용합니다.
+Benchmark archive 자체는 유효하지만 recomputed `claim_readiness.paper_claimable`
+값이 아직 `false`이면 command가 nonzero로 종료됩니다. 생성 뒤 archive 위치가 바뀌어도 원래
 `<run_id>/...` 아래에 기록된 경로는 audit 대상 디렉터리 기준으로 다시 해석하고
 현재 검토 중인 archive copy에서 검증합니다. Audit 출력의 `conflicts` 값은
 `state.json`에 저장된
