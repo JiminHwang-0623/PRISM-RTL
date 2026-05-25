@@ -364,7 +364,15 @@ def test_cli_providers_doctor_filters_without_leaking_local_endpoint(
     assert payload["providers"][0]["model"] == "local-smoke"
 
 
-def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_tools_doctor_open_reports_gate_scopes(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("prism_rtl.cli.shutil.which", lambda tool: f"/eda/{tool}")
+    monkeypatch.setattr(
+        "prism_rtl.cli.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 0, "version ok", ""),
+    )
+
     result = main(["tools", "doctor", "--open"])
 
     captured = capsys.readouterr()
@@ -377,6 +385,35 @@ def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture
         ("yosys", "synth"),
     ]
     assert {row["tool_flow"] for row in payload["tools"]} == {"open"}
+    assert {row["readiness"] for row in payload["tools"]} == {"ready"}
+    assert all(row["probe"]["ok"] is True for row in payload["tools"])
+
+
+def test_cli_tools_doctor_open_reports_unusable_tool_when_probe_fails(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.cli.shutil.which",
+        lambda tool: "/eda/verilator" if tool == "verilator" else None,
+    )
+    monkeypatch.setattr(
+        "prism_rtl.cli.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 2, "", "Can't locate FindBin.pm in @INC"
+        ),
+    )
+
+    result = main(["tools", "doctor", "--open"])
+
+    payload = json.loads(capsys.readouterr().out)
+    by_tool = {row["tool"]: row for row in payload["tools"]}
+
+    assert result == 0
+    assert by_tool["verilator"]["available"] is True
+    assert by_tool["verilator"]["readiness"] == "unusable_tool"
+    assert by_tool["verilator"]["probe"]["return_code"] == 2
+    assert "FindBin.pm" in by_tool["verilator"]["probe"]["stderr_excerpt"]
+    assert by_tool["iverilog"]["readiness"] == "missing_tool"
 
 
 def test_cli_tools_doctor_commercial_reports_config_readiness(

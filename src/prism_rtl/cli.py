@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -29,6 +30,16 @@ from prism_rtl.memory.sqlite_store import MemoryStore
 class DryCallResponseIR(PrismBaseModel):
     ok: bool
     message: str
+
+
+OPEN_TOOL_VERSION_PROBES = {
+    "verilator": ["--version"],
+    "iverilog": ["-V"],
+    "vvp": ["-V"],
+    "yosys": ["-V"],
+}
+TOOL_PROBE_TIMEOUT_SECONDS = 5
+TOOL_PROBE_EXCERPT_CHARS = 400
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -290,6 +301,7 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
     rows = []
     for spec in tool_specs_for_flow(tool_flow):
         path = "built-in" if spec.tool_name == "prism-fake-tool" else shutil.which(spec.tool_name)
+        probe = _tool_version_probe(spec.tool_name, path) if tool_flow == "open" else None
         row = {
             "tool": spec.tool_name,
             "tool_flow": spec.tool_flow,
@@ -300,6 +312,9 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
         }
         if tool_flow == "commercial":
             row.update(_commercial_doctor_readiness(spec.tool_name, bool(path), config))
+        elif probe is not None:
+            row["readiness"] = "ready" if probe["ok"] else "unusable_tool"
+            row["probe"] = probe
         else:
             row["readiness"] = "ready" if path else "missing_tool"
         rows.append(row)
@@ -308,6 +323,55 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
         payload["config"] = _commercial_doctor_config(config)
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
+
+
+def _tool_version_probe(tool_name: str, path: str | None) -> dict[str, object] | None:
+    if path is None:
+        return None
+    args = OPEN_TOOL_VERSION_PROBES.get(tool_name)
+    if args is None:
+        return None
+    command = [path, *args]
+    try:
+        completed = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=TOOL_PROBE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return {
+            "command": command,
+            "ok": False,
+            "return_code": None,
+            "stdout_excerpt": _excerpt(exc.stdout),
+            "stderr_excerpt": _excerpt(exc.stderr),
+            "error": f"timed out after {TOOL_PROBE_TIMEOUT_SECONDS}s",
+        }
+    except OSError as exc:
+        return {
+            "command": command,
+            "ok": False,
+            "return_code": None,
+            "stdout_excerpt": "",
+            "stderr_excerpt": "",
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    return {
+        "command": command,
+        "ok": completed.returncode == 0,
+        "return_code": completed.returncode,
+        "stdout_excerpt": _excerpt(completed.stdout),
+        "stderr_excerpt": _excerpt(completed.stderr),
+    }
+
+
+def _excerpt(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    text = value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+    return text.strip()[:TOOL_PROBE_EXCERPT_CHARS]
 
 
 def _commercial_doctor_config(config: RunConfig) -> dict[str, bool]:

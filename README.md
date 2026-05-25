@@ -119,6 +119,8 @@ uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.
 `tools doctor --commercial` reports both binary availability and readiness blockers such as
 missing `PRISM_SYNTH_TARGET_LIBRARY` or the run-artifact prerequisite that Formality and
 PrimeTime need a synthesized netlist from a prior `dc_shell` gate.
+`tools doctor --open` runs lightweight version probes so a tool found on `PATH`
+can still be reported as `unusable_tool` when its runtime environment is broken.
 Passing DC, Formality, and PrimeTime backend reports are marked as paper-claimable
 for their gate level. A Formality failed report or PrimeTime negative worst slack
 is recorded as failing evidence even when the tool process exits with code 0.

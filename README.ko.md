@@ -92,6 +92,8 @@ uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.
 `tools doctor --commercial`은 tool binary availability와 함께 `PRISM_SYNTH_TARGET_LIBRARY`
 누락, Formality/PrimeTime이 요구하는 prior `dc_shell` synthesized netlist 같은 readiness
 blocker를 함께 보고합니다.
+`tools doctor --open`은 가벼운 version probe를 실행해서 `PATH`에서 발견된 tool이라도
+runtime 환경이 깨져 있으면 `unusable_tool`로 보고합니다.
 DC, Formality, PrimeTime backend report가 pass를 증명하면 해당 gate의 evidence는
 paper-claimable로 기록합니다. Formality failed report 또는 PrimeTime negative worst
 slack은 tool process가 0으로 종료되어도 failing evidence로 기록합니다.
