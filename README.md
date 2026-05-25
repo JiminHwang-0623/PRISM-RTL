@@ -93,7 +93,7 @@ Inspect a task without running the harness:
 uv run prism inspect examples/gcd/task.yaml
 ```
 
-Check clone-ready public readiness without network, model calls, or EDA licenses:
+Check clone-ready public readiness without benchmark checkouts, model calls, or EDA licenses:
 
 ```bash
 uv run prism doctor
@@ -108,12 +108,14 @@ checkouts with `bench fetch --dry-run`, imports `professor_seed`, and imports
 the CHStone smoke manifest. If any executed smoke check fails,
 `readiness` becomes `smoke_failed` and the command exits nonzero. The
 `no_secret_smoke_commands` field lists the commands expected to work in a fresh
-clone without API keys, network fetches, commercial EDA licenses, local model
-endpoints, or vendored external benchmark sources. These checks use fake evidence
-only; they prove clone usability and artifact integrity, not hardware-correctness
-or paper-claim evidence. The `no_secret_quality_commands` field lists the full
-local quality and package-install gate mirrored by `docs/ci/github-actions.yml`,
-including the built-wheel console-script smoke.
+clone without API keys, external benchmark checkouts, commercial EDA licenses,
+local model endpoints, or vendored external benchmark sources. Dependency
+installation may still download Python packages when the local `uv` cache is
+empty. These checks use fake evidence only; they prove clone usability and
+artifact integrity, not hardware-correctness or paper-claim evidence. The
+`no_secret_quality_commands` field lists the full local quality and
+package-install gate mirrored by `docs/ci/github-actions.yml`, including the
+built-wheel console-script smoke.
 
 ## Providers
 

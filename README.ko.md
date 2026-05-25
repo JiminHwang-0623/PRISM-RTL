@@ -91,13 +91,15 @@ Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `
 checkout preview, `professor_seed` import, CHStone smoke manifest import를
 차례로 확인합니다. 실행된 smoke check 중 하나라도
 실패하면 `readiness`는 `smoke_failed`가 되고 command는 nonzero로 종료됩니다.
-`no_secret_smoke_commands` 필드는 API key, network fetch, commercial EDA license,
-local model endpoint, vendored external benchmark source 없이 fresh clone에서
-동작해야 하는 명령 목록입니다. 이 검사는 fake evidence만 사용합니다. 즉 clone
-사용성과 artifact integrity를 증명하지만 hardware correctness나 paper claim 증거는
-아닙니다. `no_secret_quality_commands` 필드는 `docs/ci/github-actions.yml`이
-반영하는 전체 local quality/package-install gate 목록이며, built wheel console-script
-smoke까지 포함합니다.
+`no_secret_smoke_commands` 필드는 API key, external benchmark checkout,
+commercial EDA license, local model endpoint, vendored external benchmark source
+없이 fresh clone에서 동작해야 하는 명령 목록입니다. 다만 local `uv` cache가 비어
+있으면 dependency installation 과정에서 Python package를 다운로드할 수 있습니다.
+이 검사는 fake evidence만 사용합니다. 즉 clone 사용성과 artifact integrity를
+증명하지만 hardware correctness나 paper claim 증거는 아닙니다.
+`no_secret_quality_commands` 필드는 `docs/ci/github-actions.yml`이 반영하는 전체
+local quality/package-install gate 목록이며, built wheel console-script smoke까지
+포함합니다.
 
 ## Provider
 

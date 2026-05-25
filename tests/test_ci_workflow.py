@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from prism_rtl.doctor import NO_SECRET_QUALITY_COMMANDS
+
 
 def test_ci_workflow_runs_public_quality_gates() -> None:
     workflow = Path("docs/ci/github-actions.yml").read_text(encoding="utf-8")
@@ -51,3 +53,21 @@ def test_ci_workflow_does_not_require_secret_backed_smoke() -> None:
 
     for fragment in forbidden_fragments:
         assert fragment not in workflow
+
+
+def test_ci_workflow_mirrors_doctor_no_secret_quality_commands() -> None:
+    workflow = Path("docs/ci/github-actions.yml").read_text(encoding="utf-8")
+
+    for command in NO_SECRET_QUALITY_COMMANDS:
+        assert _ci_equivalent_fragment(command) in workflow
+
+
+def _ci_equivalent_fragment(command: str) -> str:
+    if command == "uv venv /tmp/prism-wheel-smoke":
+        return 'uv venv "$RUNNER_TEMP/prism-wheel-smoke"'
+    if command == 'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"':
+        return 'uv pip install --python "$RUNNER_TEMP/prism-wheel-smoke/bin/python" "$WHEEL"'
+    if command.startswith("/tmp/prism-wheel-smoke/bin/prism "):
+        suffix = command.removeprefix("/tmp/prism-wheel-smoke/bin/prism")
+        return f'"$RUNNER_TEMP/prism-wheel-smoke/bin/prism"{suffix}'
+    return command

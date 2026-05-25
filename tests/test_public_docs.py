@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from prism_rtl.doctor import NO_SECRET_QUALITY_COMMANDS
+
 
 def test_env_example_documents_runtime_environment() -> None:
     env_example = Path(".env.example").read_text(encoding="utf-8")
@@ -90,6 +92,23 @@ def test_public_readmes_include_package_build_gate() -> None:
         assert "/prism --help" in readme
         assert "/prism doctor" in readme
         assert "uv run pytest tests/test_public_hygiene.py" in readme
+
+
+def test_public_readmes_mirror_doctor_quality_gate_commands() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        for command in NO_SECRET_QUALITY_COMMANDS:
+            assert command in readme
+
+
+def test_public_readmes_scope_no_secret_smoke_without_implying_offline_install() -> None:
+    readme = Path("README.md").read_text(encoding="utf-8")
+    korean_readme = Path("README.ko.md").read_text(encoding="utf-8")
+
+    assert "without API keys, external benchmark checkouts" in readme
+    assert "without API keys, network fetches" not in readme
+    assert "API key, external benchmark checkout" in korean_readme
+    assert "API key, network fetch" not in korean_readme
 
 
 def test_public_readmes_explain_audit_conflict_ledger() -> None:
