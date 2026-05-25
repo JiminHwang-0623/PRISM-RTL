@@ -245,6 +245,164 @@ class CommercialToolAdapter(ToolAdapter):
                     )
                 )
                 continue
+            if spec.tool_name == "fm_shell":
+                script_path = _write_equivalence_script(rtl, log_dir)
+                netlist_path = _synthesis_netlist_path(rtl, log_dir)
+                fm_input_hashes = _scripted_backend_input_hashes(
+                    input_hashes, script_path, netlist_path
+                )
+                command = _render_command(
+                    spec,
+                    rtl,
+                    verification,
+                    log_dir,
+                    equivalence_script=script_path,
+                )
+                if found is None:
+                    evidence.append(
+                        _missing_tool_evidence(
+                            spec=spec,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=fm_input_hashes,
+                            config=config,
+                            command=command,
+                            extra_metrics=_scripted_backend_metrics(
+                                script_path=script_path,
+                                netlist_path=netlist_path,
+                            ),
+                        )
+                    )
+                    continue
+                if not netlist_path.exists():
+                    evidence.append(
+                        _missing_backend_prerequisite_evidence(
+                            spec=spec,
+                            found=found,
+                            command=command,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=fm_input_hashes,
+                            config=config,
+                            script_path=script_path,
+                            netlist_path=netlist_path,
+                            missing_metric="missing_synth_netlist",
+                            summary=(
+                                "fm_shell was detected and an equivalence script was generated, "
+                                "but the synthesized netlist was missing. Run dc_shell synthesis "
+                                "with a configured target library before equivalence."
+                            ),
+                        )
+                    )
+                    continue
+                evidence.append(
+                    _run_tool_command(
+                        spec=spec,
+                        command=command,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=fm_input_hashes,
+                        log_dir=log_dir,
+                        config=config,
+                        extra_output_paths=[_equivalence_report_path(rtl, log_dir)],
+                    )
+                )
+                continue
+            if spec.tool_name == "pt_shell":
+                script_path = _write_timing_script(rtl, log_dir, config)
+                netlist_path = _synthesis_netlist_path(rtl, log_dir)
+                pt_input_hashes = _scripted_backend_input_hashes(
+                    input_hashes, script_path, netlist_path
+                )
+                command = _render_command(
+                    spec,
+                    rtl,
+                    verification,
+                    log_dir,
+                    timing_script=script_path,
+                )
+                if found is None:
+                    evidence.append(
+                        _missing_tool_evidence(
+                            spec=spec,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=pt_input_hashes,
+                            config=config,
+                            command=command,
+                            extra_metrics={
+                                **_scripted_backend_metrics(
+                                    script_path=script_path,
+                                    netlist_path=netlist_path,
+                                ),
+                                "target_library_configured": _bool_metric(
+                                    bool(config.synthesis_target_library)
+                                ),
+                            },
+                        )
+                    )
+                    continue
+                if not netlist_path.exists():
+                    evidence.append(
+                        _missing_backend_prerequisite_evidence(
+                            spec=spec,
+                            found=found,
+                            command=command,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=pt_input_hashes,
+                            config=config,
+                            script_path=script_path,
+                            netlist_path=netlist_path,
+                            missing_metric="missing_synth_netlist",
+                            extra_metrics={
+                                "target_library_configured": _bool_metric(
+                                    bool(config.synthesis_target_library)
+                                ),
+                            },
+                            summary=(
+                                "pt_shell was detected and a timing script was generated, but "
+                                "the synthesized netlist was missing. Run dc_shell synthesis with "
+                                "a configured target library before timing analysis."
+                            ),
+                        )
+                    )
+                    continue
+                if not config.synthesis_target_library:
+                    evidence.append(
+                        _missing_backend_prerequisite_evidence(
+                            spec=spec,
+                            found=found,
+                            command=command,
+                            run_id=run_id,
+                            candidate_id=candidate_id,
+                            input_hashes=pt_input_hashes,
+                            config=config,
+                            script_path=script_path,
+                            netlist_path=netlist_path,
+                            missing_metric="requires_target_library",
+                            extra_metrics={"target_library_configured": "false"},
+                            summary=(
+                                "pt_shell was detected and a timing script was generated, but no "
+                                "target library was configured. Set PRISM_SYNTH_TARGET_LIBRARY or "
+                                "pass --synthesis-target-library to execute timing analysis."
+                            ),
+                        )
+                    )
+                    continue
+                evidence.append(
+                    _run_tool_command(
+                        spec=spec,
+                        command=command,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=pt_input_hashes,
+                        log_dir=log_dir,
+                        config=config,
+                        extra_output_paths=[_primetime_timing_report_path(rtl, log_dir)],
+                    )
+                )
+                continue
             if found is None:
                 evidence.append(
                     _missing_tool_evidence(
@@ -655,6 +813,67 @@ def _missing_synthesis_config_evidence(
     )
 
 
+def _missing_backend_prerequisite_evidence(
+    *,
+    spec: EDAToolSpecIR,
+    found: str,
+    command: list[str],
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    config: RunConfig,
+    script_path: Path,
+    netlist_path: Path,
+    missing_metric: str,
+    summary: str,
+    extra_metrics: dict[str, str] | None = None,
+) -> ToolRunEvidenceIR:
+    verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
+    status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
+    return_code = None if config.allow_skip_missing_tools else 2
+    now = utc_now()
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=command,
+        cwd=str(Path.cwd()),
+        redacted_env={},
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=now,
+        completed_at=now,
+        input_artifact_hashes=input_hashes,
+        metrics={
+            "available": "true",
+            "detected_path": found,
+            "claim_scope": spec.claim_scope,
+            "script_path": script_path.as_posix(),
+            "synth_netlist_path": netlist_path.as_posix(),
+            missing_metric: "true",
+            **(extra_metrics or {}),
+        },
+        log_digest=sha256_text(
+            stable_json_hash(
+                {
+                    "spec": spec.model_dump(mode="json"),
+                    "command": command,
+                    "candidate_id": candidate_id,
+                    "script_hash": input_hashes[script_path.as_posix()],
+                    "verdict": verdict,
+                    "status": status,
+                    "missing_metric": missing_metric,
+                }
+            )
+        ),
+        failure_summary=summary,
+    )
+
+
 def _missing_sim_output_evidence(
     *,
     spec: EDAToolSpecIR,
@@ -814,6 +1033,8 @@ def _render_command(
     log_dir: Path,
     *,
     synthesis_script: Path | None = None,
+    equivalence_script: Path | None = None,
+    timing_script: Path | None = None,
 ) -> list[str]:
     rtl_paths = _rtl_paths(rtl)
     testbench_paths = _testbench_paths(verification)
@@ -822,6 +1043,14 @@ def _render_command(
     sim_output = _sim_output_path(rtl, log_dir, tool_flow=spec.tool_flow).as_posix()
     synthesis_script_text = (
         synthesis_script if synthesis_script is not None else _synthesis_script_path(rtl, log_dir)
+    ).as_posix()
+    equivalence_script_text = (
+        equivalence_script
+        if equivalence_script is not None
+        else _equivalence_script_path(rtl, log_dir)
+    ).as_posix()
+    timing_script_text = (
+        timing_script if timing_script is not None else _timing_script_path(rtl, log_dir)
     ).as_posix()
     rendered: list[str] = []
     for token in spec.command:
@@ -833,12 +1062,18 @@ def _render_command(
             rendered.append(sim_output)
         elif token == "<synthesis-script>":
             rendered.append(synthesis_script_text)
+        elif token == "<equivalence-script>":
+            rendered.append(equivalence_script_text)
+        elif token == "<timing-script>":
+            rendered.append(timing_script_text)
         else:
             rendered.append(
                 token.replace("<rtl>", first_rtl)
                 .replace("<testbench>", first_testbench)
                 .replace("<sim-output>", sim_output)
                 .replace("<synthesis-script>", synthesis_script_text)
+                .replace("<equivalence-script>", equivalence_script_text)
+                .replace("<timing-script>", timing_script_text)
             )
     return rendered
 
@@ -940,6 +1175,115 @@ def _synthesis_area_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
 
 def _synthesis_timing_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
     return log_dir / f"{rtl.candidate_id}-dc-timing.rpt"
+
+
+def _write_equivalence_script(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    script_path = _equivalence_script_path(rtl, log_dir)
+    reference_files = " ".join(_tcl_braced(path.as_posix()) for path in _rtl_paths(rtl))
+    implementation_file = _tcl_braced(_synthesis_netlist_path(rtl, log_dir).as_posix())
+    report_path = _tcl_braced(_equivalence_report_path(rtl, log_dir).as_posix())
+    content = "\n".join(
+        [
+            "# PRISM-RTL generated Formality equivalence script.",
+            f"set top_module {_tcl_braced(rtl.top_module)}",
+            f"set reference_files [list {reference_files}]",
+            f"set implementation_file {implementation_file}",
+            f"set report_path {report_path}",
+            "foreach rtl_file $reference_files {",
+            "    read_verilog -r $rtl_file",
+            "}",
+            "read_verilog -i $implementation_file",
+            "set_top r:/WORK/$top_module",
+            "set_top i:/WORK/$top_module",
+            "match",
+            "verify",
+            f"report_verification > {report_path}",
+            "quit",
+            "",
+        ]
+    )
+    script_path.write_text(content, encoding="utf-8")
+    return script_path
+
+
+def _write_timing_script(rtl: RTLArtifactIR, log_dir: Path, config: RunConfig) -> Path:
+    script_path = _timing_script_path(rtl, log_dir)
+    netlist_path = _tcl_braced(_synthesis_netlist_path(rtl, log_dir).as_posix())
+    report_path = _tcl_braced(_primetime_timing_report_path(rtl, log_dir).as_posix())
+    target_block = (
+        f"set target_library {_tcl_list(config.synthesis_target_library)}"
+        if config.synthesis_target_library
+        else "# Configure PRISM_SYNTH_TARGET_LIBRARY to enable pt_shell timing."
+    )
+    if config.synthesis_link_library:
+        link_block = (
+            f'set link_library [concat "*" {_tcl_list(config.synthesis_link_library)} '
+            "$target_library]"
+        )
+    elif config.synthesis_target_library:
+        link_block = 'set link_library [concat "*" $target_library]'
+    else:
+        link_block = ""
+    clock_block = ""
+    if config.synthesis_clock_period_ns is not None:
+        clock_block = (
+            f"if {{[sizeof_collection [get_ports clk -quiet]] > 0}} {{\n"
+            f"    create_clock -name prism_clk -period {config.synthesis_clock_period_ns:g} "
+            "[get_ports clk]\n"
+            "}"
+        )
+    content = "\n".join(
+        [
+            "# PRISM-RTL generated PrimeTime timing script.",
+            f"set top_module {_tcl_braced(rtl.top_module)}",
+            f"set netlist_file {netlist_path}",
+            f"set report_path {report_path}",
+            target_block,
+            link_block,
+            "read_verilog $netlist_file",
+            "current_design $top_module",
+            "link_design $top_module",
+            clock_block,
+            f"report_timing -max_paths 10 > {report_path}",
+            "quit",
+            "",
+        ]
+    )
+    script_path.write_text(content, encoding="utf-8")
+    return script_path
+
+
+def _equivalence_script_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-fm-equivalence.tcl"
+
+
+def _timing_script_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-pt-timing.tcl"
+
+
+def _equivalence_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-fm-equivalence.rpt"
+
+
+def _primetime_timing_report_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-pt-timing.rpt"
+
+
+def _scripted_backend_input_hashes(
+    input_hashes: dict[str, str], script_path: Path, netlist_path: Path
+) -> dict[str, str]:
+    hashes = {**input_hashes, script_path.as_posix(): sha256_file(script_path)}
+    if netlist_path.exists():
+        hashes[netlist_path.as_posix()] = sha256_file(netlist_path)
+    return hashes
+
+
+def _scripted_backend_metrics(*, script_path: Path, netlist_path: Path) -> dict[str, str]:
+    return {
+        "script_path": script_path.as_posix(),
+        "synth_netlist_path": netlist_path.as_posix(),
+        "synth_netlist_available": _bool_metric(netlist_path.exists()),
+    }
 
 
 def _tcl_list(raw: str | None) -> str:

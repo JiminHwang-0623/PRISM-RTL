@@ -51,11 +51,11 @@ API 키나 secret 값은 telemetry에 기록하지 않습니다.
 ## Tool Flow
 
 - `fake`: 항상 실행 가능한 harness plumbing 검증용 flow이며 hardware correctness 또는 paper claim 증거로 쓰지 않습니다.
-- `commercial`: `vcs`가 있으면 Synopsys VCS compile과 생성된 simulation binary 실행을 기록합니다. `dc_shell`에 대해서는 Design Compiler synthesis script를 생성하며, `PRISM_SYNTH_TARGET_LIBRARY` 또는 `--synthesis-target-library`가 설정되어 있으면 synthesis를 실행합니다. 설정이 없으면 script hash와 함께 configuration-required skipped evidence로 남깁니다. Formality/PrimeTime은 equivalence/timing script가 준비되기 전까지 readiness evidence로 남깁니다.
+- `commercial`: `vcs`가 있으면 Synopsys VCS compile과 생성된 simulation binary 실행을 기록합니다. Design Compiler, Formality, PrimeTime script를 생성하며, `PRISM_SYNTH_TARGET_LIBRARY` 또는 `--synthesis-target-library`가 설정되어 있으면 `dc_shell` synthesis를 실행합니다. Formality/PrimeTime은 synthesized netlist가 생긴 뒤 실행하고, prerequisite이 없으면 script hash와 함께 skipped evidence로 남깁니다.
 - `open`: Verilator, Icarus, `vvp`, Yosys가 있을 때 lint/compile/golden simulation/synthesis gate를 실행하고, 없는 도구는 skipped evidence로 기록합니다.
 
 `prism run`과 `prism bench run`에서는 `--timeout-seconds N`으로 외부 tool invocation 제한 시간을 지정할 수 있습니다.
-Commercial synthesis library 입력은 환경 변수나 CLI 인자로 지정할 수 있습니다.
+Commercial synthesis와 timing library 입력은 환경 변수나 CLI 인자로 지정할 수 있습니다.
 
 ```bash
 export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db

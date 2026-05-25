@@ -73,7 +73,7 @@ Use `--dry-run` when you want deterministic local behavior without model calls. 
 Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
-- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available. It also generates a Design Compiler synthesis script for `dc_shell`; set `PRISM_SYNTH_TARGET_LIBRARY` or pass `--synthesis-target-library` to execute synthesis, otherwise the script is hashed and recorded as skipped configuration-required evidence. Formality and PrimeTime remain readiness evidence until equivalence/timing scripts are configured.
+- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available. It also generates Design Compiler, Formality, and PrimeTime scripts. Set `PRISM_SYNTH_TARGET_LIBRARY` or pass `--synthesis-target-library` to execute `dc_shell` synthesis; Formality and PrimeTime execute after a synthesized netlist exists, otherwise their scripts are hashed and recorded as skipped prerequisite evidence.
 - `open`: optional convenience path; runs Verilator lint, Icarus compile, `vvp` self-checking golden simulation, and Yosys synthesis gates when available, while recording skipped evidence when tools are unavailable.
 
 ```bash
@@ -83,7 +83,7 @@ uv run prism tools doctor --open
 ```
 
 Use `--timeout-seconds N` on `prism run` or `prism bench run` to bound external tool invocations.
-For commercial synthesis, configure library inputs through environment variables or CLI flags:
+For commercial synthesis and timing, configure library inputs through environment variables or CLI flags:
 
 ```bash
 export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
@@ -148,7 +148,7 @@ reserved for frozen inference-mode evaluation.
 Benchmark runs write `success_matrix.json`, `report.md`, and `report.html`. Reports
 separate prior claims, prior reproduction, direct baseline results, and PRISM results
 so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
-`sim_gold`, `assert`, `synth`, or `ppa_target`.
+`sim_gold`, `assert`, `synth`, `equiv`, `timing`, or `ppa_target`.
 Direct baselines run before PRISM when the benchmark is not in `--dry-run` mode:
 they use a single structured model call to emit raw RTL, then reuse the same
 verification planner and tool adapter boundary as PRISM. Each direct-baseline and

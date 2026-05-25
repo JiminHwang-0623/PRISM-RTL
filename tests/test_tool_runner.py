@@ -165,6 +165,16 @@ def test_commercial_tool_flow_executes_vcs_compile_and_sim_then_detects_later_to
     assert by_tool["dc_shell"].metrics["requires_target_library"] == "true"
     assert str(by_tool["dc_shell"].metrics["script_path"]).endswith("-dc-synth.tcl")
     assert any(path.endswith("-dc-synth.tcl") for path in by_tool["dc_shell"].input_artifact_hashes)
+    assert str(by_tool["fm_shell"].metrics["script_path"]).endswith("-fm-equivalence.tcl")
+    assert by_tool["fm_shell"].metrics["missing_synth_netlist"] == "true"
+    assert any(
+        path.endswith("-fm-equivalence.tcl") for path in by_tool["fm_shell"].input_artifact_hashes
+    )
+    assert str(by_tool["pt_shell"].metrics["script_path"]).endswith("-pt-timing.tcl")
+    assert by_tool["pt_shell"].metrics["missing_synth_netlist"] == "true"
+    assert any(
+        path.endswith("-pt-timing.tcl") for path in by_tool["pt_shell"].input_artifact_hashes
+    )
     assert "-o" in by_tool["vcs"].command
     assert by_tool["vcs"].output_artifact_hashes
     assert any(path.endswith("-vcs-sim.out") for path in by_tool["vcs"].output_artifact_hashes)
@@ -258,6 +268,95 @@ def test_commercial_tool_flow_executes_dc_shell_when_target_library_is_configure
     assert any(path.endswith("-dc-synth.tcl") for path in evidence[0].input_artifact_hashes)
     assert any(path.endswith("-synth.v") for path in evidence[0].output_artifact_hashes)
     assert calls == [evidence[0].command]
+
+
+def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    available_tools = {"dc_shell", "fm_shell", "pt_shell"}
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: f"/synopsys/bin/{tool}" if tool in available_tools else None,
+    )
+    calls: list[list[str]] = []
+
+    def fake_run(
+        command: list[str],
+        *,
+        cwd: Path,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, capture_output, text, check, timeout)
+        calls.append(command)
+        script = Path(command[command.index("-f") + 1])
+        content = script.read_text(encoding="utf-8")
+        if command[0] == "dc_shell":
+            netlist_line = next(
+                line for line in content.splitlines() if "write -format verilog" in line
+            )
+            netlist_path = netlist_line.split()[-1].strip("{}")
+            Path(netlist_path).write_text("module synthesized; endmodule\n", encoding="utf-8")
+        elif command[0] == "fm_shell":
+            assert "set reference_files" in content
+            assert "set implementation_file" in content
+            report_line = next(
+                line for line in content.splitlines() if "report_verification" in line
+            )
+            report_path = report_line.split()[-1].strip("{}")
+            Path(report_path).write_text("verification succeeded\n", encoding="utf-8")
+        elif command[0] == "pt_shell":
+            assert "read_verilog" in content
+            assert "set target_library" in content
+            report_line = next(line for line in content.splitlines() if "report_timing" in line)
+            report_path = report_line.split()[-1].strip("{}")
+            Path(report_path).write_text("data arrival time 1.0\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = CommercialToolAdapter(
+        [
+            spec
+            for spec in commercial_tool_specs()
+            if spec.tool_name in {"dc_shell", "fm_shell", "pt_shell"}
+        ]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(
+            tool_flow="commercial",
+            synthesis_target_library="/pdk/slow.db",
+            synthesis_clock_period_ns=2.5,
+        ),
+    )
+
+    by_tool = {item.tool_name: item for item in evidence}
+    assert by_tool["dc_shell"].verdict == "pass"
+    assert by_tool["fm_shell"].gate_level == "equiv"
+    assert by_tool["fm_shell"].verdict == "pass"
+    assert by_tool["fm_shell"].status == "current"
+    assert by_tool["pt_shell"].gate_level == "timing"
+    assert by_tool["pt_shell"].verdict == "pass"
+    assert by_tool["pt_shell"].status == "current"
+    assert any(
+        path.endswith("-fm-equivalence.tcl") for path in by_tool["fm_shell"].input_artifact_hashes
+    )
+    assert any(
+        path.endswith("-fm-equivalence.rpt") for path in by_tool["fm_shell"].output_artifact_hashes
+    )
+    assert any(
+        path.endswith("-pt-timing.tcl") for path in by_tool["pt_shell"].input_artifact_hashes
+    )
+    assert any(
+        path.endswith("-pt-timing.rpt") for path in by_tool["pt_shell"].output_artifact_hashes
+    )
+    assert [call[0] for call in calls] == ["dc_shell", "fm_shell", "pt_shell"]
 
 
 def test_open_tool_flow_executes_available_lint_compile_and_sim_tools(
