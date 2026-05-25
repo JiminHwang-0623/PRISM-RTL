@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 from prism_rtl.datasets.importer import import_benchmark_manifest
@@ -51,3 +52,101 @@ def test_benchmark_import_stages_local_and_external_metadata(tmp_path: Path) -> 
     html = report_html.read_text(encoding="utf-8")
     assert "<table>" in html
     assert "PRISM-RTL Benchmark Import: professor_seed" in html
+
+
+def test_benchmark_import_records_fetched_external_source_hashes(tmp_path: Path) -> None:
+    checkout = _make_external_checkout(tmp_path)
+    revision = _git_revision(checkout)
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        "\n".join(
+            [
+                f"clone_root: {(tmp_path / 'external').as_posix()}",
+                "sources:",
+                "  toybench:",
+                "    url: https://example.invalid/toybench.git",
+                "    license_note: Local test fixture.",
+                "    citation: Local test fixture.",
+                "    priority: 1",
+                "    selected:",
+                "      - kernels/toy",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        "\n".join(
+            [
+                "manifest_id: external_smoke",
+                "cases: []",
+                "external_cases:",
+                "  - toybench/kernels/toy",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = import_benchmark_manifest(
+        manifest_path,
+        sources_path=sources_path,
+        lock_path=tmp_path / "missing-lock.yaml",
+        run_root=tmp_path / "runs",
+    )
+
+    case = result.cases[0]
+    report = Path(result.report_path).read_text(encoding="utf-8")
+    assert case.status == "pending_task_manifest"
+    assert case.checkout_present is True
+    assert (
+        case.known_upstream_implementation
+        == (tmp_path / "external" / "toybench" / "kernels" / "toy").as_posix()
+    )
+    assert case.source_status.source_commit == revision
+    assert len(case.source_hashes) == 2
+    assert "toybench/kernels/toy/kernel.c" in case.source_hashes
+    assert all(not path.startswith(tmp_path.as_posix()) for path in case.source_hashes)
+    assert all(".git" not in path for path in case.source_hashes)
+    assert "Recorded 2 selected upstream source hash(es)." in case.notes
+    assert "| `toybench/kernels/toy` | `toybench` | `pending_task_manifest` |" in report
+    assert "| `2` | `pending` | Local test fixture." in report
+
+
+def _make_external_checkout(tmp_path: Path) -> Path:
+    checkout = tmp_path / "external" / "toybench"
+    kernel = checkout / "kernels" / "toy"
+    kernel.mkdir(parents=True)
+    (kernel / "kernel.c").write_text("int toy(void) { return 7; }\n", encoding="utf-8")
+    (kernel / "kernel.h").write_text("int toy(void);\n", encoding="utf-8")
+    (kernel / "README.txt").write_text("not hashed as source\n", encoding="utf-8")
+    _git(["init"], checkout)
+    _git(["add", "."], checkout)
+    _git(
+        ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-m", "seed"],
+        checkout,
+    )
+    return checkout
+
+
+def _git_revision(checkout: Path) -> str:
+    completed = subprocess.run(
+        ["git", "-C", checkout.as_posix(), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout.strip()
+
+
+def _git(args: list[str], cwd: Path) -> None:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr

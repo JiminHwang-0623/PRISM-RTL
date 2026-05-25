@@ -21,6 +21,9 @@ you intend to update `benchmarks/lock.yaml` with the resolved commits.
 Each benchmark import writes an `import_manifest.json`, `report.md`, and `report.html`
 under `runs/<import_id>/`. The import report separates ready local seed tasks from
 external cases that still need an ignored upstream checkout or a PRISM task manifest.
+When a selected external checkout path exists, import records source file hashes
+under case-relative keys and the checkout Git revision while leaving upstream code in
+`benchmarks/external/`.
 
 Each benchmark split writes a deterministic `split_manifest.json`, `report.md`, and
 `report.html` under `runs/<split_id>/`. Use train cases for memory or prompt-evolution

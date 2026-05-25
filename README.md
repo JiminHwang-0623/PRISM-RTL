@@ -123,7 +123,8 @@ resolved commits.
 Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` under
 `runs/<import_id>/`.
 The import step records local task hashes, hardware contracts, source license/citation
-metadata, leakage labels, and pending external checkout status without copying upstream
+metadata, leakage labels, pending external checkout status, and selected external
+source hashes/revisions under case-relative keys when checkouts are present, without copying upstream
 repositories into Git.
 
 Benchmark splits write `split_manifest.json`, `report.md`, and `report.html` under

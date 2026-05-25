@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any, Literal
@@ -21,6 +22,20 @@ ImportCaseStatus = Literal[
     "missing_source_metadata",
     "invalid_task",
 ]
+
+EXTERNAL_SOURCE_EXTENSIONS = {
+    ".c",
+    ".cc",
+    ".cpp",
+    ".h",
+    ".hpp",
+    ".py",
+    ".sv",
+    ".svh",
+    ".v",
+    ".vh",
+}
+MAX_EXTERNAL_SOURCE_HASHES = 200
 
 
 class PortSummaryIR(PrismBaseModel):
@@ -189,16 +204,22 @@ def render_benchmark_import_markdown(result: BenchmarkImportRunIR) -> str:
         "",
         "## Cases",
         "",
-        "| Case | Source | Status | Reference | Contract | License |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Case | Source | Status | Reference | Source files | Contract | License |",
+        "| --- | --- | --- | --- | ---: | --- | --- |",
     ]
     for case in result.cases:
-        reference = case.reference_program_path or case.external_case or "pending"
+        reference = (
+            case.reference_program_path
+            or case.known_upstream_implementation
+            or case.external_case
+            or "pending"
+        )
         contract = case.hardware_contract.top_module or "pending"
         license_note = case.license_note or "pending"
+        source_files = len(case.source_hashes)
         lines.append(
             f"| `{case.case_id}` | `{case.source_name}` | `{case.status}` | "
-            f"`{reference}` | `{contract}` | {license_note} |"
+            f"`{reference}` | `{source_files}` | `{contract}` | {license_note} |"
         )
 
     lines.extend(
@@ -212,6 +233,8 @@ def render_benchmark_import_markdown(result: BenchmarkImportRunIR) -> str:
             "been cloned under the configured ignored checkout root.",
             "- `pending_task_manifest` means the upstream checkout exists, but PRISM still needs "
             "a public task manifest, input generator, golden checker, and hardware contract.",
+            "- External source hashes are recorded under case-relative keys from selected "
+            "checkout paths when they exist; the source code stays in the ignored checkout root.",
             "- Leakage metadata defaults to `public_benchmark` for known public corpora and "
             "`holdout_candidate` for hand-written local seed cases.",
             "",
@@ -303,6 +326,8 @@ def _import_external_case(
     selected_present = selected_path.exists()
     status: ImportCaseStatus
     notes: list[str] = []
+    source_hashes: dict[str, str] = {}
+    checkout_revision = locked_revision
     if not checkout_present:
         status = "pending_checkout"
         notes.append("Clone the upstream repository under the ignored checkout root.")
@@ -311,7 +336,20 @@ def _import_external_case(
         notes.append("The checkout exists, but the selected kernel path was not found.")
     else:
         status = "pending_task_manifest"
+        checkout_revision = locked_revision or _checkout_revision(checkout_path)
+        source_hashes, total_source_files = _external_source_hashes(
+            selected_path,
+            external_case=external_case,
+        )
         notes.append("Selected upstream source exists; create a PRISM task manifest before runs.")
+        notes.append(
+            f"Recorded {len(source_hashes)} selected upstream source hash(es)"
+            + (
+                f" out of {total_source_files} matching source file(s)."
+                if total_source_files != len(source_hashes)
+                else "."
+            )
+        )
 
     return ImportedBenchmarkCaseIR(
         case_id=external_case,
@@ -325,10 +363,11 @@ def _import_external_case(
         checkout_path=checkout_path.as_posix(),
         checkout_present=checkout_present,
         known_upstream_implementation=selected_path.as_posix() if selected_present else None,
+        source_hashes=source_hashes,
         source_status=SourceStatusIR(
             upstream_available=bool(source.url),
             license_checked=False,
-            source_commit=locked_revision,
+            source_commit=checkout_revision,
         ),
         prior_claim=PriorClaimIR.model_validate(prior.get("prior_claim", {})),
         prior_reproduction=PriorReproductionIR.model_validate(prior.get("prior_reproduction", {})),
@@ -385,6 +424,43 @@ def _source_hashes(case_path: str, task: ProgramTaskIR) -> dict[str, str]:
     return hashes
 
 
+def _external_source_hashes(
+    selected_path: Path,
+    *,
+    external_case: str,
+) -> tuple[dict[str, str], int]:
+    if selected_path.is_file():
+        paths = [selected_path] if _is_external_source_file(selected_path) else []
+    else:
+        paths = [
+            path
+            for path in selected_path.rglob("*")
+            if path.is_file() and _is_external_source_file(path)
+        ]
+    sorted_paths = sorted(
+        paths, key=lambda path: _external_source_key(path, selected_path, external_case)
+    )
+    return (
+        {
+            _external_source_key(path, selected_path, external_case): sha256_file(path)
+            for path in sorted_paths[:MAX_EXTERNAL_SOURCE_HASHES]
+        },
+        len(sorted_paths),
+    )
+
+
+def _external_source_key(path: Path, selected_path: Path, external_case: str) -> str:
+    if selected_path.is_file():
+        return external_case
+    return f"{external_case}/{path.relative_to(selected_path).as_posix()}"
+
+
+def _is_external_source_file(path: Path) -> bool:
+    if any(part.startswith(".") for part in path.parts):
+        return False
+    return path.suffix.lower() in EXTERNAL_SOURCE_EXTENSIONS
+
+
 def _input_generator(task: ProgramTaskIR) -> str:
     if task.hardware_contract.test_vectors:
         return "hardware_contract.test_vectors"
@@ -428,6 +504,21 @@ def _locked_revision(lock: dict[str, Any], source_name: str) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def _checkout_revision(checkout_path: Path) -> str | None:
+    if not (checkout_path / ".git").exists():
+        return None
+    completed = subprocess.run(
+        ["git", "-C", checkout_path.as_posix(), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.strip() or None
 
 
 def _public_benchmark_leakage() -> LeakageMetadataIR:
