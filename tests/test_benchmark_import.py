@@ -8,9 +8,10 @@ from prism_rtl.datasets.importer import import_benchmark_manifest
 
 
 def test_benchmark_import_stages_local_and_external_metadata(tmp_path: Path) -> None:
+    sources_path = _write_sources_with_clone_root(tmp_path, tmp_path / "missing-external")
     result = import_benchmark_manifest(
         "benchmarks/manifests/professor_seed.yaml",
-        sources_path="benchmarks/sources.yaml",
+        sources_path=sources_path,
         lock_path="benchmarks/lock.yaml",
         run_root=tmp_path,
     )
@@ -114,6 +115,103 @@ def test_benchmark_import_records_fetched_external_source_hashes(tmp_path: Path)
     assert "| `2` | `pending` | Local test fixture." in report
 
 
+def test_benchmark_import_marks_external_case_ready_with_task_manifest(
+    tmp_path: Path,
+) -> None:
+    checkout = _make_external_checkout(tmp_path)
+    revision = _git_revision(checkout)
+    kernel = checkout / "kernels" / "toy"
+    task_path = tmp_path / "toy_task.yaml"
+    task_path.write_text(
+        "\n".join(
+            [
+                "task_id: toybench_toy",
+                "name: Toy external kernel",
+                "language: c",
+                "sources:",
+                f"  - {(kernel / 'kernel.c').as_posix()}",
+                f"  - {(kernel / 'kernel.h').as_posix()}",
+                "reference:",
+                f"  path: {(kernel / 'kernel.c').as_posix()}",
+                '  runner: "cc kernel.c && ./a.out"',
+                "  determinism: external",
+                "hardware_contract:",
+                "  top_module: prism_toybench_toy",
+                "  interface_protocol: start_done",
+                "  input_ports:",
+                "    - {name: in_value, width: 8, direction: input}",
+                "  output_ports:",
+                "    - {name: result, width: 8, direction: output}",
+                "  latency:",
+                "    kind: fixed",
+                "    cycles: 1",
+                "  throughput:",
+                "    initiation_interval: 1",
+                "  test_vectors:",
+                "    - {in_value: 7, result: 7}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        "\n".join(
+            [
+                f"clone_root: {(tmp_path / 'external').as_posix()}",
+                "sources:",
+                "  toybench:",
+                "    url: https://example.invalid/toybench.git",
+                "    license_note: Local test fixture.",
+                "    citation: Local test fixture.",
+                "    priority: 1",
+                "    selected:",
+                "      - kernels/toy",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        "\n".join(
+            [
+                "manifest_id: external_ready",
+                "cases: []",
+                "external_cases:",
+                "  - toybench/kernels/toy",
+                "external_tasks:",
+                f"  toybench/kernels/toy: {task_path.as_posix()}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = import_benchmark_manifest(
+        manifest_path,
+        sources_path=sources_path,
+        lock_path=tmp_path / "missing-lock.yaml",
+        run_root=tmp_path / "runs",
+    )
+
+    case = result.cases[0]
+    report = Path(result.report_path).read_text(encoding="utf-8")
+    assert result.summary.ready_cases == 1
+    assert result.summary.pending_cases == 0
+    assert case.status == "ready"
+    assert case.task_path == task_path.as_posix()
+    assert case.reference_program_sha256
+    assert case.source_status.source_commit == revision
+    assert case.input_generator == "hardware_contract.test_vectors"
+    assert case.golden_checker == "cc kernel.c && ./a.out"
+    assert case.hardware_contract.top_module == "prism_toybench_toy"
+    assert "toybench/kernels/toy/kernel.c" in case.source_hashes
+    assert "Selected upstream source and PRISM task manifest are ready." in case.notes
+    assert "| `toybench/kernels/toy` | `toybench` | `ready` |" in report
+    assert "| `2` | `prism_toybench_toy` | Local test fixture." in report
+
+
 def _make_external_checkout(tmp_path: Path) -> Path:
     checkout = tmp_path / "external" / "toybench"
     kernel = checkout / "kernels" / "toy"
@@ -128,6 +226,17 @@ def _make_external_checkout(tmp_path: Path) -> Path:
         checkout,
     )
     return checkout
+
+
+def _write_sources_with_clone_root(tmp_path: Path, clone_root: Path) -> Path:
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        Path("benchmarks/sources.yaml")
+        .read_text(encoding="utf-8")
+        .replace("clone_root: benchmarks/external", f"clone_root: {clone_root.as_posix()}"),
+        encoding="utf-8",
+    )
+    return sources_path
 
 
 def _git_revision(checkout: Path) -> str:

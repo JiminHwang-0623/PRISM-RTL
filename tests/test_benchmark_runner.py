@@ -85,9 +85,10 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
 
 
 def test_benchmark_manifest_run_filters_split_and_records_skips(tmp_path: Path) -> None:
+    sources_path = _write_sources_with_clone_root(tmp_path, tmp_path / "missing-external")
     split_run = split_benchmark_manifest(
         "benchmarks/manifests/professor_seed.yaml",
-        sources_path="benchmarks/sources.yaml",
+        sources_path=sources_path,
         lock_path="benchmarks/lock.yaml",
         run_root=tmp_path / "splits",
     )
@@ -121,9 +122,10 @@ def test_benchmark_manifest_run_filters_split_and_records_skips(tmp_path: Path) 
 
 
 def test_benchmark_manifest_run_limit_counts_attempted_split_cases(tmp_path: Path) -> None:
+    sources_path = _write_sources_with_clone_root(tmp_path, tmp_path / "missing-external")
     split_run = split_benchmark_manifest(
         "benchmarks/manifests/professor_seed.yaml",
-        sources_path="benchmarks/sources.yaml",
+        sources_path=sources_path,
         lock_path="benchmarks/lock.yaml",
         run_root=tmp_path / "splits",
     )
@@ -146,6 +148,105 @@ def test_benchmark_manifest_run_limit_counts_attempted_split_cases(tmp_path: Pat
     assert "pending_checkout" in rows["machsuite/aes/aes"].prism_result.notes
 
 
+def test_benchmark_manifest_run_preserves_ready_external_case_metadata(
+    tmp_path: Path,
+) -> None:
+    kernel = tmp_path / "external" / "toybench" / "kernels" / "toy"
+    kernel.mkdir(parents=True)
+    (kernel / "kernel.c").write_text("int toy(int x) { return x; }\n", encoding="utf-8")
+    task_path = tmp_path / "toy_task.yaml"
+    task_path.write_text(
+        "\n".join(
+            [
+                "task_id: toybench_toy",
+                "name: Toy external kernel",
+                "language: c",
+                "sources:",
+                f"  - {(kernel / 'kernel.c').as_posix()}",
+                "reference:",
+                f"  path: {(kernel / 'kernel.c').as_posix()}",
+                '  runner: "cc kernel.c && ./a.out"',
+                "  determinism: external",
+                "hardware_contract:",
+                "  top_module: prism_toybench_toy",
+                "  interface_protocol: start_done",
+                "  input_ports:",
+                "    - {name: in_value, width: 8, direction: input}",
+                "  output_ports:",
+                "    - {name: result, width: 8, direction: output}",
+                "  latency:",
+                "    kind: fixed",
+                "    cycles: 1",
+                "  throughput:",
+                "    initiation_interval: 1",
+                "  test_vectors:",
+                "    - {in_value: 7, result: 7}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        "\n".join(
+            [
+                f"clone_root: {(tmp_path / 'external').as_posix()}",
+                "sources:",
+                "  toybench:",
+                "    url: https://example.invalid/toybench.git",
+                "    license_note: Local test fixture.",
+                "    citation: Local test fixture.",
+                "    priority: 1",
+                "    selected:",
+                "      - kernels/toy",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        "\n".join(
+            [
+                "manifest_id: external_ready",
+                "cases: []",
+                "external_cases:",
+                "  - toybench/kernels/toy",
+                "external_tasks:",
+                f"  toybench/kernels/toy: {task_path.as_posix()}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    lock_path = tmp_path / "lock.yaml"
+    lock_path.write_text(
+        "\n".join(["sources:", "  toybench:", "    revision: test-revision-123", ""]),
+        encoding="utf-8",
+    )
+    split_run = split_benchmark_manifest(
+        manifest_path,
+        sources_path=sources_path,
+        lock_path=lock_path,
+        run_root=tmp_path / "splits",
+    )
+
+    result = run_benchmark_manifest(
+        manifest_path,
+        RunConfig(provider="fake", dry_run=True, run_root=str(tmp_path / "runs")),
+        split_manifest_path=split_run.split_manifest_path,
+    )
+
+    matrix = json.loads(Path(result.success_matrix_path).read_text(encoding="utf-8"))
+    assert matrix["attempted_cases"] == 1
+    assert matrix["rows"][0]["case_id"] == "toybench/kernels/toy"
+    assert matrix["rows"][0]["task_path"] == task_path.as_posix()
+    assert matrix["rows"][0]["source_status"]["upstream_available"] is True
+    assert matrix["rows"][0]["source_status"]["license_checked"] is False
+    assert matrix["rows"][0]["source_status"]["source_commit"] == "test-revision-123"
+    assert matrix["rows"][0]["prism_result"]["status"] == "weak_success"
+
+
 def test_benchmark_manifest_run_requires_split_manifest_for_split(
     tmp_path: Path,
 ) -> None:
@@ -155,3 +256,14 @@ def test_benchmark_manifest_run_requires_split_manifest_for_split(
             RunConfig(provider="fake", dry_run=True, run_root=str(tmp_path)),
             split="train",
         )
+
+
+def _write_sources_with_clone_root(tmp_path: Path, clone_root: Path) -> Path:
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        Path("benchmarks/sources.yaml")
+        .read_text(encoding="utf-8")
+        .replace("clone_root: benchmarks/external", f"clone_root: {clone_root.as_posix()}"),
+        encoding="utf-8",
+    )
+    return sources_path

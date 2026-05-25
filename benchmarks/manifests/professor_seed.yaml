@@ -10,3 +10,5 @@ external_cases:
   - machsuite/gemm/blocked
   - machsuite/spmv/crs
   - machsuite/stencil/stencil2d
+external_tasks:
+  machsuite/aes/aes: benchmarks/tasks/machsuite/aes/aes/task.yaml

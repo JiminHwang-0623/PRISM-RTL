@@ -124,8 +124,10 @@ Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` u
 `runs/<import_id>/`.
 The import step records local task hashes, hardware contracts, source license/citation
 metadata, leakage labels, pending external checkout status, and selected external
-source hashes/revisions under case-relative keys when checkouts are present, without copying upstream
-repositories into Git.
+source hashes/revisions under case-relative keys when checkouts are present, without
+copying upstream repositories into Git. Benchmark manifests may map external cases
+to public PRISM task manifests with `external_tasks`; those cases become runnable
+only after the ignored upstream checkout is present.
 
 Benchmark splits write `split_manifest.json`, `report.md`, and `report.html` under
 `runs/<split_id>/`.

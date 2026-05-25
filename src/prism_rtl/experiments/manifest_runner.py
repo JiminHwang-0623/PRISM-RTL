@@ -152,6 +152,7 @@ def run_benchmark_manifest(
                     case_run_root=case_run_root,
                     prior_rows=prior_rows,
                     split_case=split_case,
+                    prior=prior,
                 )
             )
             attempted_cases += 1
@@ -224,12 +225,11 @@ def _prior_for_split_case(
     prior = prior_rows.get(split_case.case_id)
     if prior is not None:
         return prior
-    if split_case.source_name == "local":
-        return None
     return {
         "source_status": {
-            "upstream_available": split_case.status != "missing_source_metadata",
-            "license_checked": False,
+            "upstream_available": split_case.upstream_available,
+            "license_checked": split_case.license_checked,
+            "source_commit": split_case.source_commit,
         }
     }
 
@@ -241,6 +241,7 @@ def _run_case(
     case_run_root: Path,
     prior_rows: dict[str, dict[str, Any]],
     split_case: BenchmarkSplitCaseIR | None = None,
+    prior: dict[str, Any] | None = None,
 ) -> SuccessMatrixRowIR:
     task = load_task(case_path)
     case_config = config.model_copy(update={"run_root": case_run_root.as_posix()})
@@ -254,11 +255,14 @@ def _run_case(
         direct_baseline=direct_baseline,
         prism_run=prism_result.__dict__,
         episode=episode,
-        prior=prior_rows.get(task.task_id) or prior_rows.get(case_path),
+        prior=prior
+        if prior is not None
+        else prior_rows.get(task.task_id) or prior_rows.get(case_path),
         model_telemetry=model_telemetry_from_events(telemetry_events),
         split=split_case.split if split_case else None,
         memory_writes_allowed=split_case.memory_writes_allowed if split_case else None,
         selection_reason=split_case.selection_reason if split_case else None,
+        case_id=split_case.case_id if split_case else None,
     )
 
 

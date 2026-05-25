@@ -130,12 +130,22 @@ def collect_benchmark_cases(
     sources = _load_sources(sources_path)
     lock = _load_yaml(lock_path) if Path(lock_path).exists() else {}
     prior_rows = _prior_rows_by_case(manifest)
+    external_task_paths = _external_task_paths(manifest)
 
     cases: list[ImportedBenchmarkCaseIR] = []
     for case_path in manifest.get("cases", []):
         cases.append(_import_local_case(str(case_path), prior_rows))
     for external_case in manifest.get("external_cases", []):
-        cases.append(_import_external_case(str(external_case), sources, lock, prior_rows))
+        external_case_id = str(external_case)
+        cases.append(
+            _import_external_case(
+                external_case_id,
+                sources,
+                lock,
+                prior_rows,
+                task_path=external_task_paths.get(external_case_id),
+            )
+        )
 
     return BenchmarkCaseCollectionIR(
         manifest_id=manifest_id,
@@ -208,12 +218,10 @@ def render_benchmark_import_markdown(result: BenchmarkImportRunIR) -> str:
         "| --- | --- | --- | --- | ---: | --- | --- |",
     ]
     for case in result.cases:
-        reference = (
-            case.reference_program_path
-            or case.known_upstream_implementation
-            or case.external_case
-            or "pending"
-        )
+        if case.source_name == "local":
+            reference = case.reference_program_path or case.external_case or "pending"
+        else:
+            reference = case.external_case or case.reference_program_path or "pending"
         contract = case.hardware_contract.top_module or "pending"
         license_note = case.license_note or "pending"
         source_files = len(case.source_hashes)
@@ -300,6 +308,8 @@ def _import_external_case(
     sources: BenchmarkSourcesIR,
     lock: dict[str, Any],
     prior_rows: dict[str, dict[str, Any]],
+    *,
+    task_path: str | None = None,
 ) -> ImportedBenchmarkCaseIR:
     source_name, _, selected_case = external_case.partition("/")
     source = sources.sources.get(source_name)
@@ -317,6 +327,7 @@ def _import_external_case(
                 prior.get("prior_reproduction", {})
             ),
             leakage=_public_benchmark_leakage(),
+            task_path=task_path,
             notes=[f"No source metadata for `{source_name}` in sources manifest."],
         )
 
@@ -328,6 +339,15 @@ def _import_external_case(
     notes: list[str] = []
     source_hashes: dict[str, str] = {}
     checkout_revision = locked_revision
+    task: ProgramTaskIR | None = None
+    task_error: str | None = None
+    if task_path is not None:
+        notes.append(f"Public PRISM task manifest configured at `{task_path}`.")
+        try:
+            task = load_task(task_path)
+        except Exception as exc:  # pragma: no cover - parser-specific message.
+            task_error = f"{type(exc).__name__}: {exc}"
+
     if not checkout_present:
         status = "pending_checkout"
         notes.append("Clone the upstream repository under the ignored checkout root.")
@@ -335,13 +355,25 @@ def _import_external_case(
         status = "pending_task_manifest"
         notes.append("The checkout exists, but the selected kernel path was not found.")
     else:
-        status = "pending_task_manifest"
         checkout_revision = locked_revision or _checkout_revision(checkout_path)
         source_hashes, total_source_files = _external_source_hashes(
             selected_path,
             external_case=external_case,
         )
-        notes.append("Selected upstream source exists; create a PRISM task manifest before runs.")
+        if task_path is None:
+            status = "pending_task_manifest"
+            notes.append(
+                "Selected upstream source exists; create a PRISM task manifest before runs."
+            )
+        elif task_error is not None:
+            status = "invalid_task"
+            notes.append(f"Configured PRISM task manifest did not load: {task_error}")
+        elif task is not None and not _task_sources_present(task):
+            status = "invalid_task"
+            notes.append("Configured PRISM task manifest points to missing external source files.")
+        else:
+            status = "ready"
+            notes.append("Selected upstream source and PRISM task manifest are ready.")
         notes.append(
             f"Recorded {len(source_hashes)} selected upstream source hash(es)"
             + (
@@ -360,10 +392,18 @@ def _import_external_case(
         license_note=source.license_note,
         citation=source.citation,
         locked_revision=locked_revision,
+        task_path=task_path,
         checkout_path=checkout_path.as_posix(),
         checkout_present=checkout_present,
+        reference_program_path=task.reference.path if task is not None else None,
+        reference_program_sha256=task.reference.hash if task is not None else None,
+        input_generator=_input_generator(task) if task is not None else None,
+        golden_checker=task.reference.runner if task is not None else None,
         known_upstream_implementation=selected_path.as_posix() if selected_present else None,
         source_hashes=source_hashes,
+        hardware_contract=_hardware_contract_summary(task.hardware_contract)
+        if task is not None
+        else HardwareContractSummaryIR(),
         source_status=SourceStatusIR(
             upstream_available=bool(source.url),
             license_checked=False,
@@ -399,6 +439,17 @@ def _prior_rows_by_case(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return result
 
 
+def _external_task_paths(manifest: dict[str, Any]) -> dict[str, str]:
+    external_tasks = manifest.get("external_tasks", {})
+    if not isinstance(external_tasks, dict):
+        return {}
+    return {
+        case_id: task_path
+        for case_id, task_path in external_tasks.items()
+        if isinstance(case_id, str) and isinstance(task_path, str)
+    }
+
+
 def _summary(cases: list[ImportedBenchmarkCaseIR]) -> BenchmarkImportSummaryIR:
     pending_statuses = {"pending_checkout", "pending_task_manifest", "missing_source_metadata"}
     return BenchmarkImportSummaryIR(
@@ -422,6 +473,12 @@ def _source_hashes(case_path: str, task: ProgramTaskIR) -> dict[str, str]:
         if source_path.exists():
             hashes[(Path(case_path).parent / source).as_posix()] = sha256_file(source_path)
     return hashes
+
+
+def _task_sources_present(task: ProgramTaskIR) -> bool:
+    return all(
+        (Path(task.root) / source).exists() for source in [*task.sources, task.reference.path]
+    )
 
 
 def _external_source_hashes(

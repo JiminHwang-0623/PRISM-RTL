@@ -1,0 +1,40 @@
+task_id: machsuite_aes256_ecb
+name: MachSuite AES-256 ECB Encrypt
+language: c
+sources:
+  - ../../../../external/machsuite/aes/aes/aes.c
+  - ../../../../external/machsuite/aes/aes/aes.h
+  - ../../../../external/machsuite/aes/aes/aes_test.c
+reference:
+  path: ../../../../external/machsuite/aes/aes/aes_test.c
+  runner: "make -C ../../../../external/machsuite/aes/aes run"
+  determinism: external
+  input_serialization: scalar_ports
+  output_serialization: scalar_ports
+hardware_contract:
+  top_module: prism_machsuite_aes256_ecb
+  clock: clk
+  reset: rst_n
+  reset_active_low: true
+  interface_protocol: start_done
+  input_ports:
+    - {name: key, width: 256, direction: input}
+    - {name: block_in, width: 128, direction: input}
+  output_ports:
+    - {name: block_out, width: 128, direction: output}
+  latency:
+    kind: target
+    max_cycles: 256
+  throughput:
+    initiation_interval: 257
+  resource_constraints:
+    max_sboxes: 16
+    max_block_ram_kb: 0
+  test_vectors:
+    - key: 1780731860627700044960722568376592200742329637303199754547598369979440671
+      block_in: 88962710306127702866241727433142015
+      block_out: 189595255202780126703743502246845440137
+metadata:
+  source: machsuite
+  upstream_case: machsuite/aes/aes
+  upstream_reference: aes_test.c known AES-256 ECB vector

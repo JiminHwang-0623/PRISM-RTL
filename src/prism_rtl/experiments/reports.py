@@ -137,10 +137,11 @@ def success_matrix_row(
     split: BenchmarkSplitName | None = None,
     memory_writes_allowed: bool | None = None,
     selection_reason: str | None = None,
+    case_id: str | None = None,
 ) -> SuccessMatrixRowIR:
     prior_payload = prior or {}
     row = SuccessMatrixRowIR(
-        case_id=task.task_id,
+        case_id=case_id or task.task_id,
         task_path=task_path,
         split=split,
         memory_writes_allowed=memory_writes_allowed,

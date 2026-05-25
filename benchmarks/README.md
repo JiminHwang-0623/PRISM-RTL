@@ -24,6 +24,9 @@ external cases that still need an ignored upstream checkout or a PRISM task mani
 When a selected external checkout path exists, import records source file hashes
 under case-relative keys and the checkout Git revision while leaving upstream code in
 `benchmarks/external/`.
+Curated external cases can point at tracked PRISM task manifests under
+`benchmarks/tasks/` through the benchmark manifest's `external_tasks` mapping; the
+task manifest is public metadata, while the upstream C/C++ source remains local.
 
 Each benchmark split writes a deterministic `split_manifest.json`, `report.md`, and
 `report.html` under `runs/<split_id>/`. Use train cases for memory or prompt-evolution

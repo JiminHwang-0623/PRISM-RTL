@@ -82,13 +82,14 @@ def test_cli_bench_fetch_clones_local_source(
 def test_cli_bench_import_writes_metadata_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    sources_path = _write_sources_with_clone_root(tmp_path, tmp_path / "missing-external")
     result = main(
         [
             "bench",
             "import",
             "benchmarks/manifests/professor_seed.yaml",
             "--sources",
-            "benchmarks/sources.yaml",
+            sources_path.as_posix(),
             "--lock",
             "benchmarks/lock.yaml",
             "--run-root",
@@ -295,3 +296,14 @@ def _git(args: list[str], cwd: Path) -> None:
         check=False,
     )
     assert completed.returncode == 0, completed.stderr
+
+
+def _write_sources_with_clone_root(tmp_path: Path, clone_root: Path) -> Path:
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        Path("benchmarks/sources.yaml")
+        .read_text(encoding="utf-8")
+        .replace("clone_root: benchmarks/external", f"clone_root: {clone_root.as_posix()}"),
+        encoding="utf-8",
+    )
+    return sources_path

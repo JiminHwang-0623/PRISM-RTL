@@ -38,6 +38,9 @@ class BenchmarkSplitCaseIR(PrismBaseModel):
     source_name: str
     task_path: str | None = None
     external_case: str | None = None
+    upstream_available: bool = True
+    license_checked: bool = True
+    source_commit: str | None = None
     leakage_risk: str = "unknown"
     status: str
     stable_score: int = Field(ge=0)
@@ -192,6 +195,9 @@ def _assign_cases(
                 source_name=case.source_name,
                 task_path=case.task_path,
                 external_case=case.external_case,
+                upstream_available=case.source_status.upstream_available,
+                license_checked=case.source_status.license_checked,
+                source_commit=case.source_status.source_commit,
                 leakage_risk=case.leakage.risk,
                 status=case.status,
                 stable_score=score,
