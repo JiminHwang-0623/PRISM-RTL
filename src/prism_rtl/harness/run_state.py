@@ -18,6 +18,7 @@ class RunState:
             run_id=run_id,
             task_id=task.task_id,
             task_hash=stable_json_hash(task.model_dump(mode="json")),
+            contract_hash=task.hardware_contract.stable_hash(),
         )
         return cls(task=task, config=config, state=state)
 

@@ -146,9 +146,10 @@ artifact를 바로 연결할 수 있습니다.
 ## 아키텍처 메모
 
 Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 `FailureCardIR`로 정규화되고, 후보 verdict가 확정되기 전에 `max_repairs` 한도 안에서 bounded repair attempt가 기록됩니다.
-Tool evidence는 command, redacted environment, `tool_config_hash`, redacted
-`environment_fingerprint`, artifact hash, verdict, metric, log digest를 함께
-저장하므로 같은 입력과 tool 설정에서 나온 결과인지 나중에 비교할 수 있습니다.
+Tool evidence는 command, redacted environment, `contract_hash`, `tool_config_hash`,
+redacted `environment_fingerprint`, artifact hash, verdict, metric, log digest를
+함께 저장하므로 같은 계약, 입력, tool 설정에서 나온 결과인지 나중에 비교할 수
+있습니다.
 
 ## 검증 명령
 

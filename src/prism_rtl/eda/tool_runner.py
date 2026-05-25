@@ -108,6 +108,7 @@ class FakeToolAdapter(ToolAdapter):
                     started_at=now,
                     completed_at=now,
                     tool_version="0.1",
+                    contract_hash=verification.contract_hash,
                     tool_config_hash=tool_config_hash(config),
                     environment_fingerprint=_environment_fingerprint(
                         tool_flow="fake",
@@ -169,6 +170,7 @@ class DetectOnlyToolAdapter(ToolAdapter):
                     started_at=now,
                     completed_at=now,
                     tool_version=None,
+                    contract_hash=verification.contract_hash,
                     tool_config_hash=tool_config_hash(config),
                     environment_fingerprint=_environment_fingerprint(
                         tool_flow=self.tool_flow,
@@ -234,6 +236,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=dc_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             command=command,
                             extra_metrics={
                                 "script_path": script_path.as_posix(),
@@ -254,6 +257,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=dc_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             script_path=script_path,
                         )
                     )
@@ -270,6 +274,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=dc_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        contract_hash=verification.contract_hash,
                         found=found,
                         extra_output_paths=[
                             netlist_path,
@@ -308,6 +313,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=fm_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             command=command,
                             extra_metrics=_scripted_backend_metrics(
                                 script_path=script_path,
@@ -326,6 +332,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=fm_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             script_path=script_path,
                             netlist_path=netlist_path,
                             missing_metric="missing_synth_netlist",
@@ -347,6 +354,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=fm_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        contract_hash=verification.contract_hash,
                         found=found,
                         extra_output_paths=[equivalence_report_path],
                         extra_metrics={
@@ -381,6 +389,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=pt_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             command=command,
                             extra_metrics={
                                 **_scripted_backend_metrics(
@@ -404,6 +413,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=pt_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             script_path=script_path,
                             netlist_path=netlist_path,
                             missing_metric="missing_synth_netlist",
@@ -430,6 +440,7 @@ class CommercialToolAdapter(ToolAdapter):
                             candidate_id=candidate_id,
                             input_hashes=pt_input_hashes,
                             config=config,
+                            contract_hash=verification.contract_hash,
                             script_path=script_path,
                             netlist_path=netlist_path,
                             missing_metric="requires_target_library",
@@ -452,6 +463,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=pt_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        contract_hash=verification.contract_hash,
                         found=found,
                         extra_output_paths=[timing_report_path],
                         extra_metrics={
@@ -474,6 +486,7 @@ class CommercialToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        contract_hash=verification.contract_hash,
                     )
                 )
                 continue
@@ -486,6 +499,7 @@ class CommercialToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        contract_hash=verification.contract_hash,
                     )
                 )
                 continue
@@ -498,6 +512,7 @@ class CommercialToolAdapter(ToolAdapter):
                 input_hashes=input_hashes,
                 log_dir=log_dir,
                 config=config,
+                contract_hash=verification.contract_hash,
                 found=found,
             )
             evidence.append(compile_evidence)
@@ -514,6 +529,7 @@ class CommercialToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        contract_hash=verification.contract_hash,
                     )
                 )
                 continue
@@ -526,6 +542,7 @@ class CommercialToolAdapter(ToolAdapter):
                     input_hashes=input_hashes,
                     log_dir=log_dir,
                     config=config,
+                    contract_hash=verification.contract_hash,
                     found=sim_command[0],
                 )
             )
@@ -562,6 +579,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        contract_hash=verification.contract_hash,
                     )
                 )
                 continue
@@ -578,6 +596,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        contract_hash=verification.contract_hash,
                         found=found,
                     )
                 )
@@ -591,6 +610,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                     input_hashes=input_hashes,
                     log_dir=log_dir,
                     config=config,
+                    contract_hash=verification.contract_hash,
                     found=found,
                 )
             )
@@ -799,6 +819,7 @@ def _detected_tool_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    contract_hash: str,
 ) -> ToolRunEvidenceIR:
     verdict, status, return_code, summary = _detection_outcome(
         spec, found, config.allow_skip_missing_tools
@@ -820,6 +841,7 @@ def _detected_tool_evidence(
         started_at=now,
         completed_at=now,
         tool_version=None,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,
@@ -846,6 +868,7 @@ def _missing_tool_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    contract_hash: str,
     command: list[str] | None = None,
     extra_metrics: Mapping[str, MetricValue] | None = None,
 ) -> ToolRunEvidenceIR:
@@ -869,6 +892,7 @@ def _missing_tool_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,
@@ -898,6 +922,7 @@ def _missing_synthesis_config_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    contract_hash: str,
     script_path: Path,
 ) -> ToolRunEvidenceIR:
     verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
@@ -924,6 +949,7 @@ def _missing_synthesis_config_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,
@@ -964,6 +990,7 @@ def _missing_backend_prerequisite_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    contract_hash: str,
     script_path: Path,
     netlist_path: Path,
     missing_metric: str,
@@ -989,6 +1016,7 @@ def _missing_backend_prerequisite_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,
@@ -1030,6 +1058,7 @@ def _missing_sim_output_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    contract_hash: str,
     found: str | None = None,
 ) -> ToolRunEvidenceIR:
     verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
@@ -1055,6 +1084,7 @@ def _missing_sim_output_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,
@@ -1092,6 +1122,7 @@ def _run_tool_command(
     input_hashes: dict[str, str],
     log_dir: Path,
     config: RunConfig,
+    contract_hash: str,
     found: str | None = None,
     extra_output_paths: Sequence[Path] | None = None,
     extra_metrics: Mapping[str, MetricValue] | None = None,
@@ -1189,6 +1220,7 @@ def _run_tool_command(
         status=status,
         started_at=started_at,
         completed_at=completed_at,
+        contract_hash=contract_hash,
         tool_config_hash=tool_config_hash(config),
         environment_fingerprint=_environment_fingerprint(
             tool_flow=spec.tool_flow,

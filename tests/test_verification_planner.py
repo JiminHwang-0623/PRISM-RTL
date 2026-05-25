@@ -46,3 +46,16 @@ def test_verification_planner_writes_self_checking_valid_ready_testbench(
     assert "40'sd177" in testbench
     assert "$fatal" in testbench
     assert "PRISM_SIM_PASS" in testbench
+
+
+def test_verification_plan_records_hardware_contract_hash(tmp_path: Path) -> None:
+    task = load_task("examples/gcd/task.yaml")
+    workspace = RunWorkspace.create(tmp_path, "run")
+    analysis = DeterministicProgramAnalyzer().analyze(task)
+    plan = DeterministicMicroarchitecturePlanner().plan(task, analysis)[0]
+    rtl = DeterministicRTLGenerator().generate(task, plan, workspace)
+
+    verification = DeterministicVerificationPlanner().plan(task, plan, rtl, workspace)
+
+    assert verification.contract_hash == task.hardware_contract.stable_hash()
+    assert verification.contract_hash != ""

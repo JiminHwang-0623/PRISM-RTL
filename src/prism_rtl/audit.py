@@ -102,11 +102,13 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         run_id = _string_or_none(artifacts_payload.get("run_id"))
 
     conflicts = 0
+    contract_hash = ""
     state_payload = _read_json(root / "state.json", schema_errors)
     if isinstance(state_payload, Mapping):
         try:
             state = HarnessStateIR.model_validate(state_payload)
             conflicts = len(state.conflicts)
+            contract_hash = state.contract_hash
             if run_id is None:
                 run_id = state.run_id
         except Exception as exc:
@@ -138,6 +140,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
 
     blockers.extend(_check_blockers("artifact", artifact_checks))
     blockers.extend(_check_blockers("evidence", evidence_checks))
+    blockers.extend(_contract_hash_blockers(evidence, contract_hash))
     blockers.extend(f"schema validation failed: {error}" for error in schema_errors)
 
     artifact_hashes_checked = sum(1 for check in artifact_checks if check.status == "ok")
@@ -427,6 +430,21 @@ def _check_blockers(scope: str, checks: Iterable[RunArtifactCheckIR]) -> list[st
             blockers.append(f"{scope} file missing: {check.path}")
         elif check.status == "hash_mismatch":
             blockers.append(f"{scope} hash mismatch: {check.path}")
+    return blockers
+
+
+def _contract_hash_blockers(
+    evidence: Iterable[ToolRunEvidenceIR], expected_contract_hash: str
+) -> list[str]:
+    if not expected_contract_hash:
+        return []
+    blockers: list[str] = []
+    for index, item in enumerate(evidence):
+        if item.contract_hash == expected_contract_hash:
+            continue
+        blockers.append(
+            f"contract hash mismatch: evidence[{index}]:{item.candidate_id}:{item.gate_level}"
+        )
     return blockers
 
 

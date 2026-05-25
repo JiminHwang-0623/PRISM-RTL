@@ -450,6 +450,35 @@ def test_cli_audit_run_directory_reports_hash_mismatch(
     )
 
 
+def test_cli_audit_run_directory_reports_contract_hash_mismatch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    episode_payload = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
+    episode_payload["candidates"][0]["evidence"][0]["contract_hash"] = "tampered-contract"
+    (run_dir / "episode.json").write_text(json.dumps(episode_payload), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("contract hash mismatch" in blocker for blocker in audit_payload["blockers"])
+
+
 def test_cli_audit_benchmark_directory_checks_matrix_links(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

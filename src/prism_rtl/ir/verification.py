@@ -18,6 +18,7 @@ class GoldenVectorIR(PrismBaseModel):
 
 class VerificationPlanIR(PrismBaseModel):
     candidate_id: str
+    contract_hash: str = ""
     golden_vectors: list[GoldenVectorIR] = Field(default_factory=list)
     scoreboard_mode: Literal["cycle_exact", "latency_window", "transactional"] = "transactional"
     assertions: list[ArtifactReferenceIR] = Field(default_factory=list)

@@ -100,6 +100,7 @@ class HarnessStateIR(PrismBaseModel):
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
     task_hash: str
+    contract_hash: str = ""
     accepted_analysis: ProgramAnalysisIR | None = None
     candidate_plans: list[MicroarchitecturePlanIR] = Field(default_factory=list)
     artifacts: list[dict[str, Any]] = Field(default_factory=list)

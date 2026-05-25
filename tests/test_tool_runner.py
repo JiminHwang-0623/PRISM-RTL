@@ -45,6 +45,7 @@ def test_fake_tool_flow_records_fake_only_pass_evidence(tmp_path: Path) -> None:
     assert evidence
     assert {item.status for item in evidence} == {"fake-only"}
     assert all(item.verdict == "pass" for item in evidence)
+    assert {item.contract_hash for item in evidence} == {verification.contract_hash}
     assert {item.tool_config_hash for item in evidence} != {""}
     assert all(item.environment_fingerprint["tool_flow"] == "fake" for item in evidence)
     assert all(item.environment_fingerprint["python_version"] for item in evidence)
@@ -68,6 +69,7 @@ def test_detect_only_tool_flow_records_skipped_missing_tools(
     assert {item.verdict for item in evidence} == {"skip"}
     assert {item.status for item in evidence} == {"skipped"}
     assert {item.metrics["available"] for item in evidence} == {"false"}
+    assert {item.contract_hash for item in evidence} == {verification.contract_hash}
     assert {item.tool_config_hash for item in evidence} != {""}
     assert all(item.environment_fingerprint["tool_available"] == "false" for item in evidence)
     assert all(item.failure_summary and "not found" in item.failure_summary for item in evidence)
@@ -198,6 +200,8 @@ def test_commercial_tool_flow_executes_vcs_compile_and_sim_then_detects_later_to
     assert by_tool["vcs"].output_artifact_hashes
     assert any(path.endswith("-vcs-sim.out") for path in by_tool["vcs"].output_artifact_hashes)
     assert by_tool["vcs-simv"].output_artifact_hashes
+    assert by_tool["vcs"].contract_hash == verification.contract_hash
+    assert by_tool["vcs-simv"].contract_hash == verification.contract_hash
     assert by_tool["vcs"].tool_config_hash == by_tool["vcs-simv"].tool_config_hash
     assert by_tool["vcs"].environment_fingerprint["tool_name"] == "vcs"
     assert by_tool["vcs"].environment_fingerprint["tool_available"] == "true"

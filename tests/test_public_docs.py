@@ -55,5 +55,6 @@ def test_public_readmes_explain_audit_conflict_ledger() -> None:
 def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
     for path in (Path("README.md"), Path("README.ko.md")):
         readme = path.read_text(encoding="utf-8")
+        assert "contract_hash" in readme
         assert "tool_config_hash" in readme
         assert "environment_fingerprint" in readme

@@ -819,6 +819,7 @@ def _tool_input_hash(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> st
             "golden_vectors": [
                 vector.model_dump(mode="json") for vector in verification.golden_vectors
             ],
+            "contract_hash": verification.contract_hash,
             "scoreboard_mode": verification.scoreboard_mode,
             "gate_order": verification.gate_order,
         }

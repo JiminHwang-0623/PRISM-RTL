@@ -34,6 +34,7 @@ class DeterministicVerificationPlanner:
         tb_path.write_text(_testbench(task, microarchitecture), encoding="utf-8")
         return VerificationPlanIR(
             candidate_id=microarchitecture.candidate_id,
+            contract_hash=task.hardware_contract.stable_hash(),
             golden_vectors=vectors,
             scoreboard_mode="latency_window",
             testbenches=[
