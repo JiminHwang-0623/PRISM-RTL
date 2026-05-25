@@ -112,6 +112,7 @@ def test_cli_bench_run_writes_matrix(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert result == 0
     assert payload["manifest_id"] == "smoke"
     assert payload["rows"][0]["prism_result"]["status"] == "weak_success"
+    assert payload["claim_readiness"]["paper_claimable"] is False
 
 
 def test_cli_bench_run_accepts_split_filter(

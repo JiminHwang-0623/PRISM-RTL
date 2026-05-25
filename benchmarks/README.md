@@ -23,6 +23,9 @@ experiments; keep validation and holdout cases frozen for inference-mode evaluat
 Each benchmark run writes a `success_matrix.json`, `report.md`, and `report.html` under
 `runs/<bench_run_id>/`. Split-aware runs keep pending external or limit-skipped cases
 visible as `not_attempted` rows and record whether the split permits memory writes.
+Reports include direct-baseline telemetry, PRISM telemetry, and a claim-readiness
+summary so weak or simulation-only evidence is visible before anyone cites a row
+as paper-claimable.
 Do not commit cloned benchmark repositories, proprietary tool outputs, raw waveforms,
 or large generated run trees. Commit only metadata, task manifests, summarized
 evidence, and reproducible instructions.

@@ -4,7 +4,11 @@ from pathlib import Path
 
 from prism_rtl.config import RunConfig
 from prism_rtl.experiments.baselines import BaselineResultIR
-from prism_rtl.experiments.reports import model_telemetry_from_events, success_matrix_row
+from prism_rtl.experiments.reports import (
+    benchmark_claim_readiness,
+    model_telemetry_from_events,
+    success_matrix_row,
+)
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
@@ -193,3 +197,40 @@ def test_success_matrix_max_gate_ignores_skipped_evidence() -> None:
     )
 
     assert row.prism_result.max_gate == "sim_gold"
+
+
+def test_benchmark_claim_readiness_blocks_weak_evidence() -> None:
+    task = load_task("examples/gcd/task.yaml")
+    row = success_matrix_row(
+        task_path="examples/gcd/task.yaml",
+        task=task,
+        direct_baseline=BaselineResultIR(
+            case_id="gcd",
+            baseline="direct_prompt",
+            status="weak_success",
+            max_gate="sim_gold",
+            evidence_confidence="weak",
+            run_id="baseline-run",
+            model_call_count=1,
+            model_providers=["openai"],
+            models=["gpt-test"],
+            schema_names=["DirectRTLModelOutputIR"],
+        ),
+        prism_run={"verdict": "pass"},
+        episode={
+            "candidates": [
+                {
+                    "evidence": [
+                        {"gate_level": "sim_gold", "status": "current", "verdict": "pass"},
+                    ]
+                }
+            ]
+        },
+    )
+
+    readiness = benchmark_claim_readiness([row])
+
+    assert readiness.paper_claimable is False
+    assert readiness.weak_success_cases == 1
+    assert readiness.direct_baseline_attempted_cases == 1
+    assert "gcd: PRISM reached sim_gold with weak evidence." in readiness.blockers

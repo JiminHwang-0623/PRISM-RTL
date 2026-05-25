@@ -103,10 +103,22 @@ class SuccessMatrixRowIR(PrismBaseModel):
     failure_owner: FailureOwnerIR = Field(default_factory=FailureOwnerIR)
 
 
+class BenchmarkClaimReadinessIR(PrismBaseModel):
+    paper_claimable: bool = False
+    attempted_cases: int = Field(default=0, ge=0)
+    paper_claimable_cases: int = Field(default=0, ge=0)
+    weak_success_cases: int = Field(default=0, ge=0)
+    failure_cases: int = Field(default=0, ge=0)
+    not_attempted_cases: int = Field(default=0, ge=0)
+    direct_baseline_attempted_cases: int = Field(default=0, ge=0)
+    blockers: list[str] = Field(default_factory=list)
+
+
 class BenchmarkReportIR(PrismBaseModel):
     manifest_id: str
     run_id: str
     rows: list[SuccessMatrixRowIR]
+    claim_readiness: BenchmarkClaimReadinessIR = Field(default_factory=BenchmarkClaimReadinessIR)
     split_manifest_path: str | None = None
     selected_split: BenchmarkSplitName | None = None
     attempted_cases: int = Field(default=0, ge=0)
@@ -259,8 +271,23 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             "simulation without paper-claimable synthesis, equivalence, timing, or PPA gates. "
             "Use the max gate and model telemetry columns to scope any claim.",
             "",
+            "## Claim Readiness",
+            "",
+            f"- Paper-claimable matrix: `{_yes_no(report.claim_readiness.paper_claimable)}`",
+            f"- Paper-claimable cases: `{report.claim_readiness.paper_claimable_cases}`",
+            f"- Weak-success cases: `{report.claim_readiness.weak_success_cases}`",
+            f"- Failure cases: `{report.claim_readiness.failure_cases}`",
+            f"- Not-attempted cases: `{report.claim_readiness.not_attempted_cases}`",
+            "- Direct baseline attempted cases: "
+            f"`{report.claim_readiness.direct_baseline_attempted_cases}`",
+            "",
         ]
     )
+    if report.claim_readiness.blockers:
+        lines.extend(["Claim blockers:", ""])
+        for blocker in report.claim_readiness.blockers:
+            lines.append(f"- {blocker}")
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -295,6 +322,59 @@ def model_telemetry_from_events(
     )
 
 
+def benchmark_claim_readiness(
+    rows: Iterable[SuccessMatrixRowIR],
+) -> BenchmarkClaimReadinessIR:
+    row_list = list(rows)
+    attempted_rows = [row for row in row_list if row.prism_result.status != "not_attempted"]
+    blockers: list[str] = []
+    paper_claimable_cases = 0
+    weak_success_cases = 0
+    failure_cases = 0
+    not_attempted_cases = 0
+    direct_baseline_attempted_cases = 0
+    for row in row_list:
+        if row.direct_baseline.run_id is not None or row.direct_baseline.model_telemetry.call_count:
+            direct_baseline_attempted_cases += 1
+        if row.prism_result.status == "success":
+            if row.prism_result.evidence_confidence == "paper-claimable":
+                paper_claimable_cases += 1
+            else:
+                blockers.append(
+                    f"{row.case_id}: success lacks paper-claimable evidence confidence."
+                )
+        elif row.prism_result.status == "weak_success":
+            weak_success_cases += 1
+            blockers.append(
+                f"{row.case_id}: PRISM reached {row.prism_result.max_gate} with "
+                f"{row.prism_result.evidence_confidence} evidence."
+            )
+        elif row.prism_result.status == "failure":
+            failure_cases += 1
+            blockers.append(f"{row.case_id}: PRISM result failed.")
+        else:
+            not_attempted_cases += 1
+            blockers.append(f"{row.case_id}: PRISM was not attempted.")
+        if row.direct_baseline.status == "not_attempted":
+            blockers.append(f"{row.case_id}: direct/raw baseline was not attempted.")
+    paper_claimable = (
+        bool(attempted_rows)
+        and paper_claimable_cases == len(attempted_rows)
+        and not failure_cases
+        and not not_attempted_cases
+    )
+    return BenchmarkClaimReadinessIR(
+        paper_claimable=paper_claimable,
+        attempted_cases=len(attempted_rows),
+        paper_claimable_cases=paper_claimable_cases,
+        weak_success_cases=weak_success_cases,
+        failure_cases=failure_cases,
+        not_attempted_cases=not_attempted_cases,
+        direct_baseline_attempted_cases=direct_baseline_attempted_cases,
+        blockers=blockers,
+    )
+
+
 def _unique_strings(values: Iterable[object]) -> list[str]:
     return sorted({str(value) for value in values if isinstance(value, str) and value})
 
@@ -321,6 +401,10 @@ def _list_display(values: list[str]) -> str:
 
 def _int_display(value: int | None) -> str:
     return "n/a" if value is None else str(value)
+
+
+def _yes_no(value: bool) -> str:
+    return "yes" if value else "no"
 
 
 def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:

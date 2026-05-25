@@ -11,8 +11,10 @@ from prism_rtl.config import RunConfig
 from prism_rtl.datasets.splits import BenchmarkSplitCaseIR, BenchmarkSplitRunIR, SplitName
 from prism_rtl.experiments.baselines import run_direct_baseline
 from prism_rtl.experiments.reports import (
+    BenchmarkClaimReadinessIR,
     BenchmarkReportIR,
     SuccessMatrixRowIR,
+    benchmark_claim_readiness,
     model_telemetry_from_events,
     render_success_matrix_markdown,
     skipped_success_matrix_row,
@@ -35,6 +37,7 @@ class BenchmarkRunIR(PrismBaseModel):
     selected_split: SplitName | None = None
     attempted_cases: int = 0
     skipped_cases: int = 0
+    claim_readiness: BenchmarkClaimReadinessIR
     rows: list[SuccessMatrixRowIR]
 
 
@@ -153,10 +156,12 @@ def run_benchmark_manifest(
             )
             attempted_cases += 1
 
+    claim_readiness = benchmark_claim_readiness(rows)
     report = BenchmarkReportIR(
         manifest_id=manifest_id,
         run_id=run_id,
         rows=rows,
+        claim_readiness=claim_readiness,
         split_manifest_path=resolved_split_manifest_path,
         selected_split=split,
         attempted_cases=attempted_cases,
@@ -183,6 +188,7 @@ def run_benchmark_manifest(
         selected_split=split,
         attempted_cases=attempted_cases,
         skipped_cases=skipped_cases,
+        claim_readiness=claim_readiness,
         rows=rows,
     )
 

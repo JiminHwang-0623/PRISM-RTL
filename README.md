@@ -135,6 +135,9 @@ verification planner and tool adapter boundary as PRISM. Each direct-baseline an
 PRISM row includes a redacted model telemetry summary with provider, model,
 schema, token total, and request-identifier counts; prompts, secrets, base URLs,
 and raw provider responses are not copied into benchmark reports.
+Benchmark reports also include a claim-readiness summary that keeps weak,
+fake-only, skipped, or simulation-only evidence from being mistaken for
+paper-claimable synthesis, equivalence, timing, or PPA proof.
 When a split manifest is supplied, `bench run` filters to the selected split,
 records per-row memory-write permission, and preserves pending or limit-skipped
 cases as `not_attempted` rows instead of silently dropping them from the matrix.
