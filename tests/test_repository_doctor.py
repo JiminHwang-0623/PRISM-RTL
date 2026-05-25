@@ -27,6 +27,9 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
         "chstone_import",
     }
     assert by_name["gcd_dry_run"].status == "pass"
+    assert "--run-root" in by_name["gcd_dry_run"].command
+    assert str(tmp_path / "doctor-smoke" / "gcd-run") in by_name["gcd_dry_run"].command
+    assert "--max-repairs" in by_name["gcd_dry_run"].command
     assert by_name["gcd_dry_run"].details["verdict"] == "pass"
     assert Path(str(by_name["gcd_dry_run"].details["report_path"])).exists()
     assert Path(str(by_name["gcd_dry_run"].details["report_html_path"])).exists()
@@ -35,9 +38,13 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["gcd_run_audit"].details["artifact_hashes_checked"] >= 3
     assert by_name["gcd_run_audit"].details["evidence_hashes_checked"] >= 3
     assert by_name["smoke_benchmark_audit"].status == "pass"
+    assert "--run-root" in by_name["smoke_benchmark_audit"].command
+    assert str(tmp_path / "doctor-smoke" / "bench-run") in by_name["smoke_benchmark_audit"].command
+    assert "--max-repairs" in by_name["smoke_benchmark_audit"].command
     assert by_name["smoke_benchmark_audit"].details["audit_kind"] == "benchmark"
     assert by_name["smoke_benchmark_audit"].details["benchmark_rows"] == 1
     assert by_name["smoke_benchmark_audit"].details["nested_runs_checked"] == 1
     assert by_name["chstone_import"].status == "pass"
     assert by_name["chstone_import"].details["total_cases"] == 1
     assert Path(str(by_name["chstone_import"].details["report_path"])).exists()
+    assert Path(str(by_name["chstone_import"].details["report_html_path"])).exists()

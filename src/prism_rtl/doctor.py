@@ -188,8 +188,12 @@ def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
         "run",
         "examples/gcd/task.yaml",
         "--dry-run",
+        "--run-root",
+        run_root.as_posix(),
         "--max-candidates",
         "1",
+        "--max-repairs",
+        "0",
     ]
     started = time.perf_counter()
     try:
@@ -249,6 +253,7 @@ def _run_chstone_import_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
             "run_dir": result.run_dir,
             "import_manifest_path": result.import_manifest_path,
             "report_path": result.report_path,
+            "report_html_path": result.report_html_path,
             "ready_cases": result.summary.ready_cases,
             "pending_cases": result.summary.pending_cases,
             "total_cases": result.summary.total_cases,
@@ -279,8 +284,12 @@ def _run_smoke_benchmark_audit(root_path: Path, run_root: Path) -> SmokeCheckIR:
         "fake",
         "--tool-flow",
         "fake",
+        "--run-root",
+        run_root.as_posix(),
         "--max-candidates",
         "1",
+        "--max-repairs",
+        "0",
     ]
     started = time.perf_counter()
     try:

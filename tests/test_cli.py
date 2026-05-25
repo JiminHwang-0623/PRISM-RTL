@@ -64,13 +64,20 @@ def test_cli_doctor_run_smoke_records_evidence(
 
     assert result == 0
     assert by_name["gcd_dry_run"]["status"] == "pass"
+    assert "--run-root" in by_name["gcd_dry_run"]["command"]
+    assert str(tmp_path / "doctor-smoke" / "gcd-run") in by_name["gcd_dry_run"]["command"]
     assert by_name["gcd_dry_run"]["details"]["verdict"] == "pass"
     assert by_name["gcd_run_audit"]["status"] == "pass"
     assert by_name["gcd_run_audit"]["details"]["audit_kind"] == "run"
     assert by_name["smoke_benchmark_audit"]["status"] == "pass"
+    assert "--run-root" in by_name["smoke_benchmark_audit"]["command"]
+    assert (
+        str(tmp_path / "doctor-smoke" / "bench-run") in by_name["smoke_benchmark_audit"]["command"]
+    )
     assert by_name["smoke_benchmark_audit"]["details"]["audit_kind"] == "benchmark"
     assert by_name["chstone_import"]["status"] == "pass"
     assert by_name["chstone_import"]["details"]["total_cases"] == 1
+    assert Path(by_name["chstone_import"]["details"]["report_html_path"]).exists()
 
 
 def test_cli_bench_fetch_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
