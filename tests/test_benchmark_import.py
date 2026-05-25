@@ -212,6 +212,34 @@ def test_benchmark_import_marks_external_case_ready_with_task_manifest(
     assert "| `2` | `prism_toybench_toy` | Local test fixture." in report
 
 
+def test_chstone_smoke_manifest_stages_public_task_without_checkout(tmp_path: Path) -> None:
+    sources_path = _write_sources_with_clone_root(tmp_path, tmp_path / "missing-external")
+
+    result = import_benchmark_manifest(
+        "benchmarks/manifests/chstone_smoke.yaml",
+        sources_path=sources_path,
+        lock_path="benchmarks/lock.yaml",
+        run_root=tmp_path,
+    )
+
+    assert result.summary.total_cases == 1
+    assert result.summary.ready_cases == 0
+    assert result.summary.pending_cases == 1
+    case = result.cases[0]
+    report = Path(result.report_path).read_text(encoding="utf-8")
+    assert case.case_id == "chstone/sha"
+    assert case.source_name == "chstone"
+    assert case.status == "pending_checkout"
+    assert case.task_path == "benchmarks/tasks/chstone/sha/task.yaml"
+    assert case.checkout_present is False
+    assert case.source_url is not None
+    assert case.source_url.endswith("CHStone.git")
+    assert case.hardware_contract.top_module == "prism_chstone_sha"
+    assert case.hardware_contract.test_vector_count == 1
+    assert "Clone the upstream repository under the ignored checkout root." in case.notes
+    assert "| `chstone/sha` | `chstone` | `pending_checkout` |" in report
+
+
 def _make_external_checkout(tmp_path: Path) -> Path:
     checkout = tmp_path / "external" / "toybench"
     kernel = checkout / "kernels" / "toy"

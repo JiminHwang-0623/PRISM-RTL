@@ -72,6 +72,19 @@ DC, Formality, PrimeTime backend report가 pass를 증명하면 해당 gate의 e
 paper-claimable로 기록합니다. Formality failed report 또는 PrimeTime negative worst
 slack은 tool process가 0으로 종료되어도 failing evidence로 기록합니다.
 
+## Benchmark
+
+외부 benchmark repository는 `benchmarks/external/` 아래에 clone하며 이 경로는 Git에서
+무시합니다. `benchmarks/manifests/chstone_smoke.yaml`은 CHStone SHA 한 case짜리
+external smoke manifest입니다. Fresh clone에서는 pending checkout metadata로 안전하게
+import되고, `bench fetch`가 `benchmarks/external/chstone`을 채운 뒤에는 selected source
+hash를 기록하는 ready external case가 됩니다.
+
+```bash
+uv run prism bench import benchmarks/manifests/chstone_smoke.yaml
+uv run prism bench split benchmarks/manifests/chstone_smoke.yaml
+```
+
 ## 아키텍처 메모
 
 Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 `FailureCardIR`로 정규화되고, 후보 verdict가 확정되기 전에 `max_repairs` 한도 안에서 bounded repair attempt가 기록됩니다.

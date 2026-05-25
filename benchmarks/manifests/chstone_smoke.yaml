@@ -1,0 +1,7 @@
+manifest_id: chstone_smoke
+description: CHStone external-source smoke slice for PRISM-RTL import and benchmark plumbing.
+cases: []
+external_cases:
+  - chstone/sha
+external_tasks:
+  chstone/sha: benchmarks/tasks/chstone/sha/task.yaml

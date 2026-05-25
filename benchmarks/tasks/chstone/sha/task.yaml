@@ -1,0 +1,37 @@
+task_id: chstone_sha
+name: CHStone SHA
+language: c
+sources:
+  - ../../../external/chstone/sha/sha.c
+  - ../../../external/chstone/sha/sha.h
+  - ../../../external/chstone/sha/sha_driver.c
+reference:
+  path: ../../../external/chstone/sha/sha_driver.c
+  runner: "cc sha_driver.c -o /tmp/prism_chstone_sha && /tmp/prism_chstone_sha"
+  determinism: external
+  input_serialization: scalar_ports
+  output_serialization: scalar_ports
+hardware_contract:
+  top_module: prism_chstone_sha
+  clock: clk
+  reset: rst_n
+  reset_active_low: true
+  interface_protocol: start_done
+  input_ports:
+    - {name: message_index, width: 1, direction: input}
+  output_ports:
+    - {name: digest, width: 160, direction: output}
+  latency:
+    kind: target
+    max_cycles: 8192
+  throughput:
+    initiation_interval: 8193
+  resource_constraints:
+    max_block_ram_kb: 16
+  test_vectors:
+    - message_index: 0
+      digest: 2371738008850118163739799800728247068800579874
+metadata:
+  source: chstone
+  upstream_case: chstone/sha
+  upstream_reference: sha_driver.c CHStone self-check vector

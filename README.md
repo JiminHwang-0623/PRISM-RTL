@@ -125,6 +125,7 @@ PRISM-RTL commits only benchmark metadata and tiny hand-written examples. Extern
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
+uv run prism bench import benchmarks/manifests/chstone_smoke.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
 uv run prism bench run benchmarks/manifests/professor_seed.yaml \
@@ -146,6 +147,10 @@ source hashes/revisions under case-relative keys when checkouts are present, wit
 copying upstream repositories into Git. Benchmark manifests may map external cases
 to public PRISM task manifests with `external_tasks`; those cases become runnable
 only after the ignored upstream checkout is present.
+`benchmarks/manifests/chstone_smoke.yaml` provides a small CHStone SHA external
+smoke case: it is safe to import from a fresh clone as pending checkout metadata,
+and becomes a ready external case after `bench fetch` populates
+`benchmarks/external/chstone`.
 
 Benchmark splits write `split_manifest.json`, `report.md`, and `report.html` under
 `runs/<split_id>/`.

@@ -6,6 +6,7 @@ PRISM-RTL tracks benchmark metadata, manifests, and lockfiles. External reposito
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
+uv run prism bench import benchmarks/manifests/chstone_smoke.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
 uv run prism bench run benchmarks/manifests/professor_seed.yaml \
@@ -29,6 +30,11 @@ under case-relative keys and the checkout Git revision while leaving upstream co
 Curated external cases can point at tracked PRISM task manifests under
 `benchmarks/tasks/` through the benchmark manifest's `external_tasks` mapping; the
 task manifest is public metadata, while the upstream C/C++ source remains local.
+`benchmarks/manifests/chstone_smoke.yaml` is a one-case external smoke manifest
+for CHStone SHA. In a fresh clone it imports as `pending_checkout`; after
+`bench fetch` has populated `benchmarks/external/chstone`, the same manifest
+records selected upstream source hashes and becomes runnable through a split
+manifest.
 
 Each benchmark split writes a deterministic `split_manifest.json`, `report.md`, and
 `report.html` under `runs/<split_id>/`. Use train cases for memory or prompt-evolution
