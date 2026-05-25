@@ -45,6 +45,16 @@ Each run writes an ignored directory under `runs/<run_id>/` with:
 - `report.html`
 - candidate workspaces with executable reasoning checks, RTL, and testbench artifacts
 
+Audit a run directory before sharing or citing it:
+
+```bash
+uv run prism audit runs/<run_id>
+```
+
+The audit validates required run files, persisted schema payloads, artifact hashes, and
+tool-evidence input/output hashes. Archived run directories can be moved after creation;
+paths recorded under the original `<run_id>/...` are rebased to the audited directory.
+
 Inspect a task without running the harness:
 
 ```bash

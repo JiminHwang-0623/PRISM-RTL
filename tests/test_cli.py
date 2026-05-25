@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -298,6 +299,86 @@ def test_cli_run_accepts_synthesis_options(
 
     assert result == 0
     assert Path(payload["run_dir"], "episode.json").exists()
+
+
+def test_cli_audit_run_directory_checks_archived_hashes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path / "runs"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    original_run_dir = Path(run_payload["run_dir"])
+    archived_run_dir = tmp_path / "archive" / original_run_dir.name
+    shutil.copytree(original_run_dir, archived_run_dir)
+    shutil.rmtree(original_run_dir)
+
+    audit_result = main(["audit", archived_run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 0
+    assert audit_payload["ok"] is True
+    assert audit_payload["run_id"] == run_payload["run_id"]
+    assert audit_payload["candidates"] == 1
+    assert audit_payload["evidence_items"] == 4
+    assert audit_payload["max_gate"] == "sim_gold"
+    assert audit_payload["artifact_hashes_checked"] >= 3
+    assert audit_payload["evidence_hashes_checked"] >= 3
+    assert audit_payload["paper_claimable_evidence"] == 0
+    assert {check["status"] for check in audit_payload["required_files"]} == {"ok"}
+
+
+def test_cli_audit_run_directory_reports_hash_mismatch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    artifacts = json.loads((run_dir / "artifacts.json").read_text(encoding="utf-8"))
+    rtl_path = Path(
+        next(
+            entry["path"]
+            for artifact in artifacts["artifacts"]
+            for entry in artifact.get("files", [])
+            if entry.get("kind") == "rtl"
+        )
+    )
+    rtl_path.write_text(rtl_path.read_text(encoding="utf-8") + "\n// tampered\n", encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("hash mismatch" in blocker for blocker in audit_payload["blockers"])
+    assert any(
+        check["status"] == "hash_mismatch" and check["kind"] == "artifact"
+        for check in audit_payload["artifact_checks"]
+    )
+    assert any(
+        check["status"] == "hash_mismatch" and check["kind"] == "evidence_input"
+        for check in audit_payload["evidence_checks"]
+    )
 
 
 def test_cli_memory_list_initializes_base_version(
