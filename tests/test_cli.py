@@ -381,6 +381,80 @@ def test_cli_audit_run_directory_reports_hash_mismatch(
     )
 
 
+def test_cli_audit_benchmark_directory_checks_matrix_links(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--provider",
+            "fake",
+            "--tool-flow",
+            "fake",
+            "--run-root",
+            str(tmp_path / "bench"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+    original_run_dir = Path(bench_payload["run_dir"])
+    archived_run_dir = tmp_path / "archive" / original_run_dir.name
+    shutil.copytree(original_run_dir, archived_run_dir)
+    shutil.rmtree(original_run_dir)
+
+    audit_result = main(["audit", archived_run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 0
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is True
+    assert audit_payload["run_id"] == bench_payload["run_id"]
+    assert audit_payload["benchmark_rows"] == 1
+    assert audit_payload["linked_reports_checked"] >= 2
+    assert audit_payload["nested_runs_checked"] == 1
+    assert audit_payload["artifact_hashes_checked"] >= 3
+    assert audit_payload["evidence_hashes_checked"] >= 3
+
+
+def test_cli_audit_benchmark_directory_recomputes_claim_readiness(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+    matrix_path = Path(bench_payload["success_matrix_path"])
+    matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+    matrix["claim_readiness"]["paper_claimable"] = True
+    matrix_path.write_text(json.dumps(matrix, indent=2) + "\n", encoding="utf-8")
+
+    audit_result = main(["audit", bench_payload["run_dir"]])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 1
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is False
+    assert any("claim readiness" in blocker for blocker in audit_payload["blockers"])
+
+
 def test_cli_memory_list_initializes_base_version(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

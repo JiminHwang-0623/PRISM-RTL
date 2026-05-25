@@ -8,12 +8,16 @@ from typing import Literal
 
 from pydantic import Field
 
+from prism_rtl.experiments.reports import BenchmarkReportIR, benchmark_claim_readiness
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
 from prism_rtl.reports.markdown import GATE_ORDER
 
-CheckKind = Literal["required_file", "artifact", "evidence_input", "evidence_output"]
+AuditKind = Literal["run", "benchmark"]
+CheckKind = Literal[
+    "required_file", "artifact", "evidence_input", "evidence_output", "linked_report"
+]
 CheckStatus = Literal["ok", "missing", "hash_mismatch", "not_checked"]
 
 REQUIRED_RUN_FILES = (
@@ -24,6 +28,7 @@ REQUIRED_RUN_FILES = (
     "report.html",
     "telemetry.jsonl",
 )
+REQUIRED_BENCHMARK_FILES = ("success_matrix.json", "report.md", "report.html")
 
 
 class RunArtifactCheckIR(PrismBaseModel):
@@ -37,14 +42,19 @@ class RunArtifactCheckIR(PrismBaseModel):
 
 
 class RunAuditIR(PrismBaseModel):
+    audit_kind: AuditKind = "run"
     run_dir: str
     run_id: str | None = None
     ok: bool
     required_files: list[RunArtifactCheckIR] = Field(default_factory=list)
     artifact_checks: list[RunArtifactCheckIR] = Field(default_factory=list)
     evidence_checks: list[RunArtifactCheckIR] = Field(default_factory=list)
+    report_checks: list[RunArtifactCheckIR] = Field(default_factory=list)
     schema_errors: list[str] = Field(default_factory=list)
     blockers: list[str] = Field(default_factory=list)
+    benchmark_rows: int = Field(default=0, ge=0)
+    linked_reports_checked: int = Field(default=0, ge=0)
+    nested_runs_checked: int = Field(default=0, ge=0)
     candidates: int = Field(default=0, ge=0)
     evidence_items: int = Field(default=0, ge=0)
     max_gate: str = "none"
@@ -56,6 +66,12 @@ class RunAuditIR(PrismBaseModel):
 
 def audit_run_directory(run_dir: str | Path) -> RunAuditIR:
     root = Path(run_dir)
+    if (root / "success_matrix.json").exists():
+        return _audit_benchmark_directory(root)
+    return _audit_prism_run_directory(root)
+
+
+def _audit_prism_run_directory(root: Path) -> RunAuditIR:
     required_checks = [_required_file_check(root, name) for name in REQUIRED_RUN_FILES]
     blockers = [
         f"missing required run file: {check.path}"
@@ -119,6 +135,7 @@ def audit_run_directory(run_dir: str | Path) -> RunAuditIR:
     )
     ok = not blockers
     return RunAuditIR(
+        audit_kind="run",
         run_dir=root.as_posix(),
         run_id=run_id,
         ok=ok,
@@ -134,6 +151,84 @@ def audit_run_directory(run_dir: str | Path) -> RunAuditIR:
         paper_claimable_evidence=sum(1 for item in evidence if item.status == "paper-claimable"),
         artifact_hashes_checked=artifact_hashes_checked,
         evidence_hashes_checked=evidence_hashes_checked,
+    )
+
+
+def _audit_benchmark_directory(root: Path) -> RunAuditIR:
+    required_checks = [_required_file_check(root, name) for name in REQUIRED_BENCHMARK_FILES]
+    blockers = [
+        f"missing required benchmark file: {check.path}"
+        for check in required_checks
+        if check.status == "missing"
+    ]
+    schema_errors: list[str] = []
+    matrix_payload = _read_json(root / "success_matrix.json", schema_errors)
+    report: BenchmarkReportIR | None = None
+    run_id: str | None = None
+    if isinstance(matrix_payload, Mapping):
+        run_id = _string_or_none(matrix_payload.get("run_id"))
+        try:
+            report = BenchmarkReportIR.model_validate(matrix_payload)
+            run_id = report.run_id
+        except Exception as exc:
+            schema_errors.append(f"success_matrix.json: {exc}")
+
+    report_checks: list[RunArtifactCheckIR] = []
+    nested_audits: list[RunAuditIR] = []
+    if report is not None:
+        recomputed = benchmark_claim_readiness(report.rows)
+        if recomputed.model_dump(mode="json") != report.claim_readiness.model_dump(mode="json"):
+            blockers.append("benchmark claim readiness does not match recomputed rows.")
+        if report.attempted_cases != recomputed.attempted_cases:
+            blockers.append(
+                "benchmark attempted_cases does not match recomputed attempted row count."
+            )
+        if report.skipped_cases != recomputed.not_attempted_cases:
+            blockers.append(
+                "benchmark skipped_cases does not match recomputed not-attempted row count."
+            )
+        report_checks = _benchmark_report_checks(root=root, run_id=run_id, report=report)
+        blockers.extend(_check_blockers("linked report", report_checks))
+        nested_audits = _nested_prism_run_audits(report_checks)
+        for nested in nested_audits:
+            if nested.ok:
+                continue
+            source = _source_from_report_check(report_checks, nested.run_dir)
+            blockers.extend(
+                f"{source}: nested PRISM run audit failed: {blocker}" for blocker in nested.blockers
+            )
+
+    blockers.extend(f"schema validation failed: {error}" for error in schema_errors)
+    evidence_statuses = Counter(
+        status
+        for nested in nested_audits
+        for status, count in nested.evidence_statuses.items()
+        for _ in range(count)
+    )
+    ok = not blockers
+    return RunAuditIR(
+        audit_kind="benchmark",
+        run_dir=root.as_posix(),
+        run_id=run_id,
+        ok=ok,
+        required_files=required_checks,
+        report_checks=report_checks,
+        schema_errors=schema_errors,
+        blockers=blockers,
+        benchmark_rows=len(report.rows) if report is not None else 0,
+        linked_reports_checked=sum(1 for check in report_checks if check.status == "ok"),
+        nested_runs_checked=len(nested_audits),
+        candidates=sum(nested.candidates for nested in nested_audits),
+        evidence_items=sum(nested.evidence_items for nested in nested_audits),
+        max_gate=_max_gate(
+            row.prism_result.max_gate
+            for row in (report.rows if report is not None else [])
+            if row.prism_result.status != "not_attempted"
+        ),
+        evidence_statuses=dict(sorted(evidence_statuses.items())),
+        paper_claimable_evidence=sum(nested.paper_claimable_evidence for nested in nested_audits),
+        artifact_hashes_checked=sum(nested.artifact_hashes_checked for nested in nested_audits),
+        evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits),
     )
 
 
@@ -232,6 +327,25 @@ def _hash_check(
     )
 
 
+def _presence_check(
+    *,
+    root: Path,
+    run_id: str | None,
+    kind: CheckKind,
+    source: str,
+    path: str,
+) -> RunArtifactCheckIR:
+    resolved = _resolve_recorded_path(path, root, run_id)
+    status: CheckStatus = "ok" if resolved.exists() else "missing"
+    return RunArtifactCheckIR(
+        kind=kind,
+        status=status,
+        path=path,
+        resolved_path=resolved.as_posix(),
+        source=source,
+    )
+
+
 def _resolve_recorded_path(path: str, root: Path, run_id: str | None) -> Path:
     recorded = Path(path)
     if recorded.exists():
@@ -245,6 +359,50 @@ def _resolve_recorded_path(path: str, root: Path, run_id: str | None) -> Path:
             suffix = Path(*parts[index + 1 :])
             return root / suffix
     return recorded
+
+
+def _benchmark_report_checks(
+    *, root: Path, run_id: str | None, report: BenchmarkReportIR
+) -> list[RunArtifactCheckIR]:
+    checks: list[RunArtifactCheckIR] = []
+    for row in report.rows:
+        for label, outcome in (
+            ("direct_baseline", row.direct_baseline),
+            ("prism_result", row.prism_result),
+        ):
+            if outcome.report_path is None:
+                continue
+            checks.append(
+                _presence_check(
+                    root=root,
+                    run_id=run_id,
+                    kind="linked_report",
+                    source=f"case:{row.case_id}:{label}",
+                    path=outcome.report_path,
+                )
+            )
+    return checks
+
+
+def _nested_prism_run_audits(report_checks: Iterable[RunArtifactCheckIR]) -> list[RunAuditIR]:
+    audits: list[RunAuditIR] = []
+    for check in report_checks:
+        if check.status != "ok" or check.resolved_path is None:
+            continue
+        if not check.source.endswith(":prism_result"):
+            continue
+        audits.append(_audit_prism_run_directory(Path(check.resolved_path).parent))
+    return audits
+
+
+def _source_from_report_check(report_checks: Iterable[RunArtifactCheckIR], run_dir: str) -> str:
+    for check in report_checks:
+        if (
+            check.resolved_path is not None
+            and Path(check.resolved_path).parent.as_posix() == run_dir
+        ):
+            return check.source
+    return run_dir
 
 
 def _check_blockers(scope: str, checks: Iterable[RunArtifactCheckIR]) -> list[str]:

@@ -38,15 +38,18 @@ uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
 
 각 실행은 `runs/<run_id>/` 아래에 `episode.json`, `artifacts.json`, `telemetry.jsonl`, `report.md`, `report.html`, 실행 가능한 reasoning check, RTL, testbench artifact를 생성합니다. 이 디렉터리는 Git에서 무시됩니다.
 
-실행 디렉터리를 공유하거나 인용하기 전에 artifact 무결성을 확인할 수 있습니다.
+실행 또는 benchmark 디렉터리를 공유하거나 인용하기 전에 artifact 무결성을 확인할 수 있습니다.
 
 ```bash
 uv run prism audit runs/<run_id>
+uv run prism audit runs/<benchmark_run_id>
 ```
 
-Audit은 필수 run file, 저장된 schema payload, artifact hash, tool-evidence
-input/output hash를 검증합니다. 생성 뒤 archive 위치가 바뀌어도 원래
-`<run_id>/...` 아래에 기록된 경로는 audit 대상 디렉터리 기준으로 다시 해석합니다.
+Audit은 필수 파일, 저장된 schema payload, artifact hash, tool-evidence
+input/output hash를 검증합니다. Benchmark 디렉터리에서는 claim readiness를 다시
+계산하고 direct-baseline/PRISM report link도 확인합니다. 생성 뒤 archive 위치가
+바뀌어도 원래 `<run_id>/...` 아래에 기록된 경로는 audit 대상 디렉터리 기준으로
+다시 해석합니다.
 
 네트워크, 모델 호출, EDA 라이선스 없이 fresh clone public readiness를 확인할 수 있습니다.
 
