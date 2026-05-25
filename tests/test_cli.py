@@ -479,6 +479,99 @@ def test_cli_audit_run_directory_reports_contract_hash_mismatch(
     assert any("contract hash mismatch" in blocker for blocker in audit_payload["blockers"])
 
 
+def test_cli_audit_run_directory_reports_missing_state_contract_hash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    state_payload = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    state_payload["contract_hash"] = ""
+    (run_dir / "state.json").write_text(json.dumps(state_payload), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("state.json contract_hash" in blocker for blocker in audit_payload["blockers"])
+
+
+def test_cli_audit_run_directory_reports_missing_evidence_replay_metadata(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    episode_payload = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
+    episode_payload["candidates"][0]["evidence"][0]["tool_config_hash"] = ""
+    episode_payload["candidates"][0]["evidence"][0]["environment_fingerprint"] = {}
+    (run_dir / "episode.json").write_text(json.dumps(episode_payload), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("missing tool_config_hash" in blocker for blocker in audit_payload["blockers"])
+    assert any(
+        "missing environment_fingerprint" in blocker for blocker in audit_payload["blockers"]
+    )
+
+
+def test_cli_audit_run_directory_rejects_raw_tool_path_fingerprint(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    episode_payload = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
+    episode_payload["candidates"][0]["evidence"][0]["environment_fingerprint"]["tool_path"] = (
+        "/private/tool/path"
+    )
+    (run_dir / "episode.json").write_text(json.dumps(episode_payload), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("raw tool path" in blocker for blocker in audit_payload["blockers"])
+
+
 def test_cli_audit_benchmark_directory_checks_matrix_links(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

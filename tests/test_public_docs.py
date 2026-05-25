@@ -58,3 +58,5 @@ def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
         assert "contract_hash" in readme
         assert "tool_config_hash" in readme
         assert "environment_fingerprint" in readme
+        assert "replay metadata" in readme
+        assert "raw tool path" in readme

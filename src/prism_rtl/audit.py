@@ -141,6 +141,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
     blockers.extend(_check_blockers("artifact", artifact_checks))
     blockers.extend(_check_blockers("evidence", evidence_checks))
     blockers.extend(_contract_hash_blockers(evidence, contract_hash))
+    blockers.extend(_evidence_replay_metadata_blockers(evidence))
     blockers.extend(f"schema validation failed: {error}" for error in schema_errors)
 
     artifact_hashes_checked = sum(1 for check in artifact_checks if check.status == "ok")
@@ -436,15 +437,65 @@ def _check_blockers(scope: str, checks: Iterable[RunArtifactCheckIR]) -> list[st
 def _contract_hash_blockers(
     evidence: Iterable[ToolRunEvidenceIR], expected_contract_hash: str
 ) -> list[str]:
+    evidence_items = list(evidence)
     if not expected_contract_hash:
+        if evidence_items:
+            return ["run replay metadata missing state.json contract_hash"]
         return []
     blockers: list[str] = []
-    for index, item in enumerate(evidence):
+    for index, item in enumerate(evidence_items):
         if item.contract_hash == expected_contract_hash:
             continue
         blockers.append(
             f"contract hash mismatch: evidence[{index}]:{item.candidate_id}:{item.gate_level}"
         )
+    return blockers
+
+
+_REQUIRED_ENVIRONMENT_FINGERPRINT_KEYS = (
+    "tool_flow",
+    "tool_name",
+    "tool_available",
+    "tool_path_kind",
+    "tool_path_sha256",
+    "python_version",
+    "platform_system",
+    "platform_machine",
+)
+
+
+def _evidence_replay_metadata_blockers(evidence: Iterable[ToolRunEvidenceIR]) -> list[str]:
+    blockers: list[str] = []
+    for index, item in enumerate(evidence):
+        source = f"evidence[{index}]:{item.candidate_id}:{item.gate_level}"
+        if not item.contract_hash:
+            blockers.append(f"evidence replay metadata missing contract_hash: {source}")
+        if not item.tool_config_hash:
+            blockers.append(f"evidence replay metadata missing tool_config_hash: {source}")
+
+        fingerprint = item.environment_fingerprint
+        if not fingerprint:
+            blockers.append(f"evidence replay metadata missing environment_fingerprint: {source}")
+            continue
+        if "tool_path" in fingerprint:
+            blockers.append(f"evidence replay metadata includes raw tool path: {source}")
+
+        for key in _REQUIRED_ENVIRONMENT_FINGERPRINT_KEYS:
+            if key not in fingerprint or (key != "tool_path_sha256" and not fingerprint.get(key)):
+                blockers.append(
+                    f"evidence replay metadata missing environment_fingerprint.{key}: {source}"
+                )
+        if fingerprint.get("tool_flow") != item.tool_flow:
+            blockers.append(f"evidence replay metadata tool_flow mismatch: {source}")
+        if fingerprint.get("tool_name") != item.tool_name:
+            blockers.append(f"evidence replay metadata tool_name mismatch: {source}")
+        if fingerprint.get("tool_available") not in {"true", "false"}:
+            blockers.append(f"evidence replay metadata invalid tool_available: {source}")
+        if fingerprint.get("tool_available") == "true" and not fingerprint.get("tool_path_sha256"):
+            blockers.append(
+                f"evidence replay metadata missing environment_fingerprint.tool_path_sha256: "
+                f"{source}"
+            )
     return blockers
 
 

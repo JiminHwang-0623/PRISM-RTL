@@ -257,6 +257,8 @@ This keeps the harness replayable:
 - tool evidence includes command, redacted environment, `contract_hash`,
   `tool_config_hash`, redacted `environment_fingerprint`, artifact hashes, verdict,
   metrics, and log digest;
+- `prism audit` rejects archived evidence that lacks required replay metadata or
+  includes a raw tool path in the environment fingerprint;
 - failed gates are normalized into failure cards and bounded repair attempts before a candidate verdict is finalized;
 - model calls, tool runs, repairs, and write proposals are gated by deterministic dispatch keys;
 - stale evidence is not cited as proof after an input artifact changes.
