@@ -6,7 +6,7 @@ import pytest
 
 from prism_rtl.eda import open_tool_specs
 from prism_rtl.eda.iverilog import make_adapter as make_iverilog_adapter
-from prism_rtl.eda.tool_runner import DetectOnlyToolAdapter
+from prism_rtl.eda.tool_runner import OpenSourceToolAdapter
 from prism_rtl.eda.verilator import make_adapter as make_verilator_adapter
 from prism_rtl.eda.yosys import make_adapter as make_yosys_adapter
 
@@ -32,7 +32,7 @@ def test_open_tool_specs_cover_optional_gate_ladder() -> None:
     ],
 )
 def test_open_adapter_modules_expose_single_tool_specs(
-    factory: Callable[[], DetectOnlyToolAdapter], tool_name: str, gate_level: str
+    factory: Callable[[], OpenSourceToolAdapter], tool_name: str, gate_level: str
 ) -> None:
     adapter = factory()
 

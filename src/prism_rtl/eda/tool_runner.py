@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from pydantic import Field
 from prism_rtl.config import RunConfig, ToolFlowName
 from prism_rtl.harness.telemetry import redact_env
 from prism_rtl.ir.artifacts import RTLArtifactIR
-from prism_rtl.ir.base import PrismBaseModel, sha256_text, stable_json_hash, utc_now
+from prism_rtl.ir.base import PrismBaseModel, sha256_file, sha256_text, stable_json_hash, utc_now
 from prism_rtl.ir.evidence import (
     EvidenceStatus,
     EvidenceVerdict,
@@ -160,6 +161,54 @@ class DetectOnlyToolAdapter(ToolAdapter):
         return evidence
 
 
+class OpenSourceToolAdapter(ToolAdapter):
+    name = "open-exec"
+    tool_flow: ToolFlowName = "open"
+
+    def __init__(self, specs: Sequence[EDAToolSpecIR] | None = None) -> None:
+        self.specs = list(specs or open_tool_specs())
+
+    def run(
+        self,
+        *,
+        run_id: str,
+        candidate_id: str,
+        rtl: RTLArtifactIR,
+        verification: VerificationPlanIR,
+        config: RunConfig,
+    ) -> list[ToolRunEvidenceIR]:
+        evidence: list[ToolRunEvidenceIR] = []
+        input_hashes = _input_hashes(rtl, verification)
+        log_dir = _candidate_tool_log_dir(rtl, verification)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        for spec in self.specs:
+            found = shutil.which(spec.tool_name)
+            if found is None:
+                evidence.append(
+                    _missing_tool_evidence(
+                        spec=spec,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=input_hashes,
+                        config=config,
+                    )
+                )
+                continue
+            command = _render_command(spec, rtl, verification, log_dir)
+            evidence.append(
+                _run_open_tool(
+                    spec=spec,
+                    command=command,
+                    run_id=run_id,
+                    candidate_id=candidate_id,
+                    input_hashes=input_hashes,
+                    log_dir=log_dir,
+                    config=config,
+                )
+            )
+        return evidence
+
+
 def commercial_tool_specs() -> list[EDAToolSpecIR]:
     return [
         EDAToolSpecIR(
@@ -206,7 +255,7 @@ def open_tool_specs() -> list[EDAToolSpecIR]:
             tool_flow="open",
             tool_name="iverilog",
             gate_level="compile",
-            command=["iverilog", "-g2012", "-o", "<sim>", "<rtl>", "<testbench>"],
+            command=["iverilog", "-g2012", "-o", "<sim-output>", "<rtl>", "<testbench>"],
             claim_scope="simulation-compile-plan",
         ),
         EDAToolSpecIR(
@@ -239,7 +288,7 @@ def adapter_for(config: RunConfig) -> ToolAdapter:
     if config.tool_flow == "commercial":
         return DetectOnlyToolAdapter("commercial", commercial_tool_specs())
     if config.tool_flow == "open":
-        return DetectOnlyToolAdapter("open", open_tool_specs())
+        return OpenSourceToolAdapter()
     return FakeToolAdapter()
 
 
@@ -280,6 +329,215 @@ def _detection_outcome(
             "but does not execute the external tool yet."
         ),
     )
+
+
+def _missing_tool_evidence(
+    *,
+    spec: EDAToolSpecIR,
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    config: RunConfig,
+) -> ToolRunEvidenceIR:
+    found = None
+    verdict, status, return_code, summary = _detection_outcome(
+        spec, found, config.allow_skip_missing_tools
+    )
+    now = utc_now()
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=spec.command,
+        cwd=str(Path.cwd()),
+        redacted_env={},
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=now,
+        completed_at=now,
+        input_artifact_hashes=input_hashes,
+        metrics={
+            "available": "false",
+            "detected_path": "",
+            "claim_scope": spec.claim_scope,
+        },
+        log_digest=sha256_text(
+            stable_json_hash(spec.model_dump(mode="json")) + f":missing:{verdict}:{status}"
+        ),
+        failure_summary=summary,
+    )
+
+
+def _run_open_tool(
+    *,
+    spec: EDAToolSpecIR,
+    command: list[str],
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    log_dir: Path,
+    config: RunConfig,
+) -> ToolRunEvidenceIR:
+    started_at = utc_now()
+    stdout = ""
+    stderr = ""
+    return_code = 0
+    timed_out = False
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=Path.cwd(),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=config.timeout_seconds,
+        )
+        stdout = completed.stdout
+        stderr = completed.stderr
+        return_code = completed.returncode
+    except subprocess.TimeoutExpired as exc:
+        timed_out = True
+        return_code = 124
+        stdout = _decode_output(exc.stdout)
+        stderr = _decode_output(exc.stderr)
+
+    completed_at = utc_now()
+    log_path = log_dir / f"{candidate_id}-{spec.tool_name}-{spec.gate_level}.log"
+    log_path.write_text(
+        "\n".join(
+            [
+                "$ " + " ".join(command),
+                "",
+                "[stdout]",
+                stdout,
+                "",
+                "[stderr]",
+                stderr,
+            ]
+        ),
+        encoding="utf-8",
+    )
+    verdict: EvidenceVerdict = "pass" if return_code == 0 else "fail"
+    status: EvidenceStatus = "current"
+    summary = None
+    if timed_out:
+        summary = f"{spec.tool_name} timed out after {config.timeout_seconds} seconds."
+    elif return_code != 0:
+        summary = _failure_summary(spec.tool_name, stderr or stdout, return_code)
+        if config.allow_skip_missing_tools and _looks_like_tool_runtime_unavailable(
+            stderr or stdout
+        ):
+            verdict = "skip"
+            status = "skipped"
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=command,
+        cwd=str(Path.cwd()),
+        redacted_env=redact_env(
+            {key: value for key, value in os.environ.items() if key.startswith("PRISM_")}
+        ),
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=started_at,
+        completed_at=completed_at,
+        input_artifact_hashes=input_hashes,
+        output_artifact_hashes={log_path.as_posix(): sha256_file(log_path)},
+        metrics={
+            "available": "true",
+            "claim_scope": spec.claim_scope,
+            "stdout_bytes": str(len(stdout.encode("utf-8"))),
+            "stderr_bytes": str(len(stderr.encode("utf-8"))),
+        },
+        log_digest=sha256_file(log_path),
+        failure_summary=summary,
+    )
+
+
+def _render_command(
+    spec: EDAToolSpecIR,
+    rtl: RTLArtifactIR,
+    verification: VerificationPlanIR,
+    log_dir: Path,
+) -> list[str]:
+    rtl_paths = _rtl_paths(rtl)
+    testbench_paths = _testbench_paths(verification)
+    first_rtl = rtl_paths[0].as_posix() if rtl_paths else "<rtl>"
+    first_testbench = testbench_paths[0].as_posix() if testbench_paths else "<testbench>"
+    sim_output = (log_dir / f"{rtl.candidate_id}-{spec.tool_name}.out").as_posix()
+    rendered: list[str] = []
+    for token in spec.command:
+        if token == "<rtl>":
+            rendered.extend(path.as_posix() for path in rtl_paths)
+        elif token == "<testbench>":
+            rendered.extend(path.as_posix() for path in testbench_paths)
+        elif token == "<sim-output>":
+            rendered.append(sim_output)
+        else:
+            rendered.append(
+                token.replace("<rtl>", first_rtl)
+                .replace("<testbench>", first_testbench)
+                .replace("<sim-output>", sim_output)
+            )
+    return rendered
+
+
+def _input_hashes(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> dict[str, str]:
+    return {artifact.path: artifact.sha256 for artifact in rtl.files + verification.testbenches}
+
+
+def _rtl_paths(rtl: RTLArtifactIR) -> list[Path]:
+    return [Path(artifact.path) for artifact in rtl.files]
+
+
+def _testbench_paths(verification: VerificationPlanIR) -> list[Path]:
+    return [
+        Path(artifact.path) for artifact in verification.testbenches if artifact.kind == "testbench"
+    ]
+
+
+def _candidate_tool_log_dir(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> Path:
+    for artifact in [*rtl.files, *verification.testbenches]:
+        path = Path(artifact.path)
+        if path.parent.name in {"rtl", "verify"}:
+            return path.parent.parent / "tool_logs"
+    return Path.cwd() / "tool_logs" / rtl.candidate_id
+
+
+def _decode_output(value: str | bytes | None) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value
+
+
+def _failure_summary(tool_name: str, output: str, return_code: int) -> str:
+    first_line = next((line.strip() for line in output.splitlines() if line.strip()), "")
+    suffix = f": {first_line}" if first_line else "."
+    return f"{tool_name} exited with return code {return_code}{suffix}"
+
+
+def _looks_like_tool_runtime_unavailable(output: str) -> bool:
+    lowered = output.lower()
+    unavailable_markers = [
+        "can't locate findbin.pm",
+        "error while loading shared libraries",
+        "cannot execute",
+        "command not found",
+        "no such file or directory",
+        "permission denied",
+    ]
+    return any(marker in lowered for marker in unavailable_markers)
 
 
 def _gate_passes(gate: str, rtl: RTLArtifactIR) -> bool:

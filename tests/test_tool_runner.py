@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,13 @@ from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
 from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
-from prism_rtl.eda.tool_runner import DetectOnlyToolAdapter, FakeToolAdapter, commercial_tool_specs
+from prism_rtl.eda.tool_runner import (
+    DetectOnlyToolAdapter,
+    FakeToolAdapter,
+    OpenSourceToolAdapter,
+    commercial_tool_specs,
+    open_tool_specs,
+)
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.artifacts import RTLArtifactIR
@@ -97,6 +104,118 @@ def test_detect_only_tool_flow_detected_tools_remain_skipped(
     assert all(
         item.failure_summary and "does not execute" in item.failure_summary for item in evidence
     )
+
+
+def test_open_tool_flow_executes_available_lint_and_compile_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: f"/usr/bin/{tool}" if tool in {"verilator", "iverilog"} else None,
+    )
+    calls: list[list[str]] = []
+
+    def fake_run(
+        command: list[str],
+        *,
+        cwd: Path,
+        capture_output: bool,
+        text: bool,
+        check: bool,
+        timeout: int,
+    ) -> subprocess.CompletedProcess[str]:
+        _ = (cwd, capture_output, text, check, timeout)
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, "ok", "")
+
+    monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = OpenSourceToolAdapter(
+        [spec for spec in open_tool_specs() if spec.tool_name in {"verilator", "iverilog", "yosys"}]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="open"),
+    )
+
+    by_tool = {item.tool_name: item for item in evidence}
+    assert by_tool["verilator"].verdict == "pass"
+    assert by_tool["verilator"].status == "current"
+    assert by_tool["iverilog"].verdict == "pass"
+    assert by_tool["iverilog"].status == "current"
+    assert by_tool["yosys"].verdict == "skip"
+    assert by_tool["yosys"].status == "skipped"
+    assert by_tool["verilator"].output_artifact_hashes
+    assert by_tool["iverilog"].output_artifact_hashes
+    assert "--lint-only" in by_tool["verilator"].command
+    assert "-g2012" in by_tool["iverilog"].command
+    assert len(calls) == 2
+
+
+def test_open_tool_flow_records_failed_external_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: "/usr/bin/verilator" if tool == "verilator" else None,
+    )
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(command, 1, "", "syntax error"),
+    )
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+    Path(rtl.files[0].path).write_text("module broken(", encoding="utf-8")
+
+    evidence = OpenSourceToolAdapter(
+        [spec for spec in open_tool_specs() if spec.tool_name == "verilator"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="open"),
+    )
+
+    assert evidence[0].tool_name == "verilator"
+    assert evidence[0].verdict == "fail"
+    assert evidence[0].status == "current"
+    assert evidence[0].return_code != 0
+    assert evidence[0].failure_summary
+
+
+def test_open_tool_flow_skips_broken_tool_runtime_when_skips_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: "/usr/bin/verilator" if tool == "verilator" else None,
+    )
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.subprocess.run",
+        lambda command, **kwargs: subprocess.CompletedProcess(
+            command, 2, "", "Can't locate FindBin.pm in @INC"
+        ),
+    )
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = OpenSourceToolAdapter(
+        [spec for spec in open_tool_specs() if spec.tool_name == "verilator"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="open", allow_skip_missing_tools=True),
+    )
+
+    assert evidence[0].tool_name == "verilator"
+    assert evidence[0].verdict == "skip"
+    assert evidence[0].status == "skipped"
+    assert evidence[0].return_code == 2
+    assert evidence[0].failure_summary
 
 
 def _sample_rtl_and_verification(tmp_path: Path) -> tuple[RTLArtifactIR, VerificationPlanIR]:
