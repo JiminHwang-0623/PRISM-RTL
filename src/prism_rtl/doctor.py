@@ -7,9 +7,11 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from prism_rtl.audit import audit_run_directory
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.eda import tool_specs_for_flow
+from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
@@ -169,8 +171,11 @@ def _fake_tool_smoke() -> ToolSmokeReadinessIR:
 
 def _run_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
     smoke_root = run_root / "doctor-smoke"
+    gcd_smoke = _run_gcd_dry_run_smoke(root_path, smoke_root / "gcd-run")
     return [
-        _run_gcd_dry_run_smoke(root_path, smoke_root / "gcd-run"),
+        gcd_smoke,
+        _run_audit_smoke("gcd_run_audit", gcd_smoke),
+        _run_smoke_benchmark_audit(root_path, smoke_root / "bench-run"),
         _run_chstone_import_smoke(root_path, smoke_root / "bench-import"),
     ]
 
@@ -253,6 +258,88 @@ def _run_chstone_import_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
         details = {"error": f"{type(exc).__name__}: {exc}"}
     return SmokeCheckIR(
         name="chstone_import",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
+
+
+def _run_smoke_benchmark_audit(root_path: Path, run_root: Path) -> SmokeCheckIR:
+    command = [
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "run",
+        "benchmarks/manifests/smoke.yaml",
+        "--limit",
+        "1",
+        "--provider",
+        "fake",
+        "--tool-flow",
+        "fake",
+        "--max-candidates",
+        "1",
+    ]
+    started = time.perf_counter()
+    try:
+        result = run_benchmark_manifest(
+            root_path / "benchmarks/manifests/smoke.yaml",
+            RunConfig.from_env(
+                provider="fake",
+                tool_flow="fake",
+                run_root=run_root.as_posix(),
+                max_candidates=1,
+                max_repairs=0,
+            ),
+            limit=1,
+        )
+        audit = audit_run_directory(result.run_dir)
+        status: SmokeStatus = "pass" if audit.ok else "fail"
+        details: dict[str, Any] = {
+            "benchmark_run_id": result.run_id,
+            "benchmark_run_dir": result.run_dir,
+            **audit.model_dump(mode="json"),
+        }
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name="smoke_benchmark_audit",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
+
+
+def _run_audit_smoke(name: str, producer: SmokeCheckIR) -> SmokeCheckIR:
+    run_dir = producer.details.get("run_dir")
+    command = ["uv", "run", "prism", "audit", str(run_dir) if run_dir else "<missing-run-dir>"]
+    started = time.perf_counter()
+    if producer.status != "pass" or not isinstance(run_dir, str):
+        return SmokeCheckIR(
+            name=name,
+            command=command,
+            status="fail",
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            details={
+                "error": (
+                    "producer smoke did not pass or did not provide a run_dir; "
+                    "audit was not attempted"
+                )
+            },
+        )
+    try:
+        audit = audit_run_directory(run_dir)
+        status: SmokeStatus = "pass" if audit.ok else "fail"
+        details: dict[str, Any] = audit.model_dump(mode="json")
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name=name,
         command=command,
         status=status,
         latency_ms=int((time.perf_counter() - started) * 1000),
