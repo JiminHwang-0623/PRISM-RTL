@@ -90,6 +90,28 @@ class TransactionManager:
         summary: str,
         anchors: list[str] | None = None,
     ) -> None:
+        conflict = self.record_conflict(
+            proposal,
+            conflict_class,
+            summary,
+            anchors=anchors,
+        )
+        raise TransactionRejected(conflict)
+
+    def record_conflict(
+        self,
+        proposal: ProposalEnvelopeIR,
+        conflict_class: Literal[
+            "stale_read",
+            "incompatible_write",
+            "invalid_schema",
+            "duplicate_dispatch",
+            "evidence_drift",
+            "validator_failure",
+        ],
+        summary: str,
+        anchors: list[str] | None = None,
+    ) -> ConflictCardIR:
         conflict = self._conflict(
             proposal,
             conflict_class,
@@ -97,7 +119,7 @@ class TransactionManager:
             anchors=anchors,
         )
         self.run_state.state.conflicts.append(conflict)
-        raise TransactionRejected(conflict)
+        return conflict
 
     def _conflict(
         self,

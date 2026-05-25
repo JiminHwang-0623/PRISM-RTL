@@ -22,7 +22,7 @@ from prism_rtl.harness.anchors import file_anchor, ir_anchor
 from prism_rtl.harness.dispatch_gate import DispatchGate
 from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
-from prism_rtl.harness.transaction import TransactionManager
+from prism_rtl.harness.transaction import TransactionManager, TransactionRejected
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.artifacts import RTLArtifactIR
@@ -773,18 +773,26 @@ def _commit_with_write_gate(
         if not dispatch_gate.reserve_active(key):
             for reserved_key in reserved:
                 dispatch_gate.release(reserved_key)
+            conflict = tx.record_conflict(
+                proposal,
+                "duplicate_dispatch",
+                (
+                    "Duplicate active write proposal for semantic anchor "
+                    f"{anchor.semantic_anchor or anchor.anchor}."
+                ),
+                anchors=[anchor.anchor],
+            )
             telemetry.record(
                 "dispatch_duplicate_skipped",
                 {
                     "kind": "write_proposal",
                     "candidate_id": proposal.candidate_id,
                     "semantic_anchor": anchor.semantic_anchor or anchor.anchor,
+                    "proposal_id": proposal.proposal_id,
+                    "conflict_id": conflict.conflict_id,
                 },
             )
-            raise RuntimeError(
-                "Duplicate active write proposal for "
-                f"{proposal.candidate_id}:{anchor.semantic_anchor or anchor.anchor}"
-            )
+            raise TransactionRejected(conflict)
         reserved.append(key)
         reserved_set.add(key)
     try:
