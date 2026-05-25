@@ -111,6 +111,11 @@ uv run prism bench import benchmarks/manifests/chstone_smoke.yaml
 uv run prism bench split benchmarks/manifests/chstone_smoke.yaml
 ```
 
+benchmark run은 `success_matrix.json`, `report.md`, `report.html`을 생성합니다.
+사람이 읽는 report는 case별 direct-baseline/PRISM run report 경로와 outcome별
+evidence confidence를 함께 보여주므로 machine-readable matrix와 inspect 가능한
+artifact를 바로 연결할 수 있습니다.
+
 ## 아키텍처 메모
 
 Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 `FailureCardIR`로 정규화되고, 후보 verdict가 확정되기 전에 `max_repairs` 한도 안에서 bounded repair attempt가 기록됩니다.

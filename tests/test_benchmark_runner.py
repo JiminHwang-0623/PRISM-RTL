@@ -45,12 +45,17 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]
     assert "## Success Matrix" in report
+    assert "Direct gate" in report
+    assert "PRISM evidence" in report
     assert "## Direct Baseline Telemetry" in report
     assert "## Model Telemetry" in report
     assert "## Claim Readiness" in report
+    assert "## Case Artifacts" in report
     assert "| `gcd` | `unsplit` | `n/a` |" in report
     assert "| `gcd` | `2` | `fake` | `deterministic` |" in report
     assert "weak_success" in report
+    assert "Direct report:" in report
+    assert "PRISM report:" in report
     assert "<table>" in report_html
     assert 'class="status-weak_success"' in report_html
 
@@ -82,6 +87,8 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     assert direct["model_telemetry"]["schema_names"] == ["DirectRTLModelOutputIR"]
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 1
     assert "| `gcd` | `1` | `fake` | `deterministic` |" in report
+    assert direct["report_path"] in report
+    assert matrix["rows"][0]["prism_result"]["report_path"] in report
 
 
 def test_benchmark_manifest_run_filters_split_and_records_skips(tmp_path: Path) -> None:

@@ -216,8 +216,9 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             "## Success Matrix",
             "",
             "| Case | Split | Memory writes | Prior claim | Direct baseline | "
-            "PRISM result | Max gate | Classes |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            "Direct gate | Direct evidence | PRISM result | PRISM gate | "
+            "PRISM evidence | Classes |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for row in report.rows:
@@ -226,8 +227,10 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
         memory_writes = _memory_write_display(row.memory_writes_allowed)
         lines.append(
             f"| `{row.case_id}` | `{split}` | `{memory_writes}` | `{row.prior_claim.status}` | "
-            f"`{row.direct_baseline.status}` | `{row.prism_result.status}` | "
-            f"`{row.prism_result.max_gate}` | {classes} |"
+            f"`{row.direct_baseline.status}` | `{row.direct_baseline.max_gate}` | "
+            f"`{row.direct_baseline.evidence_confidence}` | `{row.prism_result.status}` | "
+            f"`{row.prism_result.max_gate}` | `{row.prism_result.evidence_confidence}` | "
+            f"{classes} |"
         )
     lines.extend(
         [
@@ -290,6 +293,27 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
         for blocker in report.claim_readiness.blockers:
             lines.append(f"- {blocker}")
         lines.append("")
+    lines.extend(
+        [
+            "## Case Artifacts",
+            "",
+        ]
+    )
+    for row in report.rows:
+        lines.extend(
+            [
+                f"- Case `{row.case_id}`",
+                f"- Direct report: `{_path_display(row.direct_baseline.report_path)}`",
+                f"- PRISM report: `{_path_display(row.prism_result.report_path)}`",
+                f"- Failure owner: `{row.failure_owner.stage}`"
+                + (
+                    f" ({row.failure_owner.reason})" if row.failure_owner.reason is not None else ""
+                ),
+                f"- Direct notes: {_note_display(row.direct_baseline.notes)}",
+                f"- PRISM notes: {_note_display(row.prism_result.notes)}",
+                "",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -403,6 +427,19 @@ def _list_display(values: list[str]) -> str:
 
 def _int_display(value: int | None) -> str:
     return "n/a" if value is None else str(value)
+
+
+def _path_display(value: str | None) -> str:
+    return value or "none"
+
+
+def _note_display(value: str) -> str:
+    if not value:
+        return "`none`"
+    normalized = " ".join(value.split())
+    if len(normalized) <= 320:
+        return normalized
+    return normalized[:317] + "..."
 
 
 def _yes_no(value: bool) -> str:
