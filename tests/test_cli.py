@@ -880,6 +880,12 @@ def test_cli_audit_benchmark_directory_checks_matrix_links(
     assert audit_payload["nested_runs_checked"] == 1
     assert audit_payload["artifact_hashes_checked"] >= 3
     assert audit_payload["evidence_hashes_checked"] >= 3
+    assert audit_payload["claim_readiness"]["paper_claimable"] is False
+    assert audit_payload["claim_readiness"]["weak_success_cases"] == 1
+    assert any(
+        "PRISM reached sim_gold" in blocker
+        for blocker in audit_payload["claim_readiness"]["blockers"]
+    )
 
 
 def test_cli_audit_benchmark_archive_prefers_archived_nested_runs(
@@ -1137,6 +1143,7 @@ def test_cli_audit_benchmark_directory_recomputes_claim_readiness(
     assert audit_result == 1
     assert audit_payload["audit_kind"] == "benchmark"
     assert audit_payload["ok"] is False
+    assert audit_payload["claim_readiness"]["paper_claimable"] is False
     assert any("claim readiness" in blocker for blocker in audit_payload["blockers"])
 
 

@@ -155,6 +155,8 @@ def test_public_readmes_explain_archive_audit_rebase() -> None:
         assert "archive" in readme
         assert "copy" in readme
         assert "success-matrix row" in readme
+        assert "claim_readiness" in readme
+        assert "recomputed claim readiness" in readme
         assert "run_id" in readme
         assert "baseline_result.json" in readme
         assert "model telemetry" in readme

@@ -76,7 +76,9 @@ input/output hash를 검증합니다. 또한 `telemetry.jsonl`을 파싱하고 r
 API key, likely secret value가 archive trace에 들어오면 거부합니다. Benchmark
 디렉터리에서는 claim readiness를 다시 계산하고 direct-baseline/PRISM report link도
 확인하며, 각 linked report가 success-matrix row에 기록된 `run_id`의 실행인지도
-검증합니다. Direct baseline은 linked `baseline_result.json`의 status, gate, notes,
+검증합니다. Benchmark audit JSON은 recomputed claim readiness를 `claim_readiness`로
+노출하므로, archive된 matrix가 실제로 paper-claimable인지와 남은 blocker를 바로
+확인할 수 있습니다. Direct baseline은 linked `baseline_result.json`의 status, gate, notes,
 redacted model telemetry가 matrix row와 같은지 확인하고, linked `tool_evidence.json`
 input/output hash, telemetry, replay metadata까지 검증한 뒤 raw-vs-PRISM 비교를 신뢰합니다. 생성 뒤 archive 위치가 바뀌어도 원래
 `<run_id>/...` 아래에 기록된 경로는 audit 대상 디렉터리 기준으로 다시 해석하고

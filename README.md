@@ -84,7 +84,9 @@ tool-evidence input/output hashes. It also parses `telemetry.jsonl` and rejects 
 traces that expose raw prompts, API keys, or likely secret values. For benchmark
 directories, it also recomputes claim readiness and checks linked direct-baseline/PRISM
 reports, including that each linked report belongs to the `run_id` recorded in the
-success-matrix row. For direct baselines, it also checks that linked
+success-matrix row. Benchmark audit JSON exposes the recomputed claim readiness as
+`claim_readiness`, so reviewers can see whether the archived matrix is actually
+paper-claimable and which blockers remain. For direct baselines, it also checks that linked
 `baseline_result.json` status, gate, notes, and redacted model telemetry match the matrix
 row, then validates linked `tool_evidence.json` input/output hashes, telemetry, and
 replay metadata before trusting raw-vs-PRISM comparisons.

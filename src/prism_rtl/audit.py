@@ -12,6 +12,7 @@ from pydantic import Field
 from prism_rtl.eda.evidence_ledger import evidence_replay_metadata_blockers
 from prism_rtl.experiments.baselines import BaselineResultIR
 from prism_rtl.experiments.reports import (
+    BenchmarkClaimReadinessIR,
     BenchmarkReportIR,
     MatrixOutcomeIR,
     benchmark_claim_readiness,
@@ -89,6 +90,7 @@ class RunAuditIR(PrismBaseModel):
     max_gate: str = "none"
     evidence_statuses: dict[str, int] = Field(default_factory=dict)
     paper_claimable_evidence: int = Field(default=0, ge=0)
+    claim_readiness: BenchmarkClaimReadinessIR | None = None
     artifact_hashes_checked: int = Field(default=0, ge=0)
     evidence_hashes_checked: int = Field(default=0, ge=0)
     telemetry_events: int = Field(default=0, ge=0)
@@ -234,15 +236,18 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
     direct_baseline_evidence_checks: list[RunArtifactCheckIR] = []
     direct_baseline_evidence: list[ToolRunEvidenceIR] = []
     direct_baseline_telemetry_events = 0
+    claim_readiness: BenchmarkClaimReadinessIR | None = None
     if report is not None:
-        recomputed = benchmark_claim_readiness(report.rows)
-        if recomputed.model_dump(mode="json") != report.claim_readiness.model_dump(mode="json"):
+        claim_readiness = benchmark_claim_readiness(report.rows)
+        if claim_readiness.model_dump(mode="json") != report.claim_readiness.model_dump(
+            mode="json"
+        ):
             blockers.append("benchmark claim readiness does not match recomputed rows.")
-        if report.attempted_cases != recomputed.attempted_cases:
+        if report.attempted_cases != claim_readiness.attempted_cases:
             blockers.append(
                 "benchmark attempted_cases does not match recomputed attempted row count."
             )
-        if report.skipped_cases != recomputed.not_attempted_cases:
+        if report.skipped_cases != claim_readiness.not_attempted_cases:
             blockers.append(
                 "benchmark skipped_cases does not match recomputed not-attempted row count."
             )
@@ -310,6 +315,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         evidence_statuses=dict(sorted(evidence_statuses.items())),
         paper_claimable_evidence=sum(nested.paper_claimable_evidence for nested in nested_audits)
         + sum(1 for item in direct_baseline_evidence if item.status == "paper-claimable"),
+        claim_readiness=claim_readiness,
         artifact_hashes_checked=sum(nested.artifact_hashes_checked for nested in nested_audits),
         evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits)
         + sum(1 for check in direct_baseline_evidence_checks if check.status == "ok"),
