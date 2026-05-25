@@ -60,3 +60,4 @@ def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
         assert "environment_fingerprint" in readme
         assert "replay metadata" in readme
         assert "raw tool path" in readme
+        assert "non-replayable tool evidence" in readme

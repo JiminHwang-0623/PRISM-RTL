@@ -151,6 +151,8 @@ redacted `environment_fingerprint`, artifact hash, verdict, metric, log digest�
 함께 저장하므로 같은 계약, 입력, tool 설정에서 나온 결과인지 나중에 비교할 수
 있습니다. `prism audit`은 필수 replay metadata가 빠진 archived evidence나
 environment fingerprint 안에 raw tool path가 들어간 evidence를 거부합니다.
+또한 PEV loop는 non-replayable tool evidence를 accepted run state에 커밋하기
+전에 거부합니다.
 
 ## 검증 명령
 

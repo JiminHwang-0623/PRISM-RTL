@@ -10,7 +10,7 @@ import pytest
 from prism_rtl.agents.microarchitecture_planner import DeterministicMicroarchitecturePlanner
 from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
 from prism_rtl.config import RunConfig
-from prism_rtl.eda.tool_runner import ToolAdapter
+from prism_rtl.eda.tool_runner import ToolAdapter, tool_config_hash
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.artifacts import RTLArtifactIR
@@ -187,7 +187,7 @@ class PaperClaimableAdapter(ToolAdapter):
         verification: VerificationPlanIR,
         config: RunConfig,
     ) -> list[ToolRunEvidenceIR]:
-        _ = (rtl, verification)
+        _ = rtl
         now = utc_now()
         log_digest = sha256_text(f"{run_id}:{candidate_id}:paper")
         return [
@@ -205,6 +205,9 @@ class PaperClaimableAdapter(ToolAdapter):
                 status="paper-claimable",
                 started_at=now,
                 completed_at=now,
+                contract_hash=verification.contract_hash,
+                tool_config_hash=tool_config_hash(config),
+                environment_fingerprint=_fake_adapter_fingerprint(self.name),
                 log_digest=log_digest,
             )
         ]
@@ -218,6 +221,19 @@ def _proposal() -> MemoryProposalIR:
         summary="Use staged datapath with explicit verification evidence.",
         supporting_evidence=["digest"],
     )
+
+
+def _fake_adapter_fingerprint(tool_name: str) -> dict[str, str]:
+    return {
+        "tool_flow": "fake",
+        "tool_name": tool_name,
+        "tool_available": "true",
+        "tool_path_kind": "built-in",
+        "tool_path_sha256": sha256_text("built-in"),
+        "python_version": "3.11.0",
+        "platform_system": "Linux",
+        "platform_machine": "x86_64",
+    }
 
 
 def _episode(

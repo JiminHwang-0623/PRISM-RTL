@@ -7,7 +7,7 @@ from typing import Literal
 import pytest
 
 from prism_rtl.config import RunConfig
-from prism_rtl.eda.tool_runner import ToolAdapter
+from prism_rtl.eda.tool_runner import ToolAdapter, tool_config_hash
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.artifacts import RTLArtifactIR
@@ -107,6 +107,26 @@ def test_pev_loop_attempts_bounded_repair_after_failed_gate(
     assert any(line["event"] == "repair_attempt_committed" for line in telemetry_lines)
 
 
+def test_pev_loop_rejects_adapter_evidence_without_replay_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.harness.team_leader.adapter_for", lambda config: IncompleteEvidenceAdapter()
+    )
+    task = load_task("examples/gcd/task.yaml")
+    config = RunConfig(
+        provider="fake",
+        model="deterministic",
+        dry_run=True,
+        run_root=str(tmp_path),
+        max_candidates=1,
+        max_repairs=0,
+    )
+
+    with pytest.raises(RuntimeError, match="non-replayable evidence"):
+        TeamLeader(config).run(task)
+
+
 class FailingThenPassingAdapter(ToolAdapter):
     name = "test-fail-then-pass"
     tool_flow = "fake"
@@ -143,7 +163,58 @@ class FailingThenPassingAdapter(ToolAdapter):
                 status="fake-only",
                 started_at=now,
                 completed_at=now,
+                contract_hash=verification.contract_hash,
+                tool_config_hash=tool_config_hash(config),
+                environment_fingerprint=_fake_adapter_fingerprint(self.name),
                 log_digest=log_digest,
                 failure_summary=None if verdict == "pass" else "forced parse failure",
             )
         ]
+
+
+class IncompleteEvidenceAdapter(ToolAdapter):
+    name = "test-incomplete-evidence"
+    tool_flow = "fake"
+
+    def run(
+        self,
+        *,
+        run_id: str,
+        candidate_id: str,
+        rtl: RTLArtifactIR,
+        verification: VerificationPlanIR,
+        config: RunConfig,
+    ) -> list[ToolRunEvidenceIR]:
+        _ = (rtl, verification, config)
+        now = utc_now()
+        return [
+            ToolRunEvidenceIR(
+                run_id=run_id,
+                candidate_id=candidate_id,
+                tool_flow="fake",
+                tool_name=self.name,
+                gate_level="parse",
+                command=[self.name, candidate_id],
+                cwd=".",
+                timeout_seconds=1,
+                return_code=0,
+                verdict="pass",
+                status="fake-only",
+                started_at=now,
+                completed_at=now,
+                log_digest=sha256_text(f"{candidate_id}:incomplete"),
+            )
+        ]
+
+
+def _fake_adapter_fingerprint(tool_name: str) -> dict[str, str]:
+    return {
+        "tool_flow": "fake",
+        "tool_name": tool_name,
+        "tool_available": "true",
+        "tool_path_kind": "built-in",
+        "tool_path_sha256": sha256_text("built-in"),
+        "python_version": "3.11.0",
+        "platform_system": "Linux",
+        "platform_machine": "x86_64",
+    }

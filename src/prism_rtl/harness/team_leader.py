@@ -15,6 +15,7 @@ from prism_rtl.agents.repair_agent import DeterministicRepairAgent
 from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
+from prism_rtl.eda.evidence_ledger import evidence_replay_metadata_blockers
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.tool_runner import adapter_for
 from prism_rtl.eda.tool_runner import tool_config_hash as compute_tool_config_hash
@@ -387,6 +388,10 @@ class TeamLeader:
                         rtl=rtl,
                         verification=verification,
                         config=self.config,
+                    )
+                    _ensure_replayable_tool_evidence(
+                        latest_evidence,
+                        expected_contract_hash=verification.contract_hash,
                     )
                 except Exception:
                     dispatch_gate.release(tool_key)
@@ -824,6 +829,21 @@ def _tool_input_hash(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> st
             "gate_order": verification.gate_order,
         }
     )
+
+
+def _ensure_replayable_tool_evidence(
+    evidence: Sequence[ToolRunEvidenceIR],
+    *,
+    expected_contract_hash: str,
+) -> None:
+    blockers = evidence_replay_metadata_blockers(
+        evidence,
+        expected_contract_hash=expected_contract_hash,
+    )
+    if blockers:
+        preview = "; ".join(blockers[:3])
+        suffix = f" (+{len(blockers) - 3} more)" if len(blockers) > 3 else ""
+        raise RuntimeError(f"Tool adapter returned non-replayable evidence: {preview}{suffix}")
 
 
 def _primary_blamed_anchor(failure: FailureCardIR) -> str:

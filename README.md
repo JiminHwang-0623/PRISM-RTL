@@ -259,6 +259,8 @@ This keeps the harness replayable:
   metrics, and log digest;
 - `prism audit` rejects archived evidence that lacks required replay metadata or
   includes a raw tool path in the environment fingerprint;
+- the PEV loop rejects non-replayable tool evidence before committing it to
+  accepted run state;
 - failed gates are normalized into failure cards and bounded repair attempts before a candidate verdict is finalized;
 - model calls, tool runs, repairs, and write proposals are gated by deterministic dispatch keys;
 - stale evidence is not cited as proof after an input artifact changes.
