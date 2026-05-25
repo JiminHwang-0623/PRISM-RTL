@@ -267,6 +267,7 @@ benchmark checkouts.
 uv run ruff format .
 uv run ruff check .
 uv run mypy src tests
+uv run pytest tests/test_public_hygiene.py
 uv run pytest
 uv build
 ```

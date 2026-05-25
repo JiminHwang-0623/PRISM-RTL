@@ -47,6 +47,9 @@ jobs:
       - name: Test
         run: uv run pytest
 
+      - name: Check public repository hygiene
+        run: uv run pytest tests/test_public_hygiene.py
+
       - name: Build package
         run: uv build
 

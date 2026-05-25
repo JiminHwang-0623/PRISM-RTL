@@ -15,6 +15,7 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "run: uv run ruff check .",
         "run: uv run mypy src tests",
         "run: uv run pytest",
+        "run: uv run pytest tests/test_public_hygiene.py",
         "run: uv build",
         "uv run prism --help",
         "uv run prism doctor --run-smoke",
