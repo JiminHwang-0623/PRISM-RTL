@@ -370,10 +370,40 @@ def test_cli_audit_run_directory_checks_archived_hashes(
     assert audit_payload["candidates"] == 1
     assert audit_payload["evidence_items"] == 4
     assert audit_payload["max_gate"] == "sim_gold"
+    assert audit_payload["conflicts"] == 0
     assert audit_payload["artifact_hashes_checked"] >= 3
     assert audit_payload["evidence_hashes_checked"] >= 3
     assert audit_payload["paper_claimable_evidence"] == 0
     assert {check["status"] for check in audit_payload["required_files"]} == {"ok"}
+
+
+def test_cli_audit_run_directory_validates_state_schema(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    state_payload = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    state_payload["unexpected_private_note"] = "audit should reject unmodeled state"
+    (run_dir / "state.json").write_text(json.dumps(state_payload), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any("state.json" in error for error in audit_payload["schema_errors"])
 
 
 def test_cli_audit_run_directory_reports_hash_mismatch(

@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from prism_rtl.ir.anchors import ArtifactAnchorIR
-from prism_rtl.ir.base import PrismBaseModel, utc_now
+from prism_rtl.ir.base import PrismBaseModel, stable_json_hash, utc_now
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR
 from prism_rtl.ir.program import ProgramAnalysisIR
@@ -109,7 +109,8 @@ class HarnessStateIR(PrismBaseModel):
     rankings: list[dict[str, Any]] = Field(default_factory=list)
     anchors: list[ArtifactAnchorIR] = Field(default_factory=list)
     accepted_proposals: list[str] = Field(default_factory=list)
+    conflicts: list[ConflictCardIR] = Field(default_factory=list)
 
     @property
     def state_hash(self) -> str:
-        return self.stable_hash()
+        return stable_json_hash(self.model_dump(mode="json", exclude={"conflicts"}))

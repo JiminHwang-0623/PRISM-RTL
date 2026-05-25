@@ -12,6 +12,7 @@ from prism_rtl.experiments.reports import BenchmarkReportIR, benchmark_claim_rea
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
+from prism_rtl.ir.transaction import HarnessStateIR
 from prism_rtl.reports.markdown import GATE_ORDER
 
 AuditKind = Literal["run", "benchmark"]
@@ -57,6 +58,7 @@ class RunAuditIR(PrismBaseModel):
     nested_runs_checked: int = Field(default=0, ge=0)
     candidates: int = Field(default=0, ge=0)
     evidence_items: int = Field(default=0, ge=0)
+    conflicts: int = Field(default=0, ge=0)
     max_gate: str = "none"
     evidence_statuses: dict[str, int] = Field(default_factory=dict)
     paper_claimable_evidence: int = Field(default=0, ge=0)
@@ -98,6 +100,17 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
     artifacts_payload = _read_json(root / "artifacts.json", schema_errors)
     if isinstance(artifacts_payload, Mapping) and run_id is None:
         run_id = _string_or_none(artifacts_payload.get("run_id"))
+
+    conflicts = 0
+    state_payload = _read_json(root / "state.json", schema_errors)
+    if isinstance(state_payload, Mapping):
+        try:
+            state = HarnessStateIR.model_validate(state_payload)
+            conflicts = len(state.conflicts)
+            if run_id is None:
+                run_id = state.run_id
+        except Exception as exc:
+            schema_errors.append(f"state.json: {exc}")
 
     artifact_checks = [
         _hash_check(
@@ -146,6 +159,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         blockers=blockers,
         candidates=len(candidates),
         evidence_items=len(evidence),
+        conflicts=conflicts,
         max_gate=max_gate,
         evidence_statuses=dict(sorted(evidence_statuses.items())),
         paper_claimable_evidence=sum(1 for item in evidence if item.status == "paper-claimable"),
@@ -220,6 +234,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         nested_runs_checked=len(nested_audits),
         candidates=sum(nested.candidates for nested in nested_audits),
         evidence_items=sum(nested.evidence_items for nested in nested_audits),
+        conflicts=sum(nested.conflicts for nested in nested_audits),
         max_gate=_max_gate(
             row.prism_result.max_gate
             for row in (report.rows if report is not None else [])

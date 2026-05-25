@@ -21,12 +21,10 @@ class TransactionManager:
     def commit(self, proposal: ProposalEnvelopeIR) -> str:
         state = self.run_state.state
         if proposal.base_state_hash != state.state_hash:
-            raise TransactionRejected(
-                self._conflict(
-                    proposal,
-                    "stale_read",
-                    "Proposal base_state_hash does not match current HarnessStateIR hash.",
-                )
+            self._reject(
+                proposal,
+                "stale_read",
+                "Proposal base_state_hash does not match current HarnessStateIR hash.",
             )
         self._validate_read_set(proposal)
         self._validate_write_set(proposal)
@@ -58,13 +56,11 @@ class TransactionManager:
             if current is None:
                 continue
             if current.hash != anchor.hash:
-                raise TransactionRejected(
-                    self._conflict(
-                        proposal,
-                        "stale_read",
-                        f"Read anchor {anchor.anchor} is stale.",
-                        anchors=[anchor.anchor],
-                    )
+                self._reject(
+                    proposal,
+                    "stale_read",
+                    f"Read anchor {anchor.anchor} is stale.",
+                    anchors=[anchor.anchor],
                 )
 
     def _validate_write_set(self, proposal: ProposalEnvelopeIR) -> None:
@@ -73,14 +69,35 @@ class TransactionManager:
         for anchor in proposal.write_set:
             current = known.get((anchor.kind, anchor.anchor))
             if current is not None and current.hash != anchor.hash and not replace:
-                raise TransactionRejected(
-                    self._conflict(
-                        proposal,
-                        "incompatible_write",
-                        f"Write anchor {anchor.anchor} already has a committed version.",
-                        anchors=[anchor.anchor],
-                    )
+                self._reject(
+                    proposal,
+                    "incompatible_write",
+                    f"Write anchor {anchor.anchor} already has a committed version.",
+                    anchors=[anchor.anchor],
                 )
+
+    def _reject(
+        self,
+        proposal: ProposalEnvelopeIR,
+        conflict_class: Literal[
+            "stale_read",
+            "incompatible_write",
+            "invalid_schema",
+            "duplicate_dispatch",
+            "evidence_drift",
+            "validator_failure",
+        ],
+        summary: str,
+        anchors: list[str] | None = None,
+    ) -> None:
+        conflict = self._conflict(
+            proposal,
+            conflict_class,
+            summary,
+            anchors=anchors,
+        )
+        self.run_state.state.conflicts.append(conflict)
+        raise TransactionRejected(conflict)
 
     def _conflict(
         self,

@@ -42,3 +42,11 @@ def test_public_readmes_include_package_build_gate() -> None:
         readme = path.read_text(encoding="utf-8")
         assert "uv build" in readme
         assert "uv run pytest tests/test_public_hygiene.py" in readme
+
+
+def test_public_readmes_explain_audit_conflict_ledger() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "state.json" in readme
+        assert "conflicts" in readme
+        assert "ConflictCardIR" in readme

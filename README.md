@@ -40,6 +40,7 @@ Each run writes an ignored directory under `runs/<run_id>/` with:
 
 - `episode.json`
 - `artifacts.json`
+- `state.json`
 - `telemetry.jsonl`
 - `report.md`
 - `report.html`
@@ -56,7 +57,9 @@ The audit validates required files, persisted schema payloads, artifact hashes, 
 tool-evidence input/output hashes. For benchmark directories, it also recomputes claim
 readiness and checks linked direct-baseline/PRISM reports. Archived directories can be
 moved after creation; paths recorded under the original `<run_id>/...` are rebased to
-the audited directory.
+the audited directory. The audit output includes a `conflicts` count from
+`state.json`; nonzero values point to recorded `ConflictCardIR` entries for rejected
+transaction proposals such as stale reads or incompatible writes.
 
 Inspect a task without running the harness:
 
