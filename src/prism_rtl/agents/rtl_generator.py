@@ -4,7 +4,7 @@ from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.artifacts import ArtifactReferenceIR, RTLArtifactIR
 from prism_rtl.ir.base import sha256_file
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR
-from prism_rtl.ir.task import ProgramTaskIR
+from prism_rtl.ir.task import PortIR, ProgramTaskIR
 
 
 class DeterministicRTLGenerator:
@@ -41,7 +41,21 @@ def _rtl_for(task: ProgramTaskIR, plan: MicroarchitecturePlanIR) -> str:
         return _gcd_rtl(task)
     if "fir" in task.task_id:
         return _fir_rtl(task)
-    return _generic_rtl(task, plan)
+    return render_contract_stub_rtl(task, summary=plan.summary)
+
+
+def render_contract_stub_rtl(task: ProgramTaskIR, *, summary: str) -> str:
+    top = task.hardware_contract.top_module
+    comment = summary.replace("\n", " ")
+    port_lines = ",\n".join(_contract_port_declarations(task))
+    body = _contract_stub_body(task)
+    return f"""module {top} (
+{port_lines}
+);
+    // Candidate summary: {comment}
+{body}
+endmodule
+"""
 
 
 def _gcd_rtl(task: ProgramTaskIR) -> str:
@@ -151,22 +165,120 @@ endmodule
 """
 
 
-def _generic_rtl(task: ProgramTaskIR, plan: MicroarchitecturePlanIR) -> str:
-    top = task.hardware_contract.top_module
-    summary = plan.summary.replace("\n", " ")
-    return f"""module {top} (
-    input logic clk,
-    input logic rst_n,
-    input logic start,
-    output logic done
-);
-    // Candidate summary: {summary}
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            done <= 1'b0;
-        end else begin
-            done <= start;
-        end
-    end
-endmodule
-"""
+def _contract_port_declarations(task: ProgramTaskIR) -> list[str]:
+    protocol = task.hardware_contract.interface_protocol
+    ports = [
+        _port_decl("input", task.hardware_contract.clock),
+        _port_decl("input", task.hardware_contract.reset),
+    ]
+    if protocol == "start_done":
+        ports.append(_port_decl("input", "start"))
+        ports.extend(_decl_from_port(port, "input") for port in task.hardware_contract.input_ports)
+        ports.append(_port_decl("output", "done"))
+        ports.extend(
+            _decl_from_port(port, "output") for port in task.hardware_contract.output_ports
+        )
+        return ports
+    if protocol == "valid_ready":
+        ports.append(_port_decl("input", "valid_i"))
+        ports.extend(_decl_from_port(port, "input") for port in task.hardware_contract.input_ports)
+        ports.append(_port_decl("output", "ready_o"))
+        ports.append(_port_decl("output", "valid_o"))
+        ports.extend(
+            _decl_from_port(port, "output") for port in task.hardware_contract.output_ports
+        )
+        return ports
+    ports.extend(_decl_from_port(port, "input") for port in task.hardware_contract.input_ports)
+    ports.extend(_decl_from_port(port, "output") for port in task.hardware_contract.output_ports)
+    return ports
+
+
+def _contract_stub_body(task: ProgramTaskIR) -> str:
+    protocol = task.hardware_contract.interface_protocol
+    if protocol == "valid_ready":
+        reset_lines = [
+            "ready_o <= 1'b1;",
+            "valid_o <= 1'b0;",
+            *_zero_output_assignments(task.hardware_contract.output_ports),
+        ]
+        active_lines = [
+            "ready_o <= 1'b1;",
+            "valid_o <= valid_i;",
+            *_guarded_zero_output_assignments("valid_i", task.hardware_contract.output_ports),
+        ]
+        return _always_ff(task, reset_lines=reset_lines, active_lines=active_lines)
+    if protocol == "start_done":
+        reset_lines = [
+            "done <= 1'b0;",
+            *_zero_output_assignments(task.hardware_contract.output_ports),
+        ]
+        active_lines = [
+            "done <= start;",
+            *_guarded_zero_output_assignments("start", task.hardware_contract.output_ports),
+        ]
+        return _always_ff(task, reset_lines=reset_lines, active_lines=active_lines)
+    reset_lines = _zero_output_assignments(task.hardware_contract.output_ports)
+    active_lines = _zero_output_assignments(task.hardware_contract.output_ports) or [";"]
+    return _always_ff(task, reset_lines=reset_lines, active_lines=active_lines)
+
+
+def _always_ff(
+    task: ProgramTaskIR,
+    *,
+    reset_lines: list[str],
+    active_lines: list[str],
+) -> str:
+    clock = task.hardware_contract.clock
+    reset = task.hardware_contract.reset
+    reset_edge = "negedge" if task.hardware_contract.reset_active_low else "posedge"
+    reset_condition = f"!{reset}" if task.hardware_contract.reset_active_low else reset
+    return "\n".join(
+        [
+            f"    always_ff @(posedge {clock} or {reset_edge} {reset}) begin",
+            f"        if ({reset_condition}) begin",
+            *_indent_statements(reset_lines, 12),
+            "        end else begin",
+            *_indent_statements(active_lines, 12),
+            "        end",
+            "    end",
+        ]
+    )
+
+
+def _decl_from_port(port: PortIR, fallback_direction: str) -> str:
+    direction = (
+        port.direction if port.direction in {"input", "output", "inout"} else fallback_direction
+    )
+    return _port_decl(direction, port.name, width=port.width, signed=port.signed)
+
+
+def _port_decl(
+    direction: str,
+    name: str,
+    *,
+    width: int = 1,
+    signed: bool = False,
+) -> str:
+    signed_text = " signed" if signed else ""
+    packed = f" [{width - 1}:0]" if width > 1 else ""
+    return f"    {direction} logic{signed_text}{packed} {name}"
+
+
+def _zero_output_assignments(ports: list[PortIR]) -> list[str]:
+    return [f"{port.name} <= '0;" for port in ports if port.direction == "output"]
+
+
+def _guarded_zero_output_assignments(guard: str, ports: list[PortIR]) -> list[str]:
+    assignments = _zero_output_assignments(ports)
+    if not assignments:
+        return []
+    return [
+        f"if ({guard}) begin",
+        *_indent_statements(assignments, 4),
+        "end",
+    ]
+
+
+def _indent_statements(lines: list[str], spaces: int) -> list[str]:
+    prefix = " " * spaces
+    return [f"{prefix}{line}" for line in lines]

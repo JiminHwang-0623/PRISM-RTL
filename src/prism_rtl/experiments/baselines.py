@@ -6,6 +6,7 @@ from typing import Literal, TypedDict
 
 from pydantic import Field
 
+from prism_rtl.agents.rtl_generator import render_contract_stub_rtl
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
 from prism_rtl.eda.tool_runner import adapter_for
@@ -189,19 +190,17 @@ def _source_snippets(task: ProgramTaskIR) -> dict[str, str]:
 
 def _fake_direct_output(task: ProgramTaskIR) -> DirectRTLModelOutputIR:
     top = task.hardware_contract.top_module
+    content = render_contract_stub_rtl(
+        task,
+        summary="Deterministic fake-provider baseline output for harness testing.",
+    )
     return DirectRTLModelOutputIR(
         candidate_id=f"{_safe_identifier(task.task_id, 'task')}_direct",
         top_module=top,
         files=[
             DirectRTLFileIR(
                 path=f"{top}.sv",
-                content=(
-                    f"module {top} (\n"
-                    f"    input logic {task.hardware_contract.clock},\n"
-                    f"    input logic {task.hardware_contract.reset}\n"
-                    ");\n"
-                    "endmodule\n"
-                ),
+                content=content,
             )
         ],
         notes=["Deterministic fake-provider baseline output for harness testing."],

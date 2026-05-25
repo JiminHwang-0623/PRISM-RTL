@@ -47,3 +47,23 @@ def test_direct_baseline_records_model_tool_and_report_artifacts(tmp_path: Path)
     }
     assert "PRISM-RTL Direct Baseline Report" in report
     assert "Direct raw RTL baseline" in report
+
+
+def test_fake_direct_baseline_output_preserves_external_task_ports(tmp_path: Path) -> None:
+    task = load_task("benchmarks/tasks/machsuite/aes/aes/task.yaml")
+
+    result = run_direct_baseline(
+        task,
+        RunConfig(provider="fake", dry_run=False, tool_flow="fake", run_root=str(tmp_path)),
+    )
+
+    assert result.report_path is not None
+    run_dir = Path(result.report_path).parent
+    model_output = json.loads((run_dir / "model_output.json").read_text(encoding="utf-8"))
+    content = model_output["files"][0]["content"]
+    assert "module prism_machsuite_aes256_ecb" in content
+    assert "input logic start" in content
+    assert "input logic [255:0] key" in content
+    assert "input logic [127:0] block_in" in content
+    assert "output logic done" in content
+    assert "output logic [127:0] block_out" in content
