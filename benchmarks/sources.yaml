@@ -1,0 +1,25 @@
+clone_root: benchmarks/external
+sources:
+  machsuite:
+    url: https://github.com/breagen/MachSuite.git
+    license_note: BSD-style license in upstream repository; verify before publication.
+    citation: "Reagen et al., MachSuite: Benchmarks for Accelerator Design and Customized Architectures."
+    priority: 1
+    selected:
+      - aes/aes
+      - fft/transpose
+      - gemm/blocked
+      - spmv/crs
+      - stencil/stencil2d
+      - viterbi/viterbi
+  chstone:
+    url: https://github.com/ferrandi/CHStone.git
+    license_note: Verify upstream license and redistribution policy before use.
+    citation: "CHStone benchmark suite."
+    priority: 2
+    selected:
+      - aes
+      - sha
+      - blowfish
+      - gsm
+      - motion

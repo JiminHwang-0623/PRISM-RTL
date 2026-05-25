@@ -1,0 +1,5 @@
+manifest_id: smoke
+description: Tiny local examples that require no external benchmark checkout.
+cases:
+  - examples/gcd/task.yaml
+  - examples/fir_16tap/task.yaml

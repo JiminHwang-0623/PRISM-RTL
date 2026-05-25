@@ -1,0 +1,97 @@
+# Python cache and build output
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Local Python environments
+.venv/
+venv/
+env/
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+*.secret
+secrets/
+.local/
+
+# Local agent configuration and private working notes
+.agents/
+.codex/
+.opencode/
+.omo/
+graphify-out/
+GOAL.md
+Professor.md
+AGENTS.local.md
+*.local.md
+*.private.md
+scratch/
+tmp/
+notes/
+research-notes/
+
+# Internal planning documents
+docs/PRISM-RTL-Research-Plan.md
+docs/internal/
+docs/plans/
+docs/superpowers/
+
+# Runtime output and experiment artifacts
+runs/
+artifacts/
+outputs/
+telemetry/
+reports/generated/
+*.log
+*.trace
+*.tmp
+
+# External benchmark checkouts and derived local caches
+benchmarks/external/
+benchmarks/cache/
+benchmarks/imported/
+
+# RTL simulation and EDA artifacts
+work/
+simv
+simv.daidir/
+csrc/
+ucli.key
+verdiLog/
+*.vcd
+*.fst
+*.fsdb
+*.wlf
+*.saif
+*.sdf
+*.spef
+*.rpt
+*.jou
+*.pb
+*.ddc
+*.svf
+*.syn
+*.db
+
+# Browser and Node tooling
+node_modules/
+playwright-report/
+test-results/
+
+# OS and editor metadata
+.DS_Store
+.vscode/
+.idea/

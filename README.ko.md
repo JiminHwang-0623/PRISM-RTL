@@ -1,0 +1,60 @@
+# PRISM-RTL
+
+PRISM-RTL은 참조 프로그램과 작은 하드웨어 계약을 입력으로 받아 프로그램 분석, 단계 인식 마이크로아키텍처 후보, SystemVerilog 산출물, 검증 계획, EDA 증거, 재현 가능한 실행 보고서를 만드는 Python 프레임워크입니다.
+
+핵심 흐름은 다음과 같습니다.
+
+```text
+reference program + hardware contract
+  -> ProgramAnalysisIR
+  -> MicroarchitecturePlanIR candidates
+  -> RTL + verification artifacts
+  -> tool evidence
+  -> bounded repair
+  -> report
+```
+
+## 설치
+
+```bash
+git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
+cd PRISM-RTL
+uv sync
+uv run prism --help
+uv run pytest
+```
+
+Python 3.11 이상이 필요합니다.
+
+## 빠른 실행
+
+외부 EDA 라이선스 없이 fake tool flow를 실행할 수 있습니다.
+
+```bash
+uv run prism run examples/gcd/task.yaml --dry-run
+uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
+```
+
+각 실행은 `runs/<run_id>/` 아래에 `episode.json`, `artifacts.json`, `telemetry.jsonl`, `report.md`를 생성합니다. 이 디렉터리는 Git에서 무시됩니다.
+
+## Provider
+
+OpenAI, Anthropic, local OpenAI-compatible endpoint를 같은 provider contract 뒤에서 사용합니다. 모델 이름은 코드에 고정하지 않고 환경 변수나 CLI 인자로 지정합니다.
+
+```bash
+export OPENAI_API_KEY=...
+uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_OPENAI_MODEL"
+```
+
+API 키나 secret 값은 telemetry에 기록하지 않습니다.
+
+## 검증 명령
+
+```bash
+uv run ruff format .
+uv run ruff check .
+uv run mypy src tests
+uv run pytest
+```
+
+공개 문서와 예제는 fresh clone 사용자가 이해하고 실행할 수 있는 수준으로 유지합니다. private 계획, raw run tree, EDA 로그, secret, 외부 benchmark checkout은 Git에 넣지 않습니다.

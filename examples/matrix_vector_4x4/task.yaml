@@ -1,0 +1,26 @@
+task_id: matrix_vector_4x4
+name: 4x4 Matrix Vector Multiply
+language: python
+sources:
+  - matrix_vector_4x4.py
+reference:
+  path: matrix_vector_4x4.py
+  runner: "python matrix_vector_4x4.py"
+  determinism: deterministic
+hardware_contract:
+  top_module: prism_matrix_vector_4x4
+  clock: clk
+  reset: rst_n
+  reset_active_low: true
+  interface_protocol: start_done
+  input_ports: []
+  output_ports: []
+  latency:
+    kind: fixed
+    cycles: 8
+  throughput:
+    initiation_interval: 8
+  resource_constraints:
+    max_multipliers: 4
+    max_adders: 4
+  test_vectors: []

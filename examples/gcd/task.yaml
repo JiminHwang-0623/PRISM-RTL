@@ -1,0 +1,32 @@
+task_id: gcd
+name: Euclidean GCD
+language: python
+sources:
+  - gcd.py
+reference:
+  path: gcd.py
+  runner: "python gcd.py {a} {b}"
+  determinism: deterministic
+hardware_contract:
+  top_module: prism_gcd
+  clock: clk
+  reset: rst_n
+  reset_active_low: true
+  interface_protocol: start_done
+  input_ports:
+    - {name: a, width: 32, direction: input}
+    - {name: b, width: 32, direction: input}
+  output_ports:
+    - {name: result, width: 32, direction: output}
+  latency:
+    kind: variable
+    max_cycles: 128
+  throughput:
+    initiation_interval: 129
+  resource_constraints:
+    max_dividers: 0
+    max_multipliers: 0
+  test_vectors:
+    - {a: 48, b: 18, result: 6}
+    - {a: 270, b: 192, result: 6}
+    - {a: 17, b: 13, result: 1}

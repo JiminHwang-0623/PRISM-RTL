@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, cast
+
+import yaml
+
+from prism_rtl.config import RunConfig
+from prism_rtl.harness.task_loader import load_task
+from prism_rtl.harness.team_leader import TeamLeader
+from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.llm.router import ProviderRouter
+
+
+class DryCallResponseIR(PrismBaseModel):
+    ok: bool
+    message: str
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if not hasattr(args, "handler"):
+        parser.print_help()
+        return 0
+    handler = cast(Callable[[argparse.Namespace], int], args.handler)
+    return handler(args)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="prism", description="PRISM-RTL program-to-RTL harness")
+    sub = parser.add_subparsers(dest="command")
+
+    inspect_p = sub.add_parser("inspect", help="Load and validate a task manifest")
+    inspect_p.add_argument("task")
+    inspect_p.set_defaults(handler=_cmd_inspect)
+
+    run_p = sub.add_parser("run", help="Run the PRISM-RTL harness on a task")
+    run_p.add_argument("task")
+    _add_run_options(run_p)
+    run_p.set_defaults(handler=_cmd_run)
+
+    models_p = sub.add_parser("models", help="List provider configuration hints")
+    models_p.set_defaults(handler=_cmd_models)
+
+    dry_p = sub.add_parser("dry-call", help="Exercise the provider contract with a tiny schema")
+    dry_p.add_argument(
+        "--provider", choices=["openai", "anthropic", "local", "fake"], default="fake"
+    )
+    dry_p.add_argument("--model")
+    dry_p.add_argument("--base-url")
+    dry_p.set_defaults(handler=_cmd_dry_call)
+
+    tools_p = sub.add_parser("tools", help="Tool-flow utilities")
+    tools_sub = tools_p.add_subparsers(dest="tools_command")
+    doctor_p = tools_sub.add_parser("doctor", help="Check EDA tool availability")
+    doctor_p.add_argument("--commercial", action="store_true")
+    doctor_p.add_argument("--open", action="store_true")
+    doctor_p.set_defaults(handler=_cmd_tools_doctor)
+
+    bench_p = sub.add_parser("bench", help="Benchmark utilities")
+    bench_sub = bench_p.add_subparsers(dest="bench_command")
+    fetch_p = bench_sub.add_parser("fetch", help="Print or fetch external benchmark sources")
+    fetch_p.add_argument("sources")
+    fetch_p.add_argument("--dest", default="benchmarks/external")
+    fetch_p.add_argument("--dry-run", action="store_true")
+    fetch_p.set_defaults(handler=_cmd_bench_fetch)
+
+    bench_run_p = bench_sub.add_parser("run", help="Run a benchmark manifest")
+    bench_run_p.add_argument("manifest")
+    bench_run_p.add_argument("--limit", type=int)
+    _add_run_options(bench_run_p, include_task=False)
+    bench_run_p.set_defaults(handler=_cmd_bench_run)
+
+    report_p = bench_sub.add_parser("report", help="Summarize a benchmark/run directory")
+    report_p.add_argument("run_dir")
+    report_p.set_defaults(handler=_cmd_bench_report)
+
+    memory_p = sub.add_parser("memory", help="Memory utilities")
+    memory_sub = memory_p.add_subparsers(dest="memory_command")
+    memory_list_p = memory_sub.add_parser("list", help="List local memory versions")
+    memory_list_p.set_defaults(handler=_cmd_memory_list)
+
+    return parser
+
+
+def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = True) -> None:
+    _ = include_task
+    parser.add_argument(
+        "--provider", choices=["openai", "anthropic", "local", "fake"], default=None
+    )
+    parser.add_argument("--model")
+    parser.add_argument("--base-url")
+    parser.add_argument("--tool-flow", choices=["fake", "commercial", "open"], default="fake")
+    parser.add_argument("--run-root")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--max-candidates", type=int, default=2)
+    parser.add_argument("--max-repairs", type=int, default=1)
+    parser.add_argument("--mode", choices=["inference", "train"], default="inference")
+    parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
+
+
+def _config_from_args(args: argparse.Namespace) -> RunConfig:
+    return RunConfig.from_env(
+        provider=args.provider,
+        model=args.model,
+        base_url=args.base_url,
+        tool_flow=args.tool_flow,
+        run_root=args.run_root,
+        dry_run=args.dry_run,
+        max_candidates=args.max_candidates,
+        max_repairs=args.max_repairs,
+        mode=args.mode,
+        allow_skip_missing_tools=args.allow_skip_missing_tools,
+    )
+
+
+def _cmd_inspect(args: argparse.Namespace) -> int:
+    task = load_task(args.task)
+    print(json.dumps(task.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    task = load_task(args.task)
+    config = _config_from_args(args)
+    result = TeamLeader(config).run(task)
+    print(json.dumps(result.__dict__, indent=2, sort_keys=True))
+    return 0 if result.verdict == "pass" else 1
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    _ = args
+    print(
+        json.dumps(
+            {
+                "providers": {
+                    "openai": {"env_key": "OPENAI_API_KEY", "model_env": "PRISM_OPENAI_MODEL"},
+                    "anthropic": {
+                        "env_key": "ANTHROPIC_API_KEY",
+                        "model_env": "PRISM_ANTHROPIC_MODEL",
+                    },
+                    "local": {
+                        "base_url_env": "PRISM_LOCAL_BASE_URL",
+                        "api_key_env": "PRISM_LOCAL_API_KEY",
+                        "model_env": "PRISM_LOCAL_MODEL",
+                    },
+                    "fake": {"model": "deterministic"},
+                }
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0
+
+
+def _cmd_dry_call(args: argparse.Namespace) -> int:
+    config = RunConfig.from_env(
+        provider=args.provider,
+        model=args.model,
+        base_url=args.base_url,
+        dry_run=args.provider == "fake",
+    )
+    fake = DryCallResponseIR(ok=True, message="provider contract is wired")
+    result = ProviderRouter(config).call_structured(
+        role="dry_call",
+        user_payload={"task": "Return a tiny health check JSON object."},
+        schema=DryCallResponseIR,
+        fake_value=fake,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_tools_doctor(args: argparse.Namespace) -> int:
+    if args.commercial:
+        tools = ["vcs", "dc_shell", "fm_shell", "pt_shell"]
+    elif args.open:
+        tools = ["verilator", "iverilog", "yosys"]
+    else:
+        tools = ["prism-fake-tool"]
+    rows = []
+    for tool in tools:
+        path = "built-in" if tool == "prism-fake-tool" else shutil.which(tool)
+        rows.append({"tool": tool, "available": bool(path), "path": path})
+    print(json.dumps({"tools": rows}, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_bench_fetch(args: argparse.Namespace) -> int:
+    with Path(args.sources).open("r", encoding="utf-8") as handle:
+        manifest: dict[str, Any] = yaml.safe_load(handle) or {}
+    sources = manifest.get("sources", {})
+    operations = [
+        {"source": name, "url": data.get("url"), "dest": str(Path(args.dest) / name)}
+        for name, data in sources.items()
+    ]
+    if not args.dry_run:
+        raise SystemExit(
+            "Network fetch is intentionally explicit. Re-run with --dry-run for metadata preview."
+        )
+    print(json.dumps({"dry_run": True, "operations": operations}, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_bench_run(args: argparse.Namespace) -> int:
+    with Path(args.manifest).open("r", encoding="utf-8") as handle:
+        manifest: dict[str, Any] = yaml.safe_load(handle) or {}
+    cases = list(manifest.get("cases", []))
+    if args.limit is not None:
+        cases = cases[: args.limit]
+    results = []
+    for case in cases:
+        run_args = argparse.Namespace(**vars(args))
+        run_args.task = case
+        run_args.dry_run = True if args.dry_run else args.dry_run
+        task = load_task(case)
+        config = _config_from_args(run_args)
+        result = TeamLeader(config).run(task)
+        results.append(result.__dict__)
+    print(
+        json.dumps(
+            {"manifest": manifest.get("manifest_id"), "results": results}, indent=2, sort_keys=True
+        )
+    )
+    return 0
+
+
+def _cmd_bench_report(args: argparse.Namespace) -> int:
+    report = Path(args.run_dir) / "report.md"
+    if report.exists():
+        print(report.read_text(encoding="utf-8"))
+        return 0
+    print(json.dumps({"run_dir": args.run_dir, "report": None}, indent=2, sort_keys=True))
+    return 1
+
+
+def _cmd_memory_list(args: argparse.Namespace) -> int:
+    _ = args
+    print(
+        json.dumps(
+            {"versions": [], "message": "No evidence-gated memory store has been initialized."},
+            indent=2,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

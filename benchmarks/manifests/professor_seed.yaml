@@ -1,0 +1,12 @@
+manifest_id: professor_seed
+description: Initial program-shaped benchmark slice for PRISM-RTL.
+cases:
+  - examples/fir_16tap/task.yaml
+  - examples/gcd/task.yaml
+  - examples/matrix_vector_4x4/task.yaml
+external_cases:
+  - machsuite/aes/aes
+  - machsuite/fft/transpose
+  - machsuite/gemm/blocked
+  - machsuite/spmv/crs
+  - machsuite/stencil/stencil2d

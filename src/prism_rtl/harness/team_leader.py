@@ -1,0 +1,352 @@
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, cast
+
+from prism_rtl.agents.microarchitecture_planner import DeterministicMicroarchitecturePlanner
+from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
+from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
+from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
+from prism_rtl.config import RunConfig
+from prism_rtl.eda.failure_normalizer import FailureNormalizer
+from prism_rtl.eda.tool_runner import adapter_for
+from prism_rtl.harness.anchors import file_anchor, ir_anchor
+from prism_rtl.harness.dispatch_gate import DispatchGate
+from prism_rtl.harness.run_state import RunState
+from prism_rtl.harness.telemetry import TelemetrySink
+from prism_rtl.harness.transaction import TransactionManager
+from prism_rtl.harness.workspace import RunWorkspace
+from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
+from prism_rtl.ir.microarchitecture import MicroarchitecturePlanSetIR
+from prism_rtl.ir.task import ProgramTaskIR
+from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
+from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.reports.markdown import render_run_report
+
+
+@dataclass
+class RunResult:
+    run_id: str
+    run_dir: str
+    report_path: str
+    state_hash: str
+    verdict: str
+
+
+class TeamLeader:
+    def __init__(self, config: RunConfig) -> None:
+        self.config = config
+        self.analyzer = DeterministicProgramAnalyzer()
+        self.planner = DeterministicMicroarchitecturePlanner()
+        self.rtl_generator = DeterministicRTLGenerator()
+        self.verification_planner = DeterministicVerificationPlanner()
+        self.failure_normalizer = FailureNormalizer()
+
+    def run(self, task: ProgramTaskIR) -> RunResult:
+        workspace = RunWorkspace.create(self.config.run_root_path)
+        run_state = RunState.start(workspace.run_id, task, self.config)
+        telemetry = TelemetrySink(workspace)
+        tx = TransactionManager(run_state)
+        dispatch_gate = DispatchGate(workspace.run_id)
+        provider_router = ProviderRouter(self.config)
+        telemetry.record(
+            "run_started",
+            {
+                "task_id": task.task_id,
+                "provider": self.config.provider,
+                "model": self.config.model,
+                "tool_flow": self.config.tool_flow,
+                "dry_run": self.config.dry_run,
+            },
+        )
+
+        deterministic_analysis = self.analyzer.analyze(task)
+        analysis_call = provider_router.call_structured(
+            role="program_analyzer",
+            user_payload=_task_payload(
+                task,
+                {
+                    "instruction": (
+                        "Produce ProgramAnalysisIR for the reference program and "
+                        "hardware contract. Keep assumptions explicit and preserve "
+                        "source_hashes exactly."
+                    ),
+                    "fallback_analysis": deterministic_analysis.model_dump(mode="json"),
+                },
+            ),
+            schema=type(deterministic_analysis),
+            fake_value=deterministic_analysis,
+        )
+        telemetry.record("model_call", analysis_call.telemetry_payload())
+        analysis = analysis_call.parsed
+        analysis_anchor = ir_anchor(
+            "program_analysis",
+            analysis,
+            producer=f"{analysis_call.provider}:program_analyzer",
+            stage="program_analysis",
+            semantic_anchor="ProgramAnalysisIR",
+        )
+        tx.commit(
+            ProposalEnvelopeIR(
+                proposal_id=uuid.uuid4().hex,
+                run_id=workspace.run_id,
+                agent_role="program_analyzer",
+                base_state_hash=run_state.state.state_hash,
+                read_set=[],
+                write_set=[analysis_anchor],
+                intent=ProposalIntentIR(
+                    stage="program_analysis", summary="Accept validated ProgramAnalysisIR."
+                ),
+                program_analysis=analysis,
+            )
+        )
+        telemetry.record("program_analysis_committed", {"state_hash": run_state.state.state_hash})
+
+        deterministic_plans = self.planner.plan(task, analysis)
+        plan_set = MicroarchitecturePlanSetIR(
+            task_id=task.task_id,
+            candidates=deterministic_plans,
+        )
+        plan_call = provider_router.call_structured(
+            role="microarchitecture_planner",
+            user_payload=_task_payload(
+                task,
+                {
+                    "instruction": (
+                        "Produce at least two MicroarchitecturePlanIR candidates. "
+                        "Make spatialization, scheduling, resource binding, memory "
+                        "banking, expected latency, and expected initiation interval explicit."
+                    ),
+                    "program_analysis": analysis.model_dump(mode="json"),
+                    "fallback_candidates": plan_set.model_dump(mode="json"),
+                },
+            ),
+            schema=MicroarchitecturePlanSetIR,
+            fake_value=plan_set,
+        )
+        telemetry.record("model_call", plan_call.telemetry_payload())
+        plans = plan_call.parsed.candidates
+        plan_anchors = [
+            ir_anchor(
+                f"candidate:{plan.candidate_id}",
+                plan,
+                producer=f"{plan_call.provider}:microarchitecture_planner",
+                stage="microarchitecture_plan",
+                semantic_anchor=f"stage:{plan.candidate_id}",
+            )
+            for plan in plans
+        ]
+        tx.commit(
+            ProposalEnvelopeIR(
+                proposal_id=uuid.uuid4().hex,
+                run_id=workspace.run_id,
+                agent_role="microarchitecture_planner",
+                base_state_hash=run_state.state.state_hash,
+                read_set=[analysis_anchor],
+                write_set=plan_anchors,
+                intent=ProposalIntentIR(
+                    stage="microarchitecture_plan",
+                    summary="Accept validated microarchitecture candidates.",
+                ),
+                microarchitecture_plans=plans,
+            )
+        )
+        telemetry.record(
+            "microarchitecture_plans_committed",
+            {"candidates": [plan.candidate_id for plan in plans]},
+        )
+
+        tool_adapter = adapter_for(self.config)
+        episodes: list[CandidateEpisodeIR] = []
+        for plan, plan_anchor in zip(
+            plans[: self.config.max_candidates],
+            plan_anchors[: self.config.max_candidates],
+            strict=True,
+        ):
+            key = dispatch_gate.key(
+                role="candidate_rollout",
+                intent=plan.candidate_id,
+                input_hashes={"plan": plan_anchor.hash, "analysis": analysis_anchor.hash},
+            )
+            if not dispatch_gate.reserve(key):
+                telemetry.record("dispatch_duplicate_skipped", {"candidate_id": plan.candidate_id})
+                continue
+
+            rtl = self.rtl_generator.generate(task, plan, workspace)
+            rtl_anchors = [
+                file_anchor(
+                    path=Path(artifact.path),
+                    producer="rtl_generator",
+                    stage="rtl_generation",
+                    semantic_anchor=f"rtl:{rtl.top_module}",
+                )
+                for artifact in rtl.files
+            ]
+            tx.commit(
+                ProposalEnvelopeIR(
+                    proposal_id=uuid.uuid4().hex,
+                    run_id=workspace.run_id,
+                    candidate_id=plan.candidate_id,
+                    agent_role="rtl_generator",
+                    base_state_hash=run_state.state.state_hash,
+                    read_set=[analysis_anchor, plan_anchor],
+                    write_set=rtl_anchors,
+                    intent=ProposalIntentIR(
+                        stage="rtl_generation", summary="Accept isolated generated RTL artifacts."
+                    ),
+                    patch_bundle=PatchBundleIR(generated_artifacts=[rtl.model_dump(mode="json")]),
+                )
+            )
+
+            verification = self.verification_planner.plan(task, plan, rtl, workspace)
+            verification_anchors = [
+                file_anchor(
+                    path=Path(artifact.path),
+                    producer="verification_planner",
+                    stage="verification_plan",
+                    semantic_anchor=f"testbench:{plan.candidate_id}",
+                )
+                for artifact in verification.testbenches
+            ]
+            tx.commit(
+                ProposalEnvelopeIR(
+                    proposal_id=uuid.uuid4().hex,
+                    run_id=workspace.run_id,
+                    candidate_id=plan.candidate_id,
+                    agent_role="verification_planner",
+                    base_state_hash=run_state.state.state_hash,
+                    read_set=rtl_anchors,
+                    write_set=verification_anchors,
+                    intent=ProposalIntentIR(
+                        stage="verification_plan",
+                        summary="Accept latency-aware verification artifacts.",
+                    ),
+                    patch_bundle=PatchBundleIR(
+                        generated_artifacts=[verification.model_dump(mode="json")]
+                    ),
+                )
+            )
+
+            evidence = tool_adapter.run(
+                run_id=workspace.run_id,
+                candidate_id=plan.candidate_id,
+                rtl=rtl,
+                verification=verification,
+                config=self.config,
+            )
+            failures = [
+                self.failure_normalizer.normalize(item)
+                for item in evidence
+                if item.verdict == "fail"
+            ]
+            evidence_anchors = [
+                ir_anchor(
+                    f"evidence:{item.candidate_id}:{item.gate_level}:{item.log_digest}",
+                    item,
+                    producer="eda_driver",
+                    stage="tool_flow",
+                    semantic_anchor=f"tool_run:{item.log_digest}",
+                )
+                for item in evidence
+            ]
+            tx.commit(
+                ProposalEnvelopeIR(
+                    proposal_id=uuid.uuid4().hex,
+                    run_id=workspace.run_id,
+                    candidate_id=plan.candidate_id,
+                    agent_role="eda_driver",
+                    base_state_hash=run_state.state.state_hash,
+                    read_set=rtl_anchors + verification_anchors,
+                    write_set=evidence_anchors,
+                    intent=ProposalIntentIR(
+                        stage="tool_flow", summary="Record normalized tool evidence."
+                    ),
+                    evidence=evidence,
+                )
+            )
+            dispatch_gate.complete(key)
+
+            verdict = (
+                "pass"
+                if evidence and all(item.verdict in {"pass", "skip"} for item in evidence)
+                else "fail"
+            )
+            confidence = (
+                "fake-only" if any(item.status == "fake-only" for item in evidence) else "weak"
+            )
+            review_verdict = cast(Literal["pass", "fail", "skip"], verdict)
+            evidence_confidence = cast(
+                Literal["fake-only", "weak", "paper-claimable"],
+                confidence,
+            )
+            episode = CandidateEpisodeIR(
+                run_id=workspace.run_id,
+                candidate_id=plan.candidate_id,
+                analysis=analysis,
+                plan=plan,
+                rtl=rtl,
+                verification_plan=verification,
+                evidence=evidence,
+                failures=failures,
+                review=CandidateReviewIR(
+                    candidate_id=plan.candidate_id,
+                    verdict=review_verdict,
+                    evidence_confidence=evidence_confidence,
+                    notes=[
+                        "Evidence is fake-only; use commercial/open adapters for hardware claims."
+                    ]
+                    if confidence == "fake-only"
+                    else [],
+                ),
+            )
+            episodes.append(episode)
+            workspace.write_json(f"candidates/{plan.candidate_id}/episode.json", episode)
+            telemetry.record(
+                "candidate_completed", {"candidate_id": plan.candidate_id, "verdict": verdict}
+            )
+
+        workspace.write_json(
+            "episode.json",
+            {"run_id": workspace.run_id, "candidates": [e.stable_dict() for e in episodes]},
+        )
+        workspace.write_json(
+            "artifacts.json", {"run_id": workspace.run_id, "artifacts": run_state.state.artifacts}
+        )
+        workspace.write_json("state.json", run_state.state)
+        report = render_run_report(task, run_state.state, episodes)
+        report_path = workspace.write_text("report.md", report)
+        telemetry.record(
+            "run_completed",
+            {"state_hash": run_state.state.state_hash, "report": report_path.as_posix()},
+        )
+        final_verdict = (
+            "pass"
+            if episodes and any(ep.review and ep.review.verdict == "pass" for ep in episodes)
+            else "fail"
+        )
+        return RunResult(
+            run_id=workspace.run_id,
+            run_dir=workspace.path.as_posix(),
+            report_path=report_path.as_posix(),
+            state_hash=run_state.state.state_hash,
+            verdict=final_verdict,
+        )
+
+
+def _task_payload(task: ProgramTaskIR, payload: dict[str, object]) -> dict[str, object]:
+    return {
+        "task": task.model_dump(mode="json"),
+        "sources": _source_snippets(task),
+        **payload,
+    }
+
+
+def _source_snippets(task: ProgramTaskIR) -> dict[str, str]:
+    snippets: dict[str, str] = {}
+    for source in task.sources:
+        path = Path(task.root) / source
+        if path.exists():
+            snippets[source] = path.read_text(encoding="utf-8")[:8000]
+    return snippets

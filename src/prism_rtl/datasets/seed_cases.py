@@ -1,0 +1,15 @@
+PROFESSOR_SEED_CASES = [
+    "fir_16tap",
+    "gcd",
+    "matrix_vector_4x4",
+    "aes_encrypt_round",
+    "sha256_block",
+    "fft_64",
+    "stencil2d_9pt",
+    "conv2d_3x3_linebuffer",
+    "gemm_blocked",
+    "spmv_crs",
+    "histogram_256bin",
+    "packet_header_parser_ipv4",
+    "viterbi",
+]

@@ -1,0 +1,45 @@
+task_id: fir_16tap
+name: 16-tap FIR
+language: python
+sources:
+  - fir_16tap.py
+reference:
+  path: fir_16tap.py
+  runner: "python fir_16tap.py {samples}"
+  determinism: deterministic
+hardware_contract:
+  top_module: prism_fir_16tap
+  clock: clk
+  reset: rst_n
+  reset_active_low: true
+  interface_protocol: valid_ready
+  input_ports:
+    - {name: sample_0, width: 16, direction: input}
+    - {name: sample_1, width: 16, direction: input}
+    - {name: sample_2, width: 16, direction: input}
+    - {name: sample_3, width: 16, direction: input}
+    - {name: sample_4, width: 16, direction: input}
+    - {name: sample_5, width: 16, direction: input}
+    - {name: sample_6, width: 16, direction: input}
+    - {name: sample_7, width: 16, direction: input}
+    - {name: sample_8, width: 16, direction: input}
+    - {name: sample_9, width: 16, direction: input}
+    - {name: sample_10, width: 16, direction: input}
+    - {name: sample_11, width: 16, direction: input}
+    - {name: sample_12, width: 16, direction: input}
+    - {name: sample_13, width: 16, direction: input}
+    - {name: sample_14, width: 16, direction: input}
+    - {name: sample_15, width: 16, direction: input}
+  output_ports:
+    - {name: result, width: 40, direction: output}
+  latency:
+    kind: fixed
+    cycles: 4
+  throughput:
+    initiation_interval: 1
+  resource_constraints:
+    max_multipliers: 4
+    max_adders: 8
+  test_vectors:
+    - {samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], result: 85}
+    - {samples: [0, 1, 0, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7], result: 34}

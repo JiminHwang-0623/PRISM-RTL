@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import time
+from typing import Any, TypeVar
+
+from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.llm.types import ModelCallResultIR, StructuredPromptIR, TokenUsageIR
+
+T = TypeVar("T", bound=PrismBaseModel)
+
+
+class OpenAIProvider:
+    provider = "openai"
+
+    def __init__(self, model: str) -> None:
+        self.model = model
+
+    def call_structured(self, prompt: StructuredPromptIR, schema: type[T]) -> ModelCallResultIR[T]:
+        from openai import OpenAI
+
+        client = OpenAI()
+        started = time.perf_counter()
+        response: Any = client.responses.parse(
+            model=self.model,
+            input=[
+                {"role": "system", "content": prompt.system},
+                {"role": "user", "content": prompt.user},
+            ],
+            text_format=schema,
+        )
+        parsed = _extract_openai_parsed(response, schema)
+        return ModelCallResultIR[T](
+            provider=self.provider,
+            model=self.model,
+            prompt_profile_version=prompt.prompt_profile_version,
+            schema_name=prompt.schema_name,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            request_id=getattr(response, "id", None),
+            usage=_usage_from_openai(response),
+            parsed=parsed,
+            raw_summary="responses.parse",
+        )
+
+
+def _extract_openai_parsed(response: Any, schema: type[T]) -> T:
+    direct = getattr(response, "output_parsed", None)
+    if direct is not None:
+        return schema.model_validate(direct)
+    for output in getattr(response, "output", []):
+        for item in getattr(output, "content", []):
+            parsed = getattr(item, "parsed", None)
+            if parsed is not None:
+                return schema.model_validate(parsed)
+    raise ValueError("OpenAI response did not contain a parsed structured output")
+
+
+def _usage_from_openai(response: Any) -> TokenUsageIR:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return TokenUsageIR()
+    input_tokens = getattr(usage, "input_tokens", None) or getattr(usage, "prompt_tokens", None)
+    output_tokens = getattr(usage, "output_tokens", None) or getattr(
+        usage, "completion_tokens", None
+    )
+    total_tokens = getattr(usage, "total_tokens", None)
+    details = getattr(usage, "input_tokens_details", None) or getattr(
+        usage, "prompt_tokens_details", None
+    )
+    cached_tokens = getattr(details, "cached_tokens", None) if details is not None else None
+    return TokenUsageIR(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=total_tokens,
+        cached_tokens=cached_tokens,
+    )

@@ -1,0 +1,118 @@
+# PRISM-RTL
+
+PRISM-RTL is a Python framework for program-to-RTL generation and verification. It turns a reference program plus a compact hardware contract into explicit program analysis, stage-aware microarchitecture candidates, SystemVerilog artifacts, verification plans, EDA evidence, and reproducible run reports.
+
+The core idea is deliberately not `natural-language spec -> Verilog`. PRISM-RTL makes the microarchitecture decision visible and testable before RTL is accepted:
+
+```text
+reference program + hardware contract
+  -> ProgramAnalysisIR
+  -> MicroarchitecturePlanIR candidates
+  -> RTL + verification artifacts
+  -> tool evidence
+  -> bounded repair
+  -> report
+```
+
+## Install
+
+```bash
+git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
+cd PRISM-RTL
+uv sync
+uv run prism --help
+uv run pytest
+```
+
+Python 3.11 or newer is required.
+
+## Quickstart
+
+Run the no-license fake tool flow:
+
+```bash
+uv run prism run examples/gcd/task.yaml --dry-run
+uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
+```
+
+Each run writes an ignored directory under `runs/<run_id>/` with:
+
+- `episode.json`
+- `artifacts.json`
+- `telemetry.jsonl`
+- `report.md`
+- candidate workspaces and generated RTL/testbench artifacts
+
+Inspect a task without running the harness:
+
+```bash
+uv run prism inspect examples/gcd/task.yaml
+```
+
+## Providers
+
+PRISM-RTL supports OpenAI, Anthropic, and local OpenAI-compatible endpoints behind one provider contract. Model names are runtime configuration, not framework constants.
+
+```bash
+export OPENAI_API_KEY=...
+uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_OPENAI_MODEL"
+
+export ANTHROPIC_API_KEY=...
+uv run prism run examples/gcd/task.yaml --provider anthropic --model "$PRISM_ANTHROPIC_MODEL"
+
+uv run prism run examples/gcd/task.yaml \
+  --provider local \
+  --base-url http://127.0.0.1:8000/v1 \
+  --model Qwen/Qwen3-32B
+```
+
+Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned.
+
+## Tool Flows
+
+Tool integrations are adapter-based:
+
+- `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
+- `commercial`: serious deployment path; detects commercial EDA tools and records skipped evidence when unavailable.
+- `open`: optional convenience path for open-source tools when installed.
+
+```bash
+uv run prism tools doctor
+uv run prism tools doctor --commercial
+uv run prism tools doctor --open
+```
+
+Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
+
+## Benchmark Skeleton
+
+PRISM-RTL commits only benchmark metadata and tiny hand-written examples. External benchmark checkouts belong under ignored local directories.
+
+```bash
+uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
+uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
+```
+
+Reports separate prior claims, prior reproduction, direct baseline results, and PRISM results so that each case has an evidence gate such as `parse`, `compile`, `elaborate`, `sim_gold`, `assert`, `synth`, or `ppa_target`.
+
+## Architecture
+
+Agents do not directly mutate accepted run state. Each agent returns a `ProposalEnvelopeIR` with a base state hash, read set, write set, intended stage, patch bundle, and required validators. The transaction manager validates schemas, anchor freshness, semantic write ownership, and stage checks before committing a new `HarnessStateIR`.
+
+This keeps the harness replayable:
+
+- artifact references include path, SHA256, producer, and stage;
+- tool evidence includes command, redacted environment, artifact hashes, verdict, metrics, and log digest;
+- duplicate dispatches are gated by deterministic keys;
+- stale evidence is not cited as proof after an input artifact changes.
+
+## Development
+
+```bash
+uv run ruff format .
+uv run ruff check .
+uv run mypy src tests
+uv run pytest
+```
+
+Public docs and examples should be understandable from a fresh clone. Keep private planning notes, raw run trees, EDA logs, secrets, and external benchmark repositories out of Git.
