@@ -194,6 +194,24 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     ] in payload["no_secret_smoke_commands"]
 
 
+def test_cli_doctor_can_write_shareable_output_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output_path = tmp_path / "support" / "doctor.json"
+
+    result = main(["doctor", "--output", output_path.as_posix()])
+
+    captured = capsys.readouterr().out
+    stdout_payload = json.loads(captured)
+    file_payload = json.loads(output_path.read_text(encoding="utf-8"))
+
+    assert result == 0
+    assert stdout_payload == file_payload
+    assert file_payload["clone_smoke_ready"] is True
+    assert "support_context" in file_payload
+    assert str(Path.cwd()) not in output_path.read_text(encoding="utf-8")
+
+
 def test_cli_doctor_run_smoke_records_evidence(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

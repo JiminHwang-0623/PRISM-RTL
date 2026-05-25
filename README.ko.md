@@ -89,6 +89,7 @@ transaction proposal이 기록되어 있다는 뜻입니다.
 ```bash
 uv run prism doctor
 uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
+uv run prism doctor --output /tmp/prism-doctor.json
 ```
 
 Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `ready`,
@@ -96,7 +97,8 @@ Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `
 볼 수 있습니다. `support_context` 객체는 issue에 붙여도 안전한 진단 요약입니다.
 설치된 PRISM-RTL version, Python/platform 요약, `uv`/`git` availability, 현재
 git commit/status를 기록하지만 workspace path, home directory, API key, endpoint
-URL은 출력하지 않습니다. Required-path check는 package metadata, `LICENSE`, examples,
+URL은 출력하지 않습니다. `--output`을 사용하면 stdout JSON은 유지하면서 같은
+공유용 JSON을 `doctor.json` 파일로 저장할 수 있습니다. Required-path check는 package metadata, `LICENSE`, examples,
 benchmark manifests, public CI recipe를 포함합니다. `doctor --run-smoke`는 가장
 짧은 fake-provider harness run을 실행하고, 생성된 run audit, quickstart
 `fir_16tap` fake flow와 그 run audit, smoke benchmark audit, `bench fetch --dry-run`

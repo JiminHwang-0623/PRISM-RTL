@@ -84,6 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_p = sub.add_parser("doctor", help="Check clone-ready public repository readiness")
     doctor_p.add_argument("--run-smoke", action="store_true")
     doctor_p.add_argument("--run-root", default="runs")
+    doctor_p.add_argument("--output", help="Write the JSON doctor report to this file")
     doctor_p.set_defaults(handler=_cmd_doctor)
 
     models_p = sub.add_parser("models", help="List provider configuration hints")
@@ -262,7 +263,12 @@ def _cmd_audit(args: argparse.Namespace) -> int:
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     result = repository_doctor_report(run_smoke=args.run_smoke, run_root=args.run_root)
-    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    payload = json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True)
+    if args.output:
+        output_path = Path(args.output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(f"{payload}\n", encoding="utf-8")
+    print(payload)
     smoke_passed = all(check.status == "pass" for check in result.smoke_checks)
     return 0 if result.clone_smoke_ready and smoke_passed else 1
 

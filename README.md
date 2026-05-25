@@ -105,6 +105,7 @@ Check clone-ready public readiness without benchmark checkouts, model calls, or 
 ```bash
 uv run prism doctor
 uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
+uv run prism doctor --output /tmp/prism-doctor.json
 ```
 
 The doctor output is JSON. A no-secret clone is ready when `readiness` is
@@ -112,7 +113,9 @@ The doctor output is JSON. A no-secret clone is ready when `readiness` is
 The `support_context` object is safe to paste into an issue: it records the
 installed PRISM-RTL version, Python/platform summary, `uv`/`git` availability,
 and current git commit/status without echoing the workspace path, home
-directory, API keys, or endpoint URLs.
+directory, API keys, or endpoint URLs. Use `--output` to write the same
+shareable JSON to a `doctor.json` file while keeping stdout JSON available for
+scripts.
 The required-path checks include package metadata, `LICENSE`, examples,
 benchmark manifests, and the public CI recipe. `doctor --run-smoke` executes
 the shortest fake-provider harness run, audits the generated run, exercises
