@@ -39,7 +39,8 @@ dependency set.
 `.env.example` documents the runtime environment variables PRISM-RTL understands.
 Copy it or source selected lines when you need persistent local defaults. The example
 keeps `PRISM_DEFAULT_PROVIDER=fake` so a fresh clone stays no-secret by default, and
-blank optional values are treated as unset.
+blank optional values are treated as unset. Leave `PRISM_LOCAL_BASE_URL` and
+`PRISM_LOCAL_MODEL` blank until you actually run a local OpenAI-compatible endpoint.
 
 The main knobs are:
 

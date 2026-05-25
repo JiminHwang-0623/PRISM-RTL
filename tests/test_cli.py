@@ -1184,6 +1184,31 @@ def test_cli_providers_doctor_reports_redacted_readiness(
     assert by_provider["fake"]["readiness"] == "ready"
 
 
+def test_cli_providers_doctor_treats_blank_env_values_as_unset(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "   ")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "   ")
+    monkeypatch.setenv("PRISM_LOCAL_MODEL", "")
+
+    result = main(["providers", "doctor"])
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    by_provider = {row["provider"]: row for row in payload["providers"]}
+
+    assert result == 0
+    assert payload["summary"] == {"missing_config": 3, "ready": 1}
+    assert by_provider["openai"]["readiness"] == "missing_config"
+    assert by_provider["openai"]["api_key_configured"] is False
+    assert by_provider["anthropic"]["readiness"] == "missing_config"
+    assert by_provider["local"]["readiness"] == "missing_config"
+    assert by_provider["local"]["base_url_configured"] is False
+    assert by_provider["local"]["model"] == "local-model"
+    assert by_provider["fake"]["readiness"] == "ready"
+
+
 def test_cli_providers_doctor_filters_without_leaking_local_endpoint(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

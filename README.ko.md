@@ -39,7 +39,8 @@ local development, smoke check, public CI recipe가 같은 dependency set을 해
 `.env.example`은 PRISM-RTL이 읽는 runtime 환경 변수를 문서화합니다. 지속적인 로컬
 기본값이 필요하면 파일을 복사하거나 필요한 줄만 source하면 됩니다. 예시는 fresh
 clone이 secret 없이 동작하도록 `PRISM_DEFAULT_PROVIDER=fake`를 유지하며, 빈 optional
-값은 unset으로 처리합니다.
+값은 unset으로 처리합니다. Local OpenAI-compatible endpoint를 실제로 띄우기 전까지
+`PRISM_LOCAL_BASE_URL`과 `PRISM_LOCAL_MODEL`은 비워두세요.
 
 주요 설정은 다음과 같습니다.
 

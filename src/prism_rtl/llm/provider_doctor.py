@@ -140,4 +140,5 @@ def _configured_env(names: list[str]) -> list[str]:
 
 
 def _is_configured(name: str) -> bool:
-    return bool(os.getenv(name))
+    value = os.getenv(name)
+    return value is not None and value.strip() != ""

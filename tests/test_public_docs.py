@@ -32,6 +32,8 @@ def test_env_example_documents_runtime_environment() -> None:
 
     assert expected.issubset(assignments)
     assert assignments["PRISM_DEFAULT_PROVIDER"] == "fake"
+    assert assignments["PRISM_LOCAL_BASE_URL"] == ""
+    assert assignments["PRISM_LOCAL_MODEL"] == ""
     assert "Blank optional values are treated as unset" in env_example
 
 
