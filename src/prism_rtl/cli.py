@@ -5,11 +5,12 @@ import json
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import yaml
 
 from prism_rtl.config import RunConfig
+from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
@@ -194,7 +195,7 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
 
 def _cmd_bench_fetch(args: argparse.Namespace) -> int:
     with Path(args.sources).open("r", encoding="utf-8") as handle:
-        manifest: dict[str, Any] = yaml.safe_load(handle) or {}
+        manifest = yaml.safe_load(handle) or {}
     sources = manifest.get("sources", {})
     operations = [
         {"source": name, "url": data.get("url"), "dest": str(Path(args.dest) / name)}
@@ -209,25 +210,9 @@ def _cmd_bench_fetch(args: argparse.Namespace) -> int:
 
 
 def _cmd_bench_run(args: argparse.Namespace) -> int:
-    with Path(args.manifest).open("r", encoding="utf-8") as handle:
-        manifest: dict[str, Any] = yaml.safe_load(handle) or {}
-    cases = list(manifest.get("cases", []))
-    if args.limit is not None:
-        cases = cases[: args.limit]
-    results = []
-    for case in cases:
-        run_args = argparse.Namespace(**vars(args))
-        run_args.task = case
-        run_args.dry_run = True if args.dry_run else args.dry_run
-        task = load_task(case)
-        config = _config_from_args(run_args)
-        result = TeamLeader(config).run(task)
-        results.append(result.__dict__)
-    print(
-        json.dumps(
-            {"manifest": manifest.get("manifest_id"), "results": results}, indent=2, sort_keys=True
-        )
-    )
+    config = _config_from_args(args)
+    result = run_benchmark_manifest(args.manifest, config, limit=args.limit)
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
 
 
