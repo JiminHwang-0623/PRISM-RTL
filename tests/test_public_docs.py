@@ -87,3 +87,6 @@ def test_public_readmes_explain_paper_claim_gate() -> None:
         assert "paper-claimable" in readme
         assert "backend gate" in readme
         assert "non-fake provider" in readme
+        assert "Skipped evidence" in readme
+        assert "verification success" in readme
+        assert "evidence confidence" in readme

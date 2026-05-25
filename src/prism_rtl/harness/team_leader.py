@@ -552,15 +552,8 @@ class TeamLeader:
 
             dispatch_gate.complete(key)
 
-            verdict = (
-                "pass"
-                if latest_evidence
-                and all(item.verdict in {"pass", "skip"} for item in latest_evidence)
-                else "fail"
-            )
+            verdict = _candidate_verdict(latest_evidence)
             confidence = evidence_confidence_from_statuses(item.status for item in evidence)
-            if confidence == "none":
-                confidence = "weak"
             review_verdict = cast(Literal["pass", "fail", "skip"], verdict)
             episode = CandidateEpisodeIR(
                 run_id=workspace.run_id,
@@ -576,11 +569,7 @@ class TeamLeader:
                     candidate_id=plan.candidate_id,
                     verdict=review_verdict,
                     evidence_confidence=confidence,
-                    notes=[
-                        "Evidence is fake-only; use commercial/open adapters for hardware claims."
-                    ]
-                    if confidence == "fake-only"
-                    else [],
+                    notes=_review_notes(confidence, latest_evidence),
                 ),
             )
             episodes.append(episode)
@@ -844,6 +833,27 @@ def _ensure_replayable_tool_evidence(
         preview = "; ".join(blockers[:3])
         suffix = f" (+{len(blockers) - 3} more)" if len(blockers) > 3 else ""
         raise RuntimeError(f"Tool adapter returned non-replayable evidence: {preview}{suffix}")
+
+
+def _candidate_verdict(evidence: Sequence[ToolRunEvidenceIR]) -> str:
+    if not evidence:
+        return "fail"
+    if any(item.verdict == "fail" for item in evidence):
+        return "fail"
+    if any(item.verdict == "pass" and item.status not in {"skipped", "stale"} for item in evidence):
+        return "pass"
+    return "fail"
+
+
+def _review_notes(confidence: str, evidence: Sequence[ToolRunEvidenceIR]) -> list[str]:
+    notes: list[str] = []
+    if confidence == "fake-only":
+        notes.append("Evidence is fake-only; use commercial/open adapters for hardware claims.")
+    if evidence and not any(
+        item.verdict == "pass" and item.status not in {"skipped", "stale"} for item in evidence
+    ):
+        notes.append("No passing tool evidence was recorded.")
+    return notes
 
 
 def _primary_blamed_anchor(failure: FailureCardIR) -> str:

@@ -37,7 +37,7 @@ class MemoryWriteDecisionIR(PrismBaseModel):
     allowed: bool
     reason: str
     review_verdict: Literal["pass", "fail", "skip"] | None = None
-    evidence_confidence: Literal["fake-only", "weak", "paper-claimable"] | None = None
+    evidence_confidence: Literal["none", "fake-only", "weak", "paper-claimable"] | None = None
     supporting_evidence: list[str] = Field(default_factory=list)
 
 

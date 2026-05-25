@@ -162,6 +162,9 @@ for their gate level. A Formality failed report or PrimeTime negative worst slac
 is recorded as failing evidence even when the tool process exits with code 0.
 
 Fake evidence proves the harness is wired correctly. It is not hardware-correctness evidence and should not be used for paper claims.
+Skipped evidence is readiness telemetry, not verification success. If every configured
+tool gate is skipped because a license, binary, or target library is unavailable, the
+candidate/run verdict is `fail` with evidence confidence `none`.
 
 ## Evidence-Gated Memory
 

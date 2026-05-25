@@ -73,7 +73,7 @@ def _decision(
 ) -> MemoryWriteDecisionIR:
     typed_verdict = cast(Literal["pass", "fail", "skip"] | None, review_verdict)
     typed_confidence = cast(
-        Literal["fake-only", "weak", "paper-claimable"] | None, evidence_confidence
+        Literal["none", "fake-only", "weak", "paper-claimable"] | None, evidence_confidence
     )
     return MemoryWriteDecisionIR(
         proposal_id=proposal.proposal_id,

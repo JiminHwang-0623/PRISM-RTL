@@ -130,6 +130,9 @@ runtime 환경이 깨져 있으면 `unusable_tool`로 보고합니다.
 DC, Formality, PrimeTime backend report가 pass를 증명하면 해당 gate의 evidence는
 paper-claimable로 기록합니다. Formality failed report 또는 PrimeTime negative worst
 slack은 tool process가 0으로 종료되어도 failing evidence로 기록합니다.
+Skipped evidence는 readiness telemetry이지 verification success가 아닙니다. license,
+binary, target library가 없어 모든 configured tool gate가 skipped이면 candidate/run
+verdict는 `fail`, evidence confidence는 `none`입니다.
 
 ## Benchmark
 

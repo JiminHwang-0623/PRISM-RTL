@@ -127,6 +127,37 @@ def test_pev_loop_rejects_adapter_evidence_without_replay_metadata(
         TeamLeader(config).run(task)
 
 
+def test_pev_loop_does_not_pass_when_all_tool_evidence_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.harness.team_leader.adapter_for", lambda config: SkippedOnlyAdapter()
+    )
+    task = load_task("examples/gcd/task.yaml")
+    config = RunConfig(
+        provider="fake",
+        model="deterministic",
+        dry_run=True,
+        run_root=str(tmp_path),
+        max_candidates=1,
+        max_repairs=0,
+    )
+
+    result = TeamLeader(config).run(task)
+
+    run_dir = Path(result.run_dir)
+    episode = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
+    candidate = episode["candidates"][0]
+    report = (run_dir / "report.md").read_text(encoding="utf-8")
+
+    assert result.verdict == "fail"
+    assert candidate["review"]["verdict"] == "fail"
+    assert candidate["review"]["evidence_confidence"] == "none"
+    assert "No passing tool evidence was recorded." in candidate["review"]["notes"]
+    assert candidate["evidence"][0]["status"] == "skipped"
+    assert "| `gcd-iterative` | `fail` | `none` | `none` |" in report
+
+
 class FailingThenPassingAdapter(ToolAdapter):
     name = "test-fail-then-pass"
     tool_flow = "fake"
@@ -203,6 +234,46 @@ class IncompleteEvidenceAdapter(ToolAdapter):
                 started_at=now,
                 completed_at=now,
                 log_digest=sha256_text(f"{candidate_id}:incomplete"),
+            )
+        ]
+
+
+class SkippedOnlyAdapter(ToolAdapter):
+    name = "test-skipped-only"
+    tool_flow = "commercial"
+
+    def run(
+        self,
+        *,
+        run_id: str,
+        candidate_id: str,
+        rtl: RTLArtifactIR,
+        verification: VerificationPlanIR,
+        config: RunConfig,
+    ) -> list[ToolRunEvidenceIR]:
+        _ = rtl
+        now = utc_now()
+        return [
+            ToolRunEvidenceIR(
+                run_id=run_id,
+                candidate_id=candidate_id,
+                tool_flow="commercial",
+                tool_name=self.name,
+                gate_level="compile",
+                command=[self.name, candidate_id],
+                cwd=".",
+                timeout_seconds=config.timeout_seconds,
+                return_code=None,
+                verdict="skip",
+                status="skipped",
+                started_at=now,
+                completed_at=now,
+                contract_hash=verification.contract_hash,
+                tool_config_hash=tool_config_hash(config),
+                environment_fingerprint=_fake_adapter_fingerprint(self.name)
+                | {"tool_flow": "commercial"},
+                log_digest=sha256_text(f"{candidate_id}:skipped-only"),
+                failure_summary="license unavailable",
             )
         ]
 

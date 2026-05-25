@@ -16,7 +16,7 @@ from prism_rtl.ir.verification import VerificationPlanIR
 class CandidateReviewIR(PrismBaseModel):
     candidate_id: str
     verdict: Literal["pass", "fail", "skip"]
-    evidence_confidence: Literal["fake-only", "weak", "paper-claimable"]
+    evidence_confidence: Literal["none", "fake-only", "weak", "paper-claimable"]
     notes: list[str] = Field(default_factory=list)
 
 
