@@ -18,6 +18,7 @@ from prism_rtl.eda.tool_runner import (
     adapter_for,
     commercial_tool_specs,
     open_tool_specs,
+    tool_config_hash,
 )
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.workspace import RunWorkspace
@@ -44,6 +45,9 @@ def test_fake_tool_flow_records_fake_only_pass_evidence(tmp_path: Path) -> None:
     assert evidence
     assert {item.status for item in evidence} == {"fake-only"}
     assert all(item.verdict == "pass" for item in evidence)
+    assert {item.tool_config_hash for item in evidence} != {""}
+    assert all(item.environment_fingerprint["tool_flow"] == "fake" for item in evidence)
+    assert all(item.environment_fingerprint["python_version"] for item in evidence)
 
 
 def test_detect_only_tool_flow_records_skipped_missing_tools(
@@ -64,6 +68,8 @@ def test_detect_only_tool_flow_records_skipped_missing_tools(
     assert {item.verdict for item in evidence} == {"skip"}
     assert {item.status for item in evidence} == {"skipped"}
     assert {item.metrics["available"] for item in evidence} == {"false"}
+    assert {item.tool_config_hash for item in evidence} != {""}
+    assert all(item.environment_fingerprint["tool_available"] == "false" for item in evidence)
     assert all(item.failure_summary and "not found" in item.failure_summary for item in evidence)
 
 
@@ -112,6 +118,19 @@ def test_adapter_for_commercial_uses_executing_commercial_adapter() -> None:
     adapter = adapter_for(RunConfig(tool_flow="commercial"))
 
     assert isinstance(adapter, CommercialToolAdapter)
+
+
+def test_tool_config_hash_tracks_synthesis_inputs_without_raw_paths() -> None:
+    baseline = tool_config_hash(
+        RunConfig(tool_flow="commercial", synthesis_target_library="/pdk/slow.db")
+    )
+    changed = tool_config_hash(
+        RunConfig(tool_flow="commercial", synthesis_target_library="/pdk/fast.db")
+    )
+
+    assert baseline != changed
+    assert "/pdk/slow.db" not in baseline
+    assert "/pdk/fast.db" not in changed
 
 
 def test_commercial_tool_flow_executes_vcs_compile_and_sim_then_detects_later_tools(
@@ -179,6 +198,11 @@ def test_commercial_tool_flow_executes_vcs_compile_and_sim_then_detects_later_to
     assert by_tool["vcs"].output_artifact_hashes
     assert any(path.endswith("-vcs-sim.out") for path in by_tool["vcs"].output_artifact_hashes)
     assert by_tool["vcs-simv"].output_artifact_hashes
+    assert by_tool["vcs"].tool_config_hash == by_tool["vcs-simv"].tool_config_hash
+    assert by_tool["vcs"].environment_fingerprint["tool_name"] == "vcs"
+    assert by_tool["vcs"].environment_fingerprint["tool_available"] == "true"
+    assert by_tool["vcs"].environment_fingerprint["tool_path_sha256"]
+    assert "tool_path" not in by_tool["vcs"].environment_fingerprint
     assert len(calls) == 2
 
 

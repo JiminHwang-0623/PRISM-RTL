@@ -50,3 +50,10 @@ def test_public_readmes_explain_audit_conflict_ledger() -> None:
         assert "state.json" in readme
         assert "conflicts" in readme
         assert "ConflictCardIR" in readme
+
+
+def test_public_readmes_explain_tool_evidence_fingerprints() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "tool_config_hash" in readme
+        assert "environment_fingerprint" in readme

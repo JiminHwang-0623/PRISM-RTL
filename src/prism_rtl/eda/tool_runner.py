@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import os
+import platform
 import re
 import shutil
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -106,6 +108,13 @@ class FakeToolAdapter(ToolAdapter):
                     started_at=now,
                     completed_at=now,
                     tool_version="0.1",
+                    tool_config_hash=tool_config_hash(config),
+                    environment_fingerprint=_environment_fingerprint(
+                        tool_flow="fake",
+                        tool_name=self.name,
+                        found="built-in",
+                        tool_path_kind="built-in",
+                    ),
                     input_artifact_hashes=input_hashes,
                     output_artifact_hashes={},
                     metrics={"checked_files": len(input_hashes)},
@@ -160,6 +169,12 @@ class DetectOnlyToolAdapter(ToolAdapter):
                     started_at=now,
                     completed_at=now,
                     tool_version=None,
+                    tool_config_hash=tool_config_hash(config),
+                    environment_fingerprint=_environment_fingerprint(
+                        tool_flow=self.tool_flow,
+                        tool_name=spec.tool_name,
+                        found=found,
+                    ),
                     input_artifact_hashes=input_hashes,
                     metrics={
                         "available": "true" if found else "false",
@@ -255,6 +270,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=dc_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        found=found,
                         extra_output_paths=[
                             netlist_path,
                             area_report_path,
@@ -331,6 +347,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=fm_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        found=found,
                         extra_output_paths=[equivalence_report_path],
                         extra_metrics={
                             **_scripted_backend_metrics(
@@ -435,6 +452,7 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=pt_input_hashes,
                         log_dir=log_dir,
                         config=config,
+                        found=found,
                         extra_output_paths=[timing_report_path],
                         extra_metrics={
                             **_scripted_backend_metrics(
@@ -480,6 +498,7 @@ class CommercialToolAdapter(ToolAdapter):
                 input_hashes=input_hashes,
                 log_dir=log_dir,
                 config=config,
+                found=found,
             )
             evidence.append(compile_evidence)
             if compile_evidence.verdict != "pass":
@@ -507,6 +526,7 @@ class CommercialToolAdapter(ToolAdapter):
                     input_hashes=input_hashes,
                     log_dir=log_dir,
                     config=config,
+                    found=sim_command[0],
                 )
             )
         return evidence
@@ -558,6 +578,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                         candidate_id=candidate_id,
                         input_hashes=input_hashes,
                         config=config,
+                        found=found,
                     )
                 )
                 continue
@@ -570,6 +591,7 @@ class OpenSourceToolAdapter(ToolAdapter):
                     input_hashes=input_hashes,
                     log_dir=log_dir,
                     config=config,
+                    found=found,
                 )
             )
         return evidence
@@ -712,6 +734,63 @@ def _detection_outcome(
     )
 
 
+def tool_config_hash(config: RunConfig) -> str:
+    return stable_json_hash(
+        {
+            "tool_flow": config.tool_flow,
+            "timeout_seconds": config.timeout_seconds,
+            "allow_skip_missing_tools": config.allow_skip_missing_tools,
+            "dry_run": config.dry_run,
+            "synthesis": {
+                "target_library_configured": bool(config.synthesis_target_library),
+                "target_library_sha256": _optional_sha256(config.synthesis_target_library),
+                "link_library_configured": bool(config.synthesis_link_library),
+                "link_library_sha256": _optional_sha256(config.synthesis_link_library),
+                "clock_period_ns": config.synthesis_clock_period_ns,
+            },
+        }
+    )
+
+
+def _optional_sha256(value: str | None) -> str:
+    return sha256_text(value) if value else ""
+
+
+def _environment_fingerprint(
+    *,
+    tool_flow: ToolFlowName,
+    tool_name: str,
+    found: str | None,
+    tool_path_kind: str = "path",
+) -> dict[str, str]:
+    tool_available = found is not None
+    path_value = _canonical_tool_path(found) if found is not None else ""
+    return {
+        "tool_flow": tool_flow,
+        "tool_name": tool_name,
+        "tool_available": _bool_metric(tool_available),
+        "tool_path_kind": tool_path_kind,
+        "tool_path_sha256": sha256_text(path_value) if path_value else "",
+        "python_implementation": platform.python_implementation(),
+        "python_version": ".".join(str(part) for part in sys.version_info[:3]),
+        "platform_system": platform.system(),
+        "platform_machine": platform.machine(),
+        "platform_tag": platform.platform(),
+    }
+
+
+def _canonical_tool_path(found: str) -> str:
+    if found == "built-in":
+        return found
+    return Path(found).expanduser().resolve(strict=False).as_posix()
+
+
+def _command_found(command: Sequence[str]) -> str | None:
+    if not command:
+        return None
+    return shutil.which(command[0]) or command[0]
+
+
 def _detected_tool_evidence(
     *,
     spec: EDAToolSpecIR,
@@ -741,6 +820,12 @@ def _detected_tool_evidence(
         started_at=now,
         completed_at=now,
         tool_version=None,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found,
+        ),
         input_artifact_hashes=input_hashes,
         metrics={
             "available": "true",
@@ -784,6 +869,12 @@ def _missing_tool_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found,
+        ),
         input_artifact_hashes=input_hashes,
         metrics={
             "available": "false",
@@ -833,6 +924,12 @@ def _missing_synthesis_config_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found,
+        ),
         input_artifact_hashes=input_hashes,
         metrics={
             "available": "true",
@@ -892,6 +989,12 @@ def _missing_backend_prerequisite_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found,
+        ),
         input_artifact_hashes=input_hashes,
         metrics={
             "available": "true",
@@ -927,6 +1030,7 @@ def _missing_sim_output_evidence(
     candidate_id: str,
     input_hashes: dict[str, str],
     config: RunConfig,
+    found: str | None = None,
 ) -> ToolRunEvidenceIR:
     verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
     status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
@@ -951,9 +1055,16 @@ def _missing_sim_output_evidence(
         status=status,
         started_at=now,
         completed_at=now,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found,
+        ),
         input_artifact_hashes=input_hashes,
         metrics={
-            "available": "true",
+            "available": _bool_metric(found is not None),
+            "detected_path": found or "",
             "claim_scope": spec.claim_scope,
             "missing_compile_output": "true",
         },
@@ -981,6 +1092,7 @@ def _run_tool_command(
     input_hashes: dict[str, str],
     log_dir: Path,
     config: RunConfig,
+    found: str | None = None,
     extra_output_paths: Sequence[Path] | None = None,
     extra_metrics: Mapping[str, MetricValue] | None = None,
     metric_report_paths: Sequence[Path] | None = None,
@@ -1077,6 +1189,12 @@ def _run_tool_command(
         status=status,
         started_at=started_at,
         completed_at=completed_at,
+        tool_config_hash=tool_config_hash(config),
+        environment_fingerprint=_environment_fingerprint(
+            tool_flow=spec.tool_flow,
+            tool_name=spec.tool_name,
+            found=found if found is not None else _command_found(command),
+        ),
         input_artifact_hashes=input_hashes,
         output_artifact_hashes=output_hashes,
         metrics=metrics,

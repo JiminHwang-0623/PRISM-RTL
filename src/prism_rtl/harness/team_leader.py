@@ -17,6 +17,7 @@ from prism_rtl.agents.verification_planner import DeterministicVerificationPlann
 from prism_rtl.config import RunConfig
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.tool_runner import adapter_for
+from prism_rtl.eda.tool_runner import tool_config_hash as compute_tool_config_hash
 from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.harness.anchors import file_anchor, ir_anchor
 from prism_rtl.harness.dispatch_gate import DispatchGate
@@ -350,7 +351,7 @@ class TeamLeader:
 
             for attempt_index in range(self.config.max_repairs + 1):
                 tool_input_hash = _tool_input_hash(rtl, verification)
-                tool_config_hash = _tool_config_hash(self.config)
+                tool_config_hash = compute_tool_config_hash(self.config)
                 tool_key = dispatch_gate.tool_run_key(
                     candidate_id=plan.candidate_id,
                     tool_flow=self.config.tool_flow,
@@ -820,17 +821,6 @@ def _tool_input_hash(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> st
             ],
             "scoreboard_mode": verification.scoreboard_mode,
             "gate_order": verification.gate_order,
-        }
-    )
-
-
-def _tool_config_hash(config: RunConfig) -> str:
-    return stable_json_hash(
-        {
-            "tool_flow": config.tool_flow,
-            "timeout_seconds": config.timeout_seconds,
-            "allow_skip_missing_tools": config.allow_skip_missing_tools,
-            "dry_run": config.dry_run,
         }
     )
 

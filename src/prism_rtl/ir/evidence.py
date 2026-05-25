@@ -38,6 +38,8 @@ class ToolRunEvidenceIR(PrismBaseModel):
     started_at: datetime = Field(default_factory=utc_now)
     completed_at: datetime = Field(default_factory=utc_now)
     tool_version: str | None = None
+    tool_config_hash: str = ""
+    environment_fingerprint: dict[str, str] = Field(default_factory=dict)
     input_artifact_hashes: dict[str, str] = Field(default_factory=dict)
     output_artifact_hashes: dict[str, str] = Field(default_factory=dict)
     metrics: dict[str, int | float | str] = Field(default_factory=dict)
