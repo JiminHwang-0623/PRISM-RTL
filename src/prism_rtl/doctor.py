@@ -1,16 +1,22 @@
 from __future__ import annotations
 
+import time
 from collections import Counter
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field
 
+from prism_rtl.config import RunConfig
+from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.eda import tool_specs_for_flow
+from prism_rtl.harness.task_loader import load_task
+from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.llm.provider_doctor import ProviderDoctorReportIR, provider_doctor_report
 
 RepositoryReadiness = Literal["ready", "missing_required_paths", "missing_smoke_dependency"]
+SmokeStatus = Literal["pass", "fail"]
 
 REQUIRED_PUBLIC_PATHS = (
     "pyproject.toml",
@@ -58,6 +64,14 @@ class ToolSmokeReadinessIR(PrismBaseModel):
     tools: list[dict[str, object]] = Field(default_factory=list)
 
 
+class SmokeCheckIR(PrismBaseModel):
+    name: str
+    command: list[str]
+    status: SmokeStatus
+    latency_ms: int = Field(ge=0)
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
 class RepositoryDoctorReportIR(PrismBaseModel):
     readiness: RepositoryReadiness
     clone_smoke_ready: bool
@@ -66,10 +80,16 @@ class RepositoryDoctorReportIR(PrismBaseModel):
     provider_report: ProviderDoctorReportIR
     tool_smoke: ToolSmokeReadinessIR
     no_secret_smoke_commands: list[list[str]]
+    smoke_checks: list[SmokeCheckIR] = Field(default_factory=list)
     optional_followups: list[str] = Field(default_factory=list)
 
 
-def repository_doctor_report(root: str | Path = ".") -> RepositoryDoctorReportIR:
+def repository_doctor_report(
+    root: str | Path = ".",
+    *,
+    run_smoke: bool = False,
+    run_root: str | Path = "runs",
+) -> RepositoryDoctorReportIR:
     root_path = Path(root)
     required_paths = [
         _path_check(root_path, relative_path) for relative_path in REQUIRED_PUBLIC_PATHS
@@ -97,6 +117,9 @@ def repository_doctor_report(root: str | Path = ".") -> RepositoryDoctorReportIR
         provider_report=provider_report,
         tool_smoke=tool_smoke,
         no_secret_smoke_commands=[list(command) for command in NO_SECRET_SMOKE_COMMANDS],
+        smoke_checks=_run_smoke_checks(root_path=root_path, run_root=Path(run_root))
+        if run_smoke
+        else [],
         optional_followups=_optional_followups(provider_report),
     )
 
@@ -142,6 +165,98 @@ def _fake_tool_smoke() -> ToolSmokeReadinessIR:
         "ready" if all(bool(tool["available"]) for tool in tools) else "missing_tool"
     )
     return ToolSmokeReadinessIR(tool_flow="fake", readiness=readiness, tools=tools)
+
+
+def _run_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
+    smoke_root = run_root / "doctor-smoke"
+    return [
+        _run_gcd_dry_run_smoke(root_path, smoke_root / "gcd-run"),
+        _run_chstone_import_smoke(root_path, smoke_root / "bench-import"),
+    ]
+
+
+def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
+    command = [
+        "uv",
+        "run",
+        "prism",
+        "run",
+        "examples/gcd/task.yaml",
+        "--dry-run",
+        "--max-candidates",
+        "1",
+    ]
+    started = time.perf_counter()
+    try:
+        task = load_task(root_path / "examples/gcd/task.yaml")
+        result = TeamLeader(
+            RunConfig.from_env(
+                provider="fake",
+                dry_run=True,
+                run_root=run_root.as_posix(),
+                max_candidates=1,
+                max_repairs=0,
+            )
+        ).run(task)
+        status: SmokeStatus = "pass" if result.verdict == "pass" else "fail"
+        details: dict[str, Any] = {
+            "run_id": result.run_id,
+            "run_dir": result.run_dir,
+            "report_path": result.report_path,
+            "verdict": result.verdict,
+            "state_hash": result.state_hash,
+        }
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name="gcd_dry_run",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
+
+
+def _run_chstone_import_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
+    command = [
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "import",
+        "benchmarks/manifests/chstone_smoke.yaml",
+        "--run-root",
+        run_root.as_posix(),
+    ]
+    started = time.perf_counter()
+    try:
+        result = import_benchmark_manifest(
+            root_path / "benchmarks/manifests/chstone_smoke.yaml",
+            sources_path=root_path / "benchmarks/sources.yaml",
+            lock_path=root_path / "benchmarks/lock.yaml",
+            run_root=run_root,
+        )
+        status: SmokeStatus = "pass" if result.summary.total_cases == 1 else "fail"
+        details: dict[str, Any] = {
+            "manifest_id": result.manifest_id,
+            "run_dir": result.run_dir,
+            "import_manifest_path": result.import_manifest_path,
+            "report_path": result.report_path,
+            "ready_cases": result.summary.ready_cases,
+            "pending_cases": result.summary.pending_cases,
+            "total_cases": result.summary.total_cases,
+        }
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name="chstone_import",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
 
 
 def _provider_ready(report: ProviderDoctorReportIR, provider: str) -> bool:

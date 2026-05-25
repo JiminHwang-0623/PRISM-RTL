@@ -53,6 +53,21 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     ] in payload["no_secret_smoke_commands"]
 
 
+def test_cli_doctor_run_smoke_records_evidence(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(["doctor", "--run-smoke", "--run-root", tmp_path.as_posix()])
+
+    payload = json.loads(capsys.readouterr().out)
+    by_name = {check["name"]: check for check in payload["smoke_checks"]}
+
+    assert result == 0
+    assert by_name["gcd_dry_run"]["status"] == "pass"
+    assert by_name["gcd_dry_run"]["details"]["verdict"] == "pass"
+    assert by_name["chstone_import"]["status"] == "pass"
+    assert by_name["chstone_import"]["details"]["total_cases"] == 1
+
+
 def test_cli_bench_fetch_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
     result = main(
         [

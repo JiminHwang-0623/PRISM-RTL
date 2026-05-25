@@ -42,6 +42,7 @@ uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
 
 ```bash
 uv run prism doctor
+uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 ```
 
 ## Provider

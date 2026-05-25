@@ -54,6 +54,7 @@ Check clone-ready public readiness without network, model calls, or EDA licenses
 
 ```bash
 uv run prism doctor
+uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 ```
 
 ## Providers

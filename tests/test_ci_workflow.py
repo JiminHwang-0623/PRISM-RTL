@@ -16,7 +16,7 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "run: uv run mypy src tests",
         "run: uv run pytest",
         "uv run prism --help",
-        "uv run prism doctor",
+        "uv run prism doctor --run-smoke",
         "uv run prism providers doctor",
         "uv run prism tools doctor",
         "uv run prism bench import benchmarks/manifests/chstone_smoke.yaml",
