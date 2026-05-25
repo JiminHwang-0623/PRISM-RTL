@@ -12,6 +12,10 @@ import yaml
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
+from prism_rtl.evolution import (
+    evaluate_harness_evolution_proposal,
+    propose_harness_evolution,
+)
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
@@ -113,6 +117,23 @@ def _build_parser() -> argparse.ArgumentParser:
     memory_list_p = memory_sub.add_parser("list", help="List local memory versions")
     memory_list_p.add_argument("--memory-db")
     memory_list_p.set_defaults(handler=_cmd_memory_list)
+
+    evolve_p = sub.add_parser("evolve", help="Governed harness-evolution utilities")
+    evolve_sub = evolve_p.add_subparsers(dest="evolve_command")
+    evolve_propose_p = evolve_sub.add_parser(
+        "propose", help="Cluster run telemetry into harness mutation proposals"
+    )
+    evolve_propose_p.add_argument("runs_dir")
+    evolve_propose_p.add_argument("--output-dir", default="proposals")
+    evolve_propose_p.set_defaults(handler=_cmd_evolve_propose)
+
+    evolve_eval_p = evolve_sub.add_parser(
+        "eval", help="Validate a harness mutation proposal and run its regressions"
+    )
+    evolve_eval_p.add_argument("proposal")
+    evolve_eval_p.add_argument("--output")
+    evolve_eval_p.add_argument("--skip-regression", action="store_true")
+    evolve_eval_p.set_defaults(handler=_cmd_evolve_eval)
 
     return parser
 
@@ -306,6 +327,22 @@ def _cmd_memory_list(args: argparse.Namespace) -> int:
         )
     )
     return 0
+
+
+def _cmd_evolve_propose(args: argparse.Namespace) -> int:
+    result = propose_harness_evolution(args.runs_dir, output_dir=args.output_dir)
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_evolve_eval(args: argparse.Namespace) -> int:
+    result = evaluate_harness_evolution_proposal(
+        args.proposal,
+        output_path=args.output,
+        run_regression=not args.skip_regression,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0 if result.passed else 1
 
 
 if __name__ == "__main__":

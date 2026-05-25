@@ -165,3 +165,47 @@ def test_cli_memory_list_initializes_base_version(
     assert payload["memory_db_path"] == memory_db.as_posix()
     assert payload["base_version_id"] == 1
     assert payload["versions"][0]["label"] == "base-empty"
+
+
+def test_cli_evolve_propose_and_eval_skip_regression(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_dir = tmp_path / "runs" / "run-a"
+    run_dir.mkdir(parents=True)
+    (run_dir / "episode.json").write_text(
+        json.dumps(
+            {
+                "run_id": "run-a",
+                "candidates": [
+                    {
+                        "candidate_id": "cand-a",
+                        "review": {"verdict": "pass"},
+                        "evidence": [{"status": "fake-only"}],
+                    }
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    propose_result = main(
+        [
+            "evolve",
+            "propose",
+            str(tmp_path / "runs"),
+            "--output-dir",
+            str(tmp_path / "proposals"),
+        ]
+    )
+    proposed = json.loads(capsys.readouterr().out)
+    proposal_path = proposed["proposal_paths"][0]
+
+    eval_result = main(["evolve", "eval", proposal_path, "--skip-regression"])
+    evaluated = json.loads(capsys.readouterr().out)
+
+    assert propose_result == 0
+    assert eval_result == 0
+    assert Path(proposal_path).exists()
+    assert evaluated["passed"] is True
+    assert evaluated["skipped_regression"] is True

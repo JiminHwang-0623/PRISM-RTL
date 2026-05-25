@@ -53,6 +53,7 @@ docs/superpowers/
 runs/
 artifacts/
 outputs/
+proposals/
 telemetry/
 reports/generated/
 *.log

@@ -133,6 +133,22 @@ When a split manifest is supplied, `bench run` filters to the selected split,
 records per-row memory-write permission, and preserves pending or limit-skipped
 cases as `not_attempted` rows instead of silently dropping them from the matrix.
 
+## Harness Evolution
+
+Harness evolution is governed by generated proposal artifacts. Proposals are
+ignored by Git, require human approval, and carry a change contract, regression
+commands, and rollback plan. They do not patch framework code automatically.
+
+```bash
+uv run prism evolve propose runs/ --output-dir proposals
+uv run prism evolve eval proposals/<proposal_id>.json
+```
+
+`prism evolve propose` clusters run telemetry, candidate episodes, memory
+promotion decisions, and benchmark success matrices into typed mutation
+proposals. `prism evolve eval` validates one proposal and runs the proposal's
+allow-listed regression commands before any maintainer chooses to implement it.
+
 ## Architecture
 
 Agents do not directly mutate accepted run state. Each agent returns a `ProposalEnvelopeIR` with a base state hash, read set, write set, intended stage, patch bundle, and required validators. The transaction manager validates schemas, anchor freshness, semantic write ownership, and stage checks before committing a new `HarnessStateIR`.
