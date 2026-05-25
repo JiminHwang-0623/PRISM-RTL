@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from prism_rtl.config import RunConfig
-from prism_rtl.experiments.reports import model_telemetry_from_events
+from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.reports import model_telemetry_from_events, success_matrix_row
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.reports.html import render_html
@@ -103,3 +104,31 @@ def test_model_telemetry_summary_redacts_to_provider_model_schema_usage() -> Non
     assert summary.request_ids_observed == 1
     assert "api_key" not in summary.model_dump_json()
     assert "raw_prompt" not in summary.model_dump_json()
+
+
+def test_success_matrix_max_gate_ignores_skipped_evidence() -> None:
+    task = load_task("examples/gcd/task.yaml")
+
+    row = success_matrix_row(
+        task_path="examples/gcd/task.yaml",
+        task=task,
+        direct_baseline=BaselineResultIR(
+            case_id="gcd",
+            baseline="direct_prompt",
+            status="not_attempted",
+        ),
+        prism_run={"verdict": "pass"},
+        episode={
+            "candidates": [
+                {
+                    "evidence": [
+                        {"gate_level": "compile", "status": "current", "verdict": "pass"},
+                        {"gate_level": "sim_gold", "status": "current", "verdict": "pass"},
+                        {"gate_level": "synth", "status": "skipped", "verdict": "skip"},
+                    ]
+                }
+            ]
+        },
+    )
+
+    assert row.prism_result.max_gate == "sim_gold"

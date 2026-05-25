@@ -176,6 +176,7 @@ def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture
     assert [(row["tool"], row["gate_level"]) for row in payload["tools"]] == [
         ("verilator", "compile"),
         ("iverilog", "compile"),
+        ("vvp", "sim_gold"),
         ("yosys", "synth"),
     ]
     assert {row["tool_flow"] for row in payload["tools"]} == {"open"}

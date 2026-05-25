@@ -1,8 +1,22 @@
 from __future__ import annotations
 
 from prism_rtl.ir.episode import CandidateEpisodeIR
+from prism_rtl.ir.evidence import ToolRunEvidenceIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import HarnessStateIR
+
+GATE_ORDER = [
+    "none",
+    "parse",
+    "compile",
+    "elaborate",
+    "sim_gold",
+    "assert",
+    "synth",
+    "equiv",
+    "timing",
+    "ppa_target",
+]
 
 
 def render_run_report(
@@ -26,7 +40,7 @@ def render_run_report(
         review = episode.review
         verdict = review.verdict if review is not None else "skip"
         confidence = review.evidence_confidence if review is not None else "weak"
-        max_gate = episode.evidence[-1].gate_level if episode.evidence else "none"
+        max_gate = _max_current_gate(episode.evidence)
         notes = "; ".join(review.notes) if review is not None else ""
         lines.append(
             f"| `{episode.candidate_id}` | `{verdict}` | `{confidence}` | `{max_gate}` | {notes} |"
@@ -80,3 +94,12 @@ def _artifact_paths(artifact: dict[str, object]) -> list[str]:
             if isinstance(entry, dict) and isinstance(entry.get("path"), str):
                 paths.append(entry["path"])
     return paths or ["<unknown>"]
+
+
+def _max_current_gate(evidence: list[ToolRunEvidenceIR]) -> str:
+    gates: list[str] = [
+        item.gate_level for item in evidence if item.status not in {"skipped", "stale"}
+    ]
+    return max(
+        gates or ["none"], key=lambda gate: GATE_ORDER.index(gate) if gate in GATE_ORDER else 0
+    )

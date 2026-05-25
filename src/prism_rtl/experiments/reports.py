@@ -359,7 +359,11 @@ def _evidence_confidence(evidence_items: list[dict[str, Any]]) -> EvidenceConfid
 
 
 def _max_gate(evidence_items: list[dict[str, Any]]) -> str:
-    gates = [str(item.get("gate_level", "none")) for item in evidence_items]
+    gates = [
+        str(item.get("gate_level", "none"))
+        for item in evidence_items
+        if item.get("status") not in {"skipped", "stale"}
+    ]
     return max(
         gates or ["none"], key=lambda gate: GATE_ORDER.index(gate) if gate in GATE_ORDER else 0
     )

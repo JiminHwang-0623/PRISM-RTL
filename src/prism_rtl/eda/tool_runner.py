@@ -195,6 +195,18 @@ class OpenSourceToolAdapter(ToolAdapter):
                 )
                 continue
             command = _render_command(spec, rtl, verification, log_dir)
+            if spec.tool_name == "vvp" and not _sim_output_path(rtl, log_dir).exists():
+                evidence.append(
+                    _missing_sim_output_evidence(
+                        spec=spec,
+                        command=command,
+                        run_id=run_id,
+                        candidate_id=candidate_id,
+                        input_hashes=input_hashes,
+                        config=config,
+                    )
+                )
+                continue
             evidence.append(
                 _run_open_tool(
                     spec=spec,
@@ -257,6 +269,13 @@ def open_tool_specs() -> list[EDAToolSpecIR]:
             gate_level="compile",
             command=["iverilog", "-g2012", "-o", "<sim-output>", "<rtl>", "<testbench>"],
             claim_scope="simulation-compile-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="open",
+            tool_name="vvp",
+            gate_level="sim_gold",
+            command=["vvp", "<sim-output>"],
+            claim_scope="golden-simulation",
         ),
         EDAToolSpecIR(
             tool_flow="open",
@@ -372,6 +391,56 @@ def _missing_tool_evidence(
     )
 
 
+def _missing_sim_output_evidence(
+    *,
+    spec: EDAToolSpecIR,
+    command: list[str],
+    run_id: str,
+    candidate_id: str,
+    input_hashes: dict[str, str],
+    config: RunConfig,
+) -> ToolRunEvidenceIR:
+    verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
+    status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
+    return_code = None if config.allow_skip_missing_tools else 1
+    summary = "Icarus compile output was missing; vvp sim_gold execution was skipped."
+    now = utc_now()
+    return ToolRunEvidenceIR(
+        run_id=run_id,
+        candidate_id=candidate_id,
+        tool_flow=spec.tool_flow,
+        tool_name=spec.tool_name,
+        gate_level=spec.gate_level,
+        command=command,
+        cwd=str(Path.cwd()),
+        redacted_env={},
+        timeout_seconds=config.timeout_seconds,
+        return_code=return_code,
+        verdict=verdict,
+        status=status,
+        started_at=now,
+        completed_at=now,
+        input_artifact_hashes=input_hashes,
+        metrics={
+            "available": "true",
+            "claim_scope": spec.claim_scope,
+            "missing_compile_output": "true",
+        },
+        log_digest=sha256_text(
+            stable_json_hash(
+                {
+                    "spec": spec.model_dump(mode="json"),
+                    "command": command,
+                    "candidate_id": candidate_id,
+                    "verdict": verdict,
+                    "status": status,
+                }
+            )
+        ),
+        failure_summary=summary,
+    )
+
+
 def _run_open_tool(
     *,
     spec: EDAToolSpecIR,
@@ -473,7 +542,7 @@ def _render_command(
     testbench_paths = _testbench_paths(verification)
     first_rtl = rtl_paths[0].as_posix() if rtl_paths else "<rtl>"
     first_testbench = testbench_paths[0].as_posix() if testbench_paths else "<testbench>"
-    sim_output = (log_dir / f"{rtl.candidate_id}-{spec.tool_name}.out").as_posix()
+    sim_output = _sim_output_path(rtl, log_dir).as_posix()
     rendered: list[str] = []
     for token in spec.command:
         if token == "<rtl>":
@@ -489,6 +558,10 @@ def _render_command(
                 .replace("<sim-output>", sim_output)
             )
     return rendered
+
+
+def _sim_output_path(rtl: RTLArtifactIR, log_dir: Path) -> Path:
+    return log_dir / f"{rtl.candidate_id}-icarus-sim.out"
 
 
 def _input_hashes(rtl: RTLArtifactIR, verification: VerificationPlanIR) -> dict[str, str]:

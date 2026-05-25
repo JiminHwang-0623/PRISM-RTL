@@ -74,7 +74,7 @@ Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
 - `commercial`: serious deployment path; exposes VCS/DC/Formality/PrimeTime command specs and records skipped evidence until licensed tools are wired for a run.
-- `open`: optional convenience path; runs Verilator/Icarus lint or compile gates when available and records skipped evidence when tools are unavailable.
+- `open`: optional convenience path; runs Verilator lint, Icarus compile, `vvp` self-checking golden simulation, and Yosys synthesis gates when available, while recording skipped evidence when tools are unavailable.
 
 ```bash
 uv run prism tools doctor

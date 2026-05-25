@@ -106,12 +106,12 @@ def test_detect_only_tool_flow_detected_tools_remain_skipped(
     )
 
 
-def test_open_tool_flow_executes_available_lint_and_compile_tools(
+def test_open_tool_flow_executes_available_lint_compile_and_sim_tools(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
         "prism_rtl.eda.tool_runner.shutil.which",
-        lambda tool: f"/usr/bin/{tool}" if tool in {"verilator", "iverilog"} else None,
+        lambda tool: f"/usr/bin/{tool}" if tool in {"verilator", "iverilog", "vvp"} else None,
     )
     calls: list[list[str]] = []
 
@@ -126,13 +126,21 @@ def test_open_tool_flow_executes_available_lint_and_compile_tools(
     ) -> subprocess.CompletedProcess[str]:
         _ = (cwd, capture_output, text, check, timeout)
         calls.append(command)
+        if command[0] == "iverilog":
+            Path(command[command.index("-o") + 1]).write_text("compiled", encoding="utf-8")
+        if command[0] == "vvp":
+            assert Path(command[1]).exists()
         return subprocess.CompletedProcess(command, 0, "ok", "")
 
     monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
     rtl, verification = _sample_rtl_and_verification(tmp_path)
 
     evidence = OpenSourceToolAdapter(
-        [spec for spec in open_tool_specs() if spec.tool_name in {"verilator", "iverilog", "yosys"}]
+        [
+            spec
+            for spec in open_tool_specs()
+            if spec.tool_name in {"verilator", "iverilog", "vvp", "yosys"}
+        ]
     ).run(
         run_id="run",
         candidate_id="cand",
@@ -146,13 +154,44 @@ def test_open_tool_flow_executes_available_lint_and_compile_tools(
     assert by_tool["verilator"].status == "current"
     assert by_tool["iverilog"].verdict == "pass"
     assert by_tool["iverilog"].status == "current"
+    assert by_tool["vvp"].gate_level == "sim_gold"
+    assert by_tool["vvp"].verdict == "pass"
+    assert by_tool["vvp"].status == "current"
     assert by_tool["yosys"].verdict == "skip"
     assert by_tool["yosys"].status == "skipped"
     assert by_tool["verilator"].output_artifact_hashes
     assert by_tool["iverilog"].output_artifact_hashes
+    assert by_tool["vvp"].output_artifact_hashes
     assert "--lint-only" in by_tool["verilator"].command
     assert "-g2012" in by_tool["iverilog"].command
-    assert len(calls) == 2
+    assert len(calls) == 3
+
+
+def test_open_tool_flow_skips_vvp_when_icarus_compile_output_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "prism_rtl.eda.tool_runner.shutil.which",
+        lambda tool: "/usr/bin/vvp" if tool == "vvp" else None,
+    )
+    rtl, verification = _sample_rtl_and_verification(tmp_path)
+
+    evidence = OpenSourceToolAdapter(
+        [spec for spec in open_tool_specs() if spec.tool_name == "vvp"]
+    ).run(
+        run_id="run",
+        candidate_id="cand",
+        rtl=rtl,
+        verification=verification,
+        config=RunConfig(tool_flow="open", allow_skip_missing_tools=True),
+    )
+
+    assert evidence[0].tool_name == "vvp"
+    assert evidence[0].gate_level == "sim_gold"
+    assert evidence[0].verdict == "skip"
+    assert evidence[0].status == "skipped"
+    assert evidence[0].failure_summary
+    assert "compile output" in evidence[0].failure_summary
 
 
 def test_open_tool_flow_records_failed_external_command(
