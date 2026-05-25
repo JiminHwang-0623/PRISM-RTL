@@ -12,6 +12,33 @@ def test_package_metadata_exposes_prism_console_script() -> None:
     assert pyproject["project"]["scripts"]["prism"] == "prism_rtl.cli:main"
 
 
+def test_package_metadata_exposes_public_links_and_classifiers() -> None:
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+
+    project = pyproject["project"]
+    assert project["license"] == {"text": "MIT"}
+    assert project["urls"] == {
+        "Homepage": "https://github.com/JiminHwang-0623/PRISM-RTL",
+        "Repository": "https://github.com/JiminHwang-0623/PRISM-RTL",
+        "Issues": "https://github.com/JiminHwang-0623/PRISM-RTL/issues",
+    }
+
+    classifiers = set(project["classifiers"])
+    expected_classifiers = {
+        "Intended Audience :: Developers",
+        "Intended Audience :: Science/Research",
+        "License :: OSI Approved :: MIT License",
+        "Operating System :: OS Independent",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3 :: Only",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Topic :: Scientific/Engineering :: Artificial Intelligence",
+        "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    }
+    assert expected_classifiers.issubset(classifiers)
+
+
 def test_wheel_build_includes_prism_package() -> None:
     pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
 
