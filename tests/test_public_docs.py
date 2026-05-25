@@ -51,6 +51,7 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
         "readiness",
         "smoke_failed",
         "no_secret_smoke_commands",
+        "no_secret_quality_commands",
         "professor_seed",
         "bench fetch",
         "fake evidence",
@@ -69,6 +70,7 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
         "readiness",
         "smoke_failed",
         "no_secret_smoke_commands",
+        "no_secret_quality_commands",
         "professor_seed",
         "bench fetch",
         "fake evidence",
@@ -81,6 +83,7 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
 def test_public_readmes_include_package_build_gate() -> None:
     for path in (Path("README.md"), Path("README.ko.md")):
         readme = path.read_text(encoding="utf-8")
+        assert "uv run ruff format --check ." in readme
         assert "uv build" in readme
         assert "uv pip install --python" in readme
         assert "prism-wheel-smoke" in readme

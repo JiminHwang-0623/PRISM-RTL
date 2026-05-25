@@ -93,6 +93,20 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ),
 )
 
+NO_SECRET_QUALITY_COMMANDS: tuple[str, ...] = (
+    "uv run ruff format --check .",
+    "uv run ruff check .",
+    "uv run mypy src tests",
+    "uv run pytest tests/test_public_hygiene.py",
+    "uv run pytest",
+    "uv build",
+    "WHEEL=\"$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)\"",
+    "uv venv /tmp/prism-wheel-smoke",
+    'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"',
+    "/tmp/prism-wheel-smoke/bin/prism --help",
+    "/tmp/prism-wheel-smoke/bin/prism doctor",
+)
+
 
 class RepositoryPathCheckIR(PrismBaseModel):
     path: str
@@ -122,6 +136,7 @@ class RepositoryDoctorReportIR(PrismBaseModel):
     provider_report: ProviderDoctorReportIR
     tool_smoke: ToolSmokeReadinessIR
     no_secret_smoke_commands: list[list[str]]
+    no_secret_quality_commands: list[str]
     smoke_summary: dict[str, int]
     smoke_checks: list[SmokeCheckIR] = Field(default_factory=list)
     optional_followups: list[str] = Field(default_factory=list)
@@ -166,6 +181,7 @@ def repository_doctor_report(
         provider_report=provider_report,
         tool_smoke=tool_smoke,
         no_secret_smoke_commands=[list(command) for command in NO_SECRET_SMOKE_COMMANDS],
+        no_secret_quality_commands=list(NO_SECRET_QUALITY_COMMANDS),
         smoke_summary=smoke_summary,
         smoke_checks=smoke_checks,
         optional_followups=_optional_followups(provider_report),

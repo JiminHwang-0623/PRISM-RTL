@@ -95,7 +95,9 @@ checkout preview, `professor_seed` import, CHStone smoke manifest import를
 local model endpoint, vendored external benchmark source 없이 fresh clone에서
 동작해야 하는 명령 목록입니다. 이 검사는 fake evidence만 사용합니다. 즉 clone
 사용성과 artifact integrity를 증명하지만 hardware correctness나 paper claim 증거는
-아닙니다.
+아닙니다. `no_secret_quality_commands` 필드는 `docs/ci/github-actions.yml`이
+반영하는 전체 local quality/package-install gate 목록이며, built wheel console-script
+smoke까지 포함합니다.
 
 ## Provider
 
@@ -202,7 +204,7 @@ environment fingerprint 안에 raw tool path가 들어간 evidence를 거부합�
 local endpoint, commercial EDA tool, 외부 benchmark checkout을 요구하지 않습니다.
 
 ```bash
-uv run ruff format .
+uv run ruff format --check .
 uv run ruff check .
 uv run mypy src tests
 uv run pytest tests/test_public_hygiene.py

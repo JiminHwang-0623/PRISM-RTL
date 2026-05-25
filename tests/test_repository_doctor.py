@@ -17,6 +17,23 @@ def test_repository_doctor_marks_missing_required_paths(tmp_path: Path) -> None:
     assert report.tool_smoke.readiness == "ready"
 
 
+def test_repository_doctor_reports_no_secret_quality_gate_commands() -> None:
+    report = repository_doctor_report()
+
+    assert "uv run ruff format --check ." in report.no_secret_quality_commands
+    assert "uv run ruff check ." in report.no_secret_quality_commands
+    assert "uv run mypy src tests" in report.no_secret_quality_commands
+    assert "uv run pytest tests/test_public_hygiene.py" in report.no_secret_quality_commands
+    assert "uv run pytest" in report.no_secret_quality_commands
+    assert "uv build" in report.no_secret_quality_commands
+    assert (
+        "WHEEL=\"$(find dist -name 'prism_rtl-*.whl' | sort | tail -n 1)\""
+        in report.no_secret_quality_commands
+    )
+    assert "/tmp/prism-wheel-smoke/bin/prism --help" in report.no_secret_quality_commands
+    assert "/tmp/prism-wheel-smoke/bin/prism doctor" in report.no_secret_quality_commands
+
+
 def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_path: Path) -> None:
     report = repository_doctor_report(run_smoke=True, run_root=tmp_path)
     by_name = {check.name: check for check in report.smoke_checks}

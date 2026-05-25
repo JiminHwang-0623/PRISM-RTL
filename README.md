@@ -111,7 +111,9 @@ the CHStone smoke manifest. If any executed smoke check fails,
 clone without API keys, network fetches, commercial EDA licenses, local model
 endpoints, or vendored external benchmark sources. These checks use fake evidence
 only; they prove clone usability and artifact integrity, not hardware-correctness
-or paper-claim evidence.
+or paper-claim evidence. The `no_secret_quality_commands` field lists the full
+local quality and package-install gate mirrored by `docs/ci/github-actions.yml`,
+including the built-wheel console-script smoke.
 
 ## Providers
 
@@ -314,7 +316,7 @@ not require model API keys, local endpoints, commercial EDA tools, or external
 benchmark checkouts.
 
 ```bash
-uv run ruff format .
+uv run ruff format --check .
 uv run ruff check .
 uv run mypy src tests
 uv run pytest tests/test_public_hygiene.py

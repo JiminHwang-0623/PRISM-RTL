@@ -98,6 +98,14 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert required_paths["docs/ci/github-actions.yml"]["present"] is True
     assert payload["tool_smoke"]["readiness"] == "ready"
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
+    assert "uv run ruff format --check ." in payload["no_secret_quality_commands"]
+    assert "uv run pytest tests/test_public_hygiene.py" in payload["no_secret_quality_commands"]
+    assert "uv build" in payload["no_secret_quality_commands"]
+    assert (
+        'uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"'
+        in payload["no_secret_quality_commands"]
+    )
+    assert "/tmp/prism-wheel-smoke/bin/prism doctor" in payload["no_secret_quality_commands"]
     assert [
         "uv",
         "run",
