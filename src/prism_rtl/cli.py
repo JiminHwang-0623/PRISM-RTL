@@ -11,6 +11,7 @@ from prism_rtl.config import ProviderName, RunConfig, ToolFlowName
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
+from prism_rtl.doctor import repository_doctor_report
 from prism_rtl.eda import tool_specs_for_flow
 from prism_rtl.evolution import (
     evaluate_harness_evolution_proposal,
@@ -52,6 +53,9 @@ def _build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("task")
     _add_run_options(run_p)
     run_p.set_defaults(handler=_cmd_run)
+
+    doctor_p = sub.add_parser("doctor", help="Check clone-ready public repository readiness")
+    doctor_p.set_defaults(handler=_cmd_doctor)
 
     models_p = sub.add_parser("models", help="List provider configuration hints")
     models_p.set_defaults(handler=_cmd_models)
@@ -208,6 +212,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
     result = TeamLeader(config).run(task)
     print(json.dumps(result.__dict__, indent=2, sort_keys=True))
     return 0 if result.verdict == "pass" else 1
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    _ = args
+    result = repository_doctor_report()
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0 if result.clone_smoke_ready else 1
 
 
 def _cmd_models(args: argparse.Namespace) -> int:

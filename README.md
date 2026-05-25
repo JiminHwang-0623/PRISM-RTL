@@ -21,6 +21,7 @@ git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
 cd PRISM-RTL
 uv sync
 uv run prism --help
+uv run prism doctor
 uv run pytest
 ```
 
@@ -47,6 +48,12 @@ Inspect a task without running the harness:
 
 ```bash
 uv run prism inspect examples/gcd/task.yaml
+```
+
+Check clone-ready public readiness without network, model calls, or EDA licenses:
+
+```bash
+uv run prism doctor
 ```
 
 ## Providers

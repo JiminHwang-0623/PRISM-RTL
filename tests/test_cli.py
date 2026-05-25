@@ -18,6 +18,41 @@ def test_cli_help_builds_all_nested_parsers(capsys: pytest.CaptureFixture[str]) 
     assert "PRISM-RTL program-to-RTL harness" in captured.out
 
 
+def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-secret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic-secret")
+    monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:8000/v1")
+
+    result = main(["doctor"])
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    required_paths = {row["path"]: row for row in payload["required_paths"]}
+
+    assert result == 0
+    assert "sk-test-openai-secret" not in captured
+    assert "sk-test-anthropic-secret" not in captured
+    assert "127.0.0.1" not in captured
+    assert payload["readiness"] == "ready"
+    assert payload["clone_smoke_ready"] is True
+    assert payload["required_path_summary"]["missing"] == 0
+    assert required_paths["docs/ci/github-actions.yml"]["present"] is True
+    assert payload["tool_smoke"]["readiness"] == "ready"
+    assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
+    assert [
+        "uv",
+        "run",
+        "prism",
+        "run",
+        "examples/gcd/task.yaml",
+        "--dry-run",
+        "--max-candidates",
+        "1",
+    ] in payload["no_secret_smoke_commands"]
+
+
 def test_cli_bench_fetch_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
     result = main(
         [

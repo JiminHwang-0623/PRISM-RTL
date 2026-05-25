@@ -21,6 +21,7 @@ git clone https://github.com/JiminHwang-0623/PRISM-RTL.git
 cd PRISM-RTL
 uv sync
 uv run prism --help
+uv run prism doctor
 uv run pytest
 ```
 
@@ -36,6 +37,12 @@ uv run prism run examples/fir_16tap/task.yaml --tool-flow fake
 ```
 
 각 실행은 `runs/<run_id>/` 아래에 `episode.json`, `artifacts.json`, `telemetry.jsonl`, `report.md`, 실행 가능한 reasoning check, RTL, testbench artifact를 생성합니다. 이 디렉터리는 Git에서 무시됩니다.
+
+네트워크, 모델 호출, EDA 라이선스 없이 fresh clone public readiness를 확인할 수 있습니다.
+
+```bash
+uv run prism doctor
+```
 
 ## Provider
 

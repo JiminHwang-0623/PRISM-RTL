@@ -50,6 +50,7 @@ jobs:
       - name: Smoke CLI
         run: |
           uv run prism --help
+          uv run prism doctor
           uv run prism providers doctor
           uv run prism tools doctor
           uv run prism bench import benchmarks/manifests/chstone_smoke.yaml --run-root "$RUNNER_TEMP/prism-runs"
