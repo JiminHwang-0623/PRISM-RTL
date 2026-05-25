@@ -49,8 +49,9 @@ Audit은 필수 파일, 저장된 schema payload, artifact hash, tool-evidence
 input/output hash를 검증합니다. Benchmark 디렉터리에서는 claim readiness를 다시
 계산하고 direct-baseline/PRISM report link도 확인하며, 각 linked report가
 success-matrix row에 기록된 `run_id`의 실행인지도 검증합니다. Direct baseline은
-linked `tool_evidence.json` input/output hash와 replay metadata까지 검증한 뒤
-raw-vs-PRISM 비교를 신뢰합니다. 생성 뒤 archive 위치가 바뀌어도 원래
+linked `baseline_result.json`의 status, gate, notes, redacted model telemetry가
+matrix row와 같은지 확인하고, linked `tool_evidence.json` input/output hash와
+replay metadata까지 검증한 뒤 raw-vs-PRISM 비교를 신뢰합니다. 생성 뒤 archive 위치가 바뀌어도 원래
 `<run_id>/...` 아래에 기록된 경로는 audit 대상 디렉터리 기준으로 다시 해석하고
 현재 검토 중인 archive copy에서 검증합니다. Audit 출력의 `conflicts` 값은
 `state.json`에 저장된

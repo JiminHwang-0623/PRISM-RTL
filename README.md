@@ -57,8 +57,10 @@ The audit validates required files, persisted schema payloads, artifact hashes, 
 tool-evidence input/output hashes. For benchmark directories, it also recomputes claim
 readiness and checks linked direct-baseline/PRISM reports, including that each linked
 report belongs to the `run_id` recorded in the success-matrix row. For direct baselines,
-it also validates linked `tool_evidence.json` input/output hashes and replay metadata
-before trusting raw-vs-PRISM comparisons. Archived directories can be moved after
+it also checks that linked `baseline_result.json` status, gate, notes, and redacted
+model telemetry match the matrix row, then validates linked `tool_evidence.json`
+input/output hashes and replay metadata before trusting raw-vs-PRISM comparisons.
+Archived directories can be moved after
 creation; paths recorded under the original `<run_id>/...` are rebased to the audited
 directory and validated from the archived copy under review. The audit output includes a
 `conflicts` count from

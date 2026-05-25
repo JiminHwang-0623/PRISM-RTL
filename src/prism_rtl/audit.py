@@ -9,7 +9,12 @@ from typing import Literal
 from pydantic import Field
 
 from prism_rtl.eda.evidence_ledger import evidence_replay_metadata_blockers
-from prism_rtl.experiments.reports import BenchmarkReportIR, benchmark_claim_readiness
+from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.reports import (
+    BenchmarkReportIR,
+    MatrixOutcomeIR,
+    benchmark_claim_readiness,
+)
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
@@ -485,13 +490,95 @@ def _benchmark_link_identity_blockers(
                 if not isinstance(baseline_payload, Mapping):
                     blockers.append(f"{source}: linked direct baseline report lacks metadata.")
                     continue
-                baseline_run_id = _string_or_none(baseline_payload.get("run_id"))
-                if baseline_run_id != outcome.run_id:
+                try:
+                    baseline_result = BaselineResultIR.model_validate(baseline_payload)
+                except Exception as exc:
+                    schema_errors.append(f"{source}: baseline_result.json: {exc}")
+                    continue
+                if baseline_result.run_id != outcome.run_id:
                     blockers.append(
                         f"{source}: linked direct baseline report run_id mismatch: "
-                        f"matrix has {outcome.run_id!r}, metadata has {baseline_run_id!r}."
+                        f"matrix has {outcome.run_id!r}, metadata has "
+                        f"{baseline_result.run_id!r}."
                     )
+                blockers.extend(
+                    f"{source}: direct baseline outcome mismatch: {mismatch}"
+                    for mismatch in _direct_baseline_outcome_mismatches(baseline_result, outcome)
+                )
     return blockers
+
+
+def _direct_baseline_outcome_mismatches(
+    baseline_result: BaselineResultIR, outcome: MatrixOutcomeIR
+) -> list[str]:
+    fields: list[tuple[str, object, object]] = [
+        ("status", baseline_result.status, outcome.status),
+        ("max_gate", baseline_result.max_gate, outcome.max_gate),
+        ("evidence_confidence", baseline_result.evidence_confidence, outcome.evidence_confidence),
+        ("run_id", baseline_result.run_id, outcome.run_id),
+        ("report_path", baseline_result.report_path, outcome.report_path),
+        ("notes", baseline_result.notes, outcome.notes),
+    ]
+    telemetry = outcome.model_telemetry
+    fields.extend(
+        [
+            (
+                "model_telemetry.call_count",
+                baseline_result.model_call_count,
+                telemetry.call_count,
+            ),
+            (
+                "model_telemetry.providers",
+                baseline_result.model_providers,
+                telemetry.providers,
+            ),
+            (
+                "model_telemetry.models",
+                baseline_result.models,
+                telemetry.models,
+            ),
+            (
+                "model_telemetry.prompt_profile_versions",
+                baseline_result.prompt_profile_versions,
+                telemetry.prompt_profile_versions,
+            ),
+            (
+                "model_telemetry.schema_names",
+                baseline_result.schema_names,
+                telemetry.schema_names,
+            ),
+            (
+                "model_telemetry.input_tokens",
+                baseline_result.input_tokens,
+                telemetry.input_tokens,
+            ),
+            (
+                "model_telemetry.output_tokens",
+                baseline_result.output_tokens,
+                telemetry.output_tokens,
+            ),
+            (
+                "model_telemetry.total_tokens",
+                baseline_result.total_tokens,
+                telemetry.total_tokens,
+            ),
+            (
+                "model_telemetry.cached_tokens",
+                baseline_result.cached_tokens,
+                telemetry.cached_tokens,
+            ),
+            (
+                "model_telemetry.request_ids_observed",
+                baseline_result.request_ids_observed,
+                telemetry.request_ids_observed,
+            ),
+        ]
+    )
+    return [
+        f"{name} matrix={actual!r} baseline_result={expected!r}"
+        for name, expected, actual in fields
+        if actual != expected
+    ]
 
 
 def _direct_baseline_evidence_audit(

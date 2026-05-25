@@ -60,6 +60,8 @@ def test_public_readmes_explain_archive_audit_rebase() -> None:
         assert "copy" in readme
         assert "success-matrix row" in readme
         assert "run_id" in readme
+        assert "baseline_result.json" in readme
+        assert "model telemetry" in readme
         assert "tool_evidence.json" in readme
         assert "raw-vs-PRISM" in readme
 

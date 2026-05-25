@@ -798,6 +798,46 @@ def test_cli_audit_benchmark_directory_reports_direct_baseline_run_id_mismatch(
     )
 
 
+def test_cli_audit_benchmark_directory_checks_direct_baseline_result_payload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--provider",
+            "fake",
+            "--tool-flow",
+            "fake",
+            "--run-root",
+            str(tmp_path / "bench"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+    matrix = json.loads(Path(bench_payload["success_matrix_path"]).read_text(encoding="utf-8"))
+    baseline_report_path = Path(matrix["rows"][0]["direct_baseline"]["report_path"])
+    baseline_result_path = baseline_report_path.parent / "baseline_result.json"
+    baseline_result = json.loads(baseline_result_path.read_text(encoding="utf-8"))
+    baseline_result["status"] = "failure"
+    baseline_result_path.write_text(json.dumps(baseline_result, indent=2) + "\n", encoding="utf-8")
+
+    audit_result = main(["audit", bench_payload["run_dir"]])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 1
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is False
+    assert any(
+        "direct baseline outcome mismatch" in blocker for blocker in audit_payload["blockers"]
+    )
+
+
 def test_cli_audit_benchmark_directory_checks_direct_baseline_evidence_hashes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
