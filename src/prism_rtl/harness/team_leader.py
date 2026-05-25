@@ -10,6 +10,7 @@ from typing import Literal, cast
 
 from prism_rtl.agents.microarchitecture_planner import DeterministicMicroarchitecturePlanner
 from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
+from prism_rtl.agents.repair_agent import DeterministicRepairAgent
 from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
 from prism_rtl.config import RunConfig
@@ -21,9 +22,12 @@ from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager
 from prism_rtl.harness.workspace import RunWorkspace
+from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
+from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanSetIR
 from prism_rtl.ir.reasoning import ReasoningArtifactIR
+from prism_rtl.ir.repair import RepairAttemptIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
 from prism_rtl.llm.router import ProviderRouter
@@ -47,6 +51,7 @@ class TeamLeader:
         self.planner = DeterministicMicroarchitecturePlanner()
         self.rtl_generator = DeterministicRTLGenerator()
         self.verification_planner = DeterministicVerificationPlanner()
+        self.repair_agent = DeterministicRepairAgent()
         self.failure_normalizer = FailureNormalizer()
 
     def run(self, task: ProgramTaskIR) -> RunResult:
@@ -271,48 +276,164 @@ class TeamLeader:
                 )
             )
 
-            evidence = tool_adapter.run(
-                run_id=workspace.run_id,
-                candidate_id=plan.candidate_id,
-                rtl=rtl,
-                verification=verification,
-                config=self.config,
-            )
-            failures = [
-                self.failure_normalizer.normalize(item)
-                for item in evidence
-                if item.verdict == "fail"
-            ]
-            evidence_anchors = [
-                ir_anchor(
-                    f"evidence:{item.candidate_id}:{item.gate_level}:{item.log_digest}",
-                    item,
-                    producer="eda_driver",
-                    stage="tool_flow",
-                    semantic_anchor=f"tool_run:{item.log_digest}",
-                )
-                for item in evidence
-            ]
-            tx.commit(
-                ProposalEnvelopeIR(
-                    proposal_id=uuid.uuid4().hex,
+            evidence: list[ToolRunEvidenceIR] = []
+            failures: list[FailureCardIR] = []
+            repair_attempts: list[RepairAttemptIR] = []
+            latest_evidence: list[ToolRunEvidenceIR] = []
+            repair_read_anchors: list[ArtifactAnchorIR] = []
+
+            for attempt_index in range(self.config.max_repairs + 1):
+                latest_evidence = tool_adapter.run(
                     run_id=workspace.run_id,
                     candidate_id=plan.candidate_id,
-                    agent_role="eda_driver",
-                    base_state_hash=run_state.state.state_hash,
-                    read_set=rtl_anchors + verification_anchors,
-                    write_set=evidence_anchors,
-                    intent=ProposalIntentIR(
-                        stage="tool_flow", summary="Record normalized tool evidence."
-                    ),
-                    evidence=evidence,
+                    rtl=rtl,
+                    verification=verification,
+                    config=self.config,
                 )
-            )
+                evidence.extend(latest_evidence)
+                evidence_anchors = [
+                    ir_anchor(
+                        (
+                            f"evidence:{item.candidate_id}:attempt:{attempt_index}:"
+                            f"{item.gate_level}:{item.log_digest}"
+                        ),
+                        item,
+                        producer="eda_driver",
+                        stage="tool_flow",
+                        semantic_anchor=f"tool_run:{item.log_digest}:attempt:{attempt_index}",
+                    )
+                    for item in latest_evidence
+                ]
+                tx.commit(
+                    ProposalEnvelopeIR(
+                        proposal_id=uuid.uuid4().hex,
+                        run_id=workspace.run_id,
+                        candidate_id=plan.candidate_id,
+                        agent_role="eda_driver",
+                        base_state_hash=run_state.state.state_hash,
+                        read_set=[*rtl_anchors, *verification_anchors, *repair_read_anchors],
+                        write_set=evidence_anchors,
+                        intent=ProposalIntentIR(
+                            stage="tool_flow", summary="Record normalized tool evidence."
+                        ),
+                        evidence=latest_evidence,
+                    )
+                )
+
+                attempt_failures = [
+                    self.failure_normalizer.normalize(item)
+                    for item in latest_evidence
+                    if item.verdict == "fail"
+                ]
+                if not attempt_failures:
+                    break
+
+                failures.extend(attempt_failures)
+                failure_anchors = [
+                    ir_anchor(
+                        f"failure:{failure.candidate_id}:attempt:{attempt_index}:{failure.failure_id}",
+                        failure,
+                        producer="failure_router",
+                        stage="repair",
+                        semantic_anchor=(
+                            f"failure:{failure.candidate_id}:{failure.recurrence_signature}"
+                        ),
+                    )
+                    for failure in attempt_failures
+                ]
+                tx.commit(
+                    ProposalEnvelopeIR(
+                        proposal_id=uuid.uuid4().hex,
+                        run_id=workspace.run_id,
+                        candidate_id=plan.candidate_id,
+                        agent_role="failure_router",
+                        base_state_hash=run_state.state.state_hash,
+                        read_set=evidence_anchors,
+                        write_set=failure_anchors,
+                        intent=ProposalIntentIR(
+                            stage="repair",
+                            summary="Record stage-aware failure routing for failed evidence.",
+                        ),
+                        failures=attempt_failures,
+                    )
+                )
+                telemetry.record(
+                    "failure_routed",
+                    {
+                        "candidate_id": plan.candidate_id,
+                        "attempt_index": attempt_index,
+                        "failures": [
+                            failure.model_dump(mode="json") for failure in attempt_failures
+                        ],
+                    },
+                )
+
+                if attempt_index >= self.config.max_repairs:
+                    break
+
+                for failure, failure_anchor in zip(attempt_failures, failure_anchors, strict=True):
+                    repair_key = dispatch_gate.key(
+                        role="repair_agent",
+                        intent=f"{failure.recurrence_signature}:{attempt_index + 1}",
+                        input_hashes={
+                            "failure": failure.stable_hash(),
+                            "attempt": str(attempt_index + 1),
+                        },
+                    )
+                    if not dispatch_gate.reserve(repair_key):
+                        telemetry.record(
+                            "repair_duplicate_skipped",
+                            {
+                                "candidate_id": plan.candidate_id,
+                                "failure_id": failure.failure_id,
+                            },
+                        )
+                        continue
+                    repair_attempt = self.repair_agent.propose_repair(
+                        failure, attempt_index=attempt_index + 1
+                    )
+                    repair_anchor = ir_anchor(
+                        f"repair:{repair_attempt.candidate_id}:{repair_attempt.attempt_id}",
+                        repair_attempt,
+                        producer="repair_agent",
+                        stage="repair",
+                        semantic_anchor=(
+                            f"repair:{repair_attempt.candidate_id}:{failure.recurrence_signature}"
+                        ),
+                    )
+                    tx.commit(
+                        ProposalEnvelopeIR(
+                            proposal_id=uuid.uuid4().hex,
+                            run_id=workspace.run_id,
+                            candidate_id=plan.candidate_id,
+                            agent_role="repair_agent",
+                            base_state_hash=run_state.state.state_hash,
+                            read_set=[failure_anchor],
+                            write_set=[repair_anchor],
+                            intent=ProposalIntentIR(
+                                stage="repair",
+                                summary="Accept bounded repair attempt proposal.",
+                            ),
+                            patch_bundle=PatchBundleIR(
+                                generated_artifacts=[repair_attempt.model_dump(mode="json")]
+                            ),
+                            repair_attempts=[repair_attempt],
+                        )
+                    )
+                    repair_attempts.append(repair_attempt)
+                    repair_read_anchors.append(repair_anchor)
+                    telemetry.record(
+                        "repair_attempt_committed",
+                        repair_attempt.model_dump(mode="json"),
+                    )
+                    dispatch_gate.complete(repair_key)
+
             dispatch_gate.complete(key)
 
             verdict = (
                 "pass"
-                if evidence and all(item.verdict in {"pass", "skip"} for item in evidence)
+                if latest_evidence
+                and all(item.verdict in {"pass", "skip"} for item in latest_evidence)
                 else "fail"
             )
             confidence = (
@@ -332,6 +453,7 @@ class TeamLeader:
                 verification_plan=verification,
                 evidence=evidence,
                 failures=failures,
+                repair_attempts=repair_attempts,
                 review=CandidateReviewIR(
                     candidate_id=plan.candidate_id,
                     verdict=review_verdict,

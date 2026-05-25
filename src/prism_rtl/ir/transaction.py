@@ -7,9 +7,10 @@ from pydantic import Field
 
 from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.base import PrismBaseModel, utc_now
-from prism_rtl.ir.evidence import ToolRunEvidenceIR
+from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR
 from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.ir.repair import RepairAttemptIR
 
 AgentRole = Literal[
     "program_analyzer",
@@ -71,6 +72,8 @@ class ProposalEnvelopeIR(PrismBaseModel):
     program_analysis: ProgramAnalysisIR | None = None
     microarchitecture_plans: list[MicroarchitecturePlanIR] = Field(default_factory=list)
     evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
+    failures: list[FailureCardIR] = Field(default_factory=list)
+    repair_attempts: list[RepairAttemptIR] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -102,6 +105,7 @@ class HarnessStateIR(PrismBaseModel):
     artifacts: list[dict[str, Any]] = Field(default_factory=list)
     evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
     failures: list[dict[str, Any]] = Field(default_factory=list)
+    repairs: list[dict[str, Any]] = Field(default_factory=list)
     rankings: list[dict[str, Any]] = Field(default_factory=list)
     anchors: list[ArtifactAnchorIR] = Field(default_factory=list)
     accepted_proposals: list[str] = Field(default_factory=list)

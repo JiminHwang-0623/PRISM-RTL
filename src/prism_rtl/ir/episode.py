@@ -9,6 +9,7 @@ from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR
 from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.ir.repair import RepairAttemptIR
 from prism_rtl.ir.verification import VerificationPlanIR
 
 
@@ -28,6 +29,7 @@ class CandidateEpisodeIR(PrismBaseModel):
     verification_plan: VerificationPlanIR | None = None
     evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
     failures: list[FailureCardIR] = Field(default_factory=list)
+    repair_attempts: list[RepairAttemptIR] = Field(default_factory=list)
     review: CandidateReviewIR | None = None
 
 

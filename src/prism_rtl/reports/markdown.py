@@ -31,6 +31,23 @@ def render_run_report(
         lines.append(
             f"| `{episode.candidate_id}` | `{verdict}` | `{confidence}` | `{max_gate}` | {notes} |"
         )
+    repairs = [repair for episode in episodes for repair in episode.repair_attempts]
+    if repairs:
+        lines.extend(
+            [
+                "",
+                "## Repair Attempts",
+                "",
+                "| Candidate | Attempt | Blamed stage | Actions |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for repair in repairs:
+            actions = "; ".join(repair.actions)
+            lines.append(
+                f"| `{repair.candidate_id}` | `{repair.attempt_index}` | "
+                f"`{repair.blamed_stage}` | {actions} |"
+            )
     lines.extend(
         [
             "",

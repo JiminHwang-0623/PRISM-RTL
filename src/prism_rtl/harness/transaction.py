@@ -40,6 +40,10 @@ class TransactionManager:
             state.candidate_plans = list(existing.values())
         for evidence in proposal.evidence:
             state.evidence.append(evidence)
+        for failure in proposal.failures:
+            state.failures.append(failure.model_dump(mode="json"))
+        for repair in proposal.repair_attempts:
+            state.repairs.append(repair.model_dump(mode="json"))
         for artifact in proposal.patch_bundle.generated_artifacts:
             state.artifacts.append(artifact)
         state.anchors.extend(proposal.write_set)

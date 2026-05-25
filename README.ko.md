@@ -48,6 +48,10 @@ uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_
 
 API 키나 secret 값은 telemetry에 기록하지 않습니다.
 
+## 아키텍처 메모
+
+Agent는 accepted run state를 직접 바꾸지 않습니다. 실패한 gate는 `FailureCardIR`로 정규화되고, 후보 verdict가 확정되기 전에 `max_repairs` 한도 안에서 bounded repair attempt가 기록됩니다.
+
 ## 검증 명령
 
 ```bash
