@@ -55,12 +55,13 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     ]
 
     assert [call["payload"]["schema_name"] for call in model_calls] == [
-        "ProgramAnalysisIR",
+        "ProgramAnalysisModelOutputIR",
         "MicroarchitecturePlanSetIR",
     ]
     assert {call["payload"]["provider"] for call in model_calls} == {"fake"}
     assert any(
-        reservation["kind"] == "model_call" and reservation["schema_name"] == "ProgramAnalysisIR"
+        reservation["kind"] == "model_call"
+        and reservation["schema_name"] == "ProgramAnalysisModelOutputIR"
         for reservation in dispatch_reservations
     )
     assert any(reservation["kind"] == "tool_run" for reservation in dispatch_reservations)

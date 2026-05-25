@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from prism_rtl.config import RunConfig
 from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.llm.model_outputs import ProgramAnalysisModelOutputIR
 from prism_rtl.llm.router import ProviderRouter
 
 
@@ -23,3 +25,41 @@ def test_fake_provider_returns_validated_schema() -> None:
 
     assert result.parsed == expected
     assert result.usage.total_tokens == 0
+
+
+def test_program_analysis_model_output_round_trips_canonical_source_hashes() -> None:
+    canonical = ProgramAnalysisIR(
+        task_id="gcd",
+        language="python",
+        source_hashes={"examples/gcd/gcd.py": "abc123"},
+        control_flow=["loop until y is zero"],
+    )
+
+    model_output = ProgramAnalysisModelOutputIR.from_program_analysis(canonical)
+    round_tripped = model_output.to_program_analysis()
+
+    assert model_output.source_hashes[0].path == "examples/gcd/gcd.py"
+    assert model_output.source_hashes[0].sha256 == "abc123"
+    assert round_tripped == canonical
+
+
+def test_program_analysis_model_output_schema_has_no_arbitrary_maps() -> None:
+    schema = ProgramAnalysisModelOutputIR.model_json_schema()
+
+    assert _map_like_object_paths(schema) == []
+
+
+def _map_like_object_paths(node: object, path: str = "$") -> list[str]:
+    paths: list[str] = []
+    if isinstance(node, dict):
+        additional = node.get("additionalProperties")
+        is_object = node.get("type") == "object"
+        has_declared_properties = bool(node.get("properties"))
+        if is_object and additional not in (None, False) and not has_declared_properties:
+            paths.append(path)
+        for key, value in node.items():
+            paths.extend(_map_like_object_paths(value, f"{path}.{key}"))
+    elif isinstance(node, list):
+        for index, item in enumerate(node):
+            paths.extend(_map_like_object_paths(item, f"{path}[{index}]"))
+    return paths

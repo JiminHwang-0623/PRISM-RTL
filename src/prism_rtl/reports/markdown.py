@@ -67,8 +67,7 @@ def render_run_report(
             "",
             "## Evidence Scope",
             "",
-            "Fake tool evidence validates harness plumbing only. It is not "
-            "hardware-correctness evidence and must not be used as paper-claimable proof.",
+            *_evidence_scope_lines(episodes),
             "",
             "## Artifacts",
             "",
@@ -94,6 +93,61 @@ def _artifact_paths(artifact: dict[str, object]) -> list[str]:
             if isinstance(entry, dict) and isinstance(entry.get("path"), str):
                 paths.append(entry["path"])
     return paths or ["<unknown>"]
+
+
+def _evidence_scope_lines(episodes: list[CandidateEpisodeIR]) -> list[str]:
+    evidence = [item for episode in episodes for item in episode.evidence]
+    if not evidence:
+        return [
+            "No tool evidence was recorded for this run. Treat the report as planning-only.",
+        ]
+
+    lines: list[str] = []
+    fake_items = [item for item in evidence if item.status == "fake-only"]
+    current_real_items = [
+        item
+        for item in evidence
+        if item.tool_flow != "fake" and item.status in {"current", "paper-claimable"}
+    ]
+    skipped_items = [item for item in evidence if item.status == "skipped"]
+    paper_items = [item for item in evidence if item.status == "paper-claimable"]
+
+    if fake_items:
+        lines.append(
+            "Fake tool evidence validates harness plumbing only. It is not "
+            "hardware-correctness evidence and must not be used as paper-claimable proof."
+        )
+    if current_real_items:
+        scopes = sorted(
+            {f"{item.tool_flow}:{item.tool_name}@{item.gate_level}" for item in current_real_items}
+        )
+        lines.append(
+            "Current non-fake tool evidence is present for "
+            f"{', '.join(f'`{scope}`' for scope in scopes)}."
+        )
+        if not paper_items:
+            lines.append(
+                "Treat claims only up to the reported gate level. Weak open/commercial "
+                "evidence is useful run evidence, but not paper-claimable PPA or timing proof."
+            )
+    if paper_items:
+        paper_scopes = sorted(
+            {f"{item.tool_flow}:{item.tool_name}@{item.gate_level}" for item in paper_items}
+        )
+        lines.append(
+            "Paper-claimable evidence is present for "
+            f"{', '.join(f'`{scope}`' for scope in paper_scopes)}."
+        )
+    if skipped_items:
+        skipped_scopes = sorted(
+            {f"{item.tool_flow}:{item.tool_name}@{item.gate_level}" for item in skipped_items}
+        )
+        lines.append(
+            "Skipped evidence is recorded for "
+            f"{', '.join(f'`{scope}`' for scope in skipped_scopes)}; skipped gates do not "
+            "extend the max verified gate."
+        )
+    return lines
 
 
 def _max_current_gate(evidence: list[ToolRunEvidenceIR]) -> str:

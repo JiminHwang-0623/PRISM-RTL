@@ -37,7 +37,7 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["rows"][0]["prism_result"]["model_telemetry"]["models"] == ["deterministic"]
     assert matrix["rows"][0]["prism_result"]["model_telemetry"]["schema_names"] == [
         "MicroarchitecturePlanSetIR",
-        "ProgramAnalysisIR",
+        "ProgramAnalysisModelOutputIR",
     ]
     assert matrix["rows"][0]["prism_result"]["model_telemetry"]["total_tokens"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]

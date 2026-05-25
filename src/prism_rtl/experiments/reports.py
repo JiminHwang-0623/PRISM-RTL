@@ -238,8 +238,9 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             "## Evidence Scope",
             "",
             "Rows marked `weak_success` are not paper-claimable. They indicate "
-            "fake-only or otherwise weak evidence that is useful for harness plumbing, "
-            "but real claims require provider/model telemetry and verifier-backed EDA evidence.",
+            "fake-only evidence or real-but-limited evidence such as open-source "
+            "simulation without paper-claimable synthesis, equivalence, timing, or PPA gates. "
+            "Use the max gate and model telemetry columns to scope any claim.",
             "",
         ]
     )

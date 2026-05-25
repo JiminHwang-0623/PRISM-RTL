@@ -7,7 +7,13 @@ from prism_rtl.experiments.baselines import BaselineResultIR
 from prism_rtl.experiments.reports import model_telemetry_from_events, success_matrix_row
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
+from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
+from prism_rtl.ir.evidence import ToolRunEvidenceIR
+from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR, PipelineStageIR
+from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.ir.transaction import HarnessStateIR
 from prism_rtl.reports.html import render_html
+from prism_rtl.reports.markdown import render_run_report
 
 
 def test_report_states_fake_evidence_scope(tmp_path: Path) -> None:
@@ -21,6 +27,61 @@ def test_report_states_fake_evidence_scope(tmp_path: Path) -> None:
     assert "<unknown>" not in report
     assert "verify/golden_vectors.json" in report
     assert "verify/tb_prism_gcd.sv" in report
+
+
+def test_report_states_current_non_fake_evidence_scope() -> None:
+    task = load_task("examples/gcd/task.yaml")
+    analysis = ProgramAnalysisIR(task_id="gcd", language="python", source_hashes={})
+    plan = MicroarchitecturePlanIR(
+        candidate_id="gcd-open",
+        task_id="gcd",
+        summary="iterative",
+        pipeline_stages=[
+            PipelineStageIR(stage_id="s0", operations=["mod"], latency_cycles=1),
+        ],
+    )
+    evidence = ToolRunEvidenceIR(
+        run_id="run-open",
+        candidate_id="gcd-open",
+        tool_flow="open",
+        tool_name="vvp",
+        gate_level="sim_gold",
+        command=["vvp", "sim.out"],
+        cwd="/tmp",
+        timeout_seconds=60,
+        return_code=0,
+        verdict="pass",
+        status="current",
+        log_digest="abc123",
+    )
+    state = HarnessStateIR(
+        run_id="run-open",
+        task_id="gcd",
+        task_hash="task-hash",
+        accepted_analysis=analysis,
+    )
+    report = render_run_report(
+        task,
+        state,
+        [
+            CandidateEpisodeIR(
+                run_id="run-open",
+                candidate_id="gcd-open",
+                analysis=analysis,
+                plan=plan,
+                evidence=[evidence],
+                review=CandidateReviewIR(
+                    candidate_id="gcd-open",
+                    verdict="pass",
+                    evidence_confidence="weak",
+                ),
+            )
+        ],
+    )
+
+    assert "Current non-fake tool evidence is present for `open:vvp@sim_gold`." in report
+    assert "Fake tool evidence validates harness plumbing only" not in report
+    assert "not paper-claimable PPA or timing proof" in report
 
 
 def test_html_report_renderer_escapes_and_renders_tables() -> None:

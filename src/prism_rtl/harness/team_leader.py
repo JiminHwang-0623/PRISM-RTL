@@ -34,6 +34,7 @@ from prism_rtl.ir.repair import RepairAttemptIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
 from prism_rtl.ir.verification import VerificationPlanIR
+from prism_rtl.llm.model_outputs import ProgramAnalysisModelOutputIR
 from prism_rtl.llm.prompt_profiles import profile_for
 from prism_rtl.llm.router import ProviderRouter
 from prism_rtl.llm.types import ModelCallResultIR
@@ -120,6 +121,7 @@ class TeamLeader:
                 "fallback_analysis": deterministic_analysis.model_dump(mode="json"),
             },
         )
+        model_analysis = ProgramAnalysisModelOutputIR.from_program_analysis(deterministic_analysis)
         analysis_call = _call_structured_with_gate(
             provider_router,
             dispatch_gate,
@@ -127,11 +129,11 @@ class TeamLeader:
             role="program_analyzer",
             intent=f"{task.task_id}:program_analysis",
             user_payload=analysis_payload,
-            schema=type(deterministic_analysis),
-            fake_value=deterministic_analysis,
+            schema=ProgramAnalysisModelOutputIR,
+            fake_value=model_analysis,
         )
         telemetry.record("model_call", analysis_call.telemetry_payload())
-        analysis = analysis_call.parsed
+        analysis = analysis_call.parsed.to_program_analysis()
         analysis_anchor = ir_anchor(
             "program_analysis",
             analysis,
