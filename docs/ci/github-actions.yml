@@ -47,6 +47,9 @@ jobs:
       - name: Test
         run: uv run pytest
 
+      - name: Build package
+        run: uv build
+
       - name: Smoke CLI
         run: |
           uv run prism --help

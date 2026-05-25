@@ -155,6 +155,7 @@ uv run ruff format .
 uv run ruff check .
 uv run mypy src tests
 uv run pytest
+uv build
 ```
 
 공개 문서와 예제는 fresh clone 사용자가 이해하고 실행할 수 있는 수준으로 유지합니다. private 계획, raw run tree, EDA 로그, secret, 외부 benchmark checkout은 Git에 넣지 않습니다.

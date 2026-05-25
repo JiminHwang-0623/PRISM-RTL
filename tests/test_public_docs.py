@@ -33,3 +33,9 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
 
     for fragment in expected_fragments:
         assert fragment in readme
+
+
+def test_public_readmes_include_package_build_gate() -> None:
+    for path in (Path("README.md"), Path("README.ko.md")):
+        readme = path.read_text(encoding="utf-8")
+        assert "uv build" in readme

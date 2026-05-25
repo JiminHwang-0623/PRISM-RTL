@@ -267,6 +267,7 @@ uv run ruff format .
 uv run ruff check .
 uv run mypy src tests
 uv run pytest
+uv build
 ```
 
 Public docs and examples should be understandable from a fresh clone. Keep private planning notes, raw run trees, EDA logs, secrets, and external benchmark repositories out of Git.
