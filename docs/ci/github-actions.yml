@@ -62,6 +62,7 @@ jobs:
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" --version
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" audit --help
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" models
+          "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" inspect examples/gcd/task.yaml
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" dry-call --provider fake
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" providers
           "$RUNNER_TEMP/prism-wheel-smoke/bin/prism" tools
@@ -76,6 +77,7 @@ jobs:
           uv run prism --help
           uv run prism --version
           uv run prism models
+          uv run prism inspect examples/gcd/task.yaml
           uv run prism dry-call --provider fake
           uv run prism providers
           uv run prism tools

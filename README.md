@@ -135,9 +135,10 @@ executed smoke check fails,
 clone without API keys, external benchmark checkouts, commercial EDA licenses,
 local model endpoints, or vendored external benchmark sources. It includes
 model-hint and fake provider dry-call checks, scoped command-group help for
-`providers`, `tools`, `bench`, `memory`, and `evolve`, plus `audit --help`, so
-provider routing, nested CLI entry points, and the artifact-audit surface stay
-discoverable. Dependency installation may still download Python packages when
+`providers`, `tools`, `bench`, `memory`, and `evolve`, plus task-manifest
+inspection and `audit --help`, so provider routing, nested CLI entry points,
+example schema loading, and the artifact-audit surface stay discoverable.
+Dependency installation may still download Python packages when
 the local `uv` cache is empty. These checks use fake evidence only; they prove
 clone usability and artifact integrity, not hardware-correctness or paper-claim evidence. The
 `research_claim_readiness` object keeps that boundary explicit. It reports
@@ -365,6 +366,7 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism --version
 /tmp/prism-wheel-smoke/bin/prism audit --help
 /tmp/prism-wheel-smoke/bin/prism models
+/tmp/prism-wheel-smoke/bin/prism inspect examples/gcd/task.yaml
 /tmp/prism-wheel-smoke/bin/prism dry-call --provider fake
 /tmp/prism-wheel-smoke/bin/prism providers
 /tmp/prism-wheel-smoke/bin/prism tools

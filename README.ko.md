@@ -117,8 +117,9 @@ commercial EDA license, local model endpoint, vendored external benchmark source
 없이 fresh clone에서 동작해야 하는 명령 목록입니다. 또한 model hint와 fake
 provider dry-call check, `providers`, `tools`, `bench`, `memory`, `evolve`의
 scoped command-group help를 포함해 provider routing과 nested CLI entry point가
-계속 discoverable하도록 고정하고, `audit --help`도 포함해 artifact-audit surface를
-확인합니다. 다만 local `uv` cache가 비어
+계속 discoverable하도록 고정하고, task-manifest inspection과 `audit --help`도
+포함해 example schema loading 및 artifact-audit surface를 확인합니다. 다만 local
+`uv` cache가 비어
 있으면 dependency installation 과정에서 Python package를 다운로드할 수 있습니다.
 이 검사는 fake evidence만 사용합니다. 즉 clone 사용성과 artifact integrity를
 증명하지만 hardware correctness나 paper claim 증거는 아닙니다.
@@ -251,6 +252,7 @@ uv pip install --python /tmp/prism-wheel-smoke/bin/python "$WHEEL"
 /tmp/prism-wheel-smoke/bin/prism --version
 /tmp/prism-wheel-smoke/bin/prism audit --help
 /tmp/prism-wheel-smoke/bin/prism models
+/tmp/prism-wheel-smoke/bin/prism inspect examples/gcd/task.yaml
 /tmp/prism-wheel-smoke/bin/prism dry-call --provider fake
 /tmp/prism-wheel-smoke/bin/prism providers
 /tmp/prism-wheel-smoke/bin/prism tools
