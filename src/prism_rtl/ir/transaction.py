@@ -43,6 +43,7 @@ class ProposalIntentIR(PrismBaseModel):
         "rtl_generation",
         "verification_plan",
         "tool_flow",
+        "reasoning",
         "repair",
         "ranking",
         "memory",

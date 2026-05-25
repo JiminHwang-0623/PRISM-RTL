@@ -15,3 +15,6 @@ def test_report_states_fake_evidence_scope(tmp_path: Path) -> None:
         report = handle.read()
 
     assert "Fake tool evidence validates harness plumbing only" in report
+    assert "<unknown>" not in report
+    assert "verify/golden_vectors.json" in report
+    assert "verify/tb_prism_gcd.sv" in report

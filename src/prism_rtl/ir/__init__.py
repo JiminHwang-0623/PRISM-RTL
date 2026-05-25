@@ -3,6 +3,7 @@ from prism_rtl.ir.artifacts import ArtifactReferenceIR, RTLArtifactIR
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR, MicroarchitecturePlanSetIR
 from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.ir.reasoning import ReasoningArtifactIR
 from prism_rtl.ir.task import HardwareContractIR, ProgramTaskIR, ReferenceProgramIR
 from prism_rtl.ir.transaction import HarnessStateIR, ProposalEnvelopeIR, WorkOrderIR
 from prism_rtl.ir.verification import VerificationPlanIR
@@ -19,6 +20,7 @@ __all__ = [
     "ProgramTaskIR",
     "ProposalEnvelopeIR",
     "RTLArtifactIR",
+    "ReasoningArtifactIR",
     "ReferenceProgramIR",
     "ToolRunEvidenceIR",
     "VerificationPlanIR",

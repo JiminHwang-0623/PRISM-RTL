@@ -44,6 +44,22 @@ def render_run_report(
         ]
     )
     for artifact in state.artifacts:
-        path = artifact.get("path") or artifact.get("files", [{}])[0].get("path", "<unknown>")
-        lines.append(f"- `{path}`")
+        for path in _artifact_paths(artifact):
+            lines.append(f"- `{path}`")
     return "\n".join(lines) + "\n"
+
+
+def _artifact_paths(artifact: dict[str, object]) -> list[str]:
+    direct_path = artifact.get("path")
+    if isinstance(direct_path, str):
+        return [direct_path]
+
+    paths: list[str] = []
+    for key in ("files", "testbenches", "assertions"):
+        entries = artifact.get(key)
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str):
+                paths.append(entry["path"])
+    return paths or ["<unknown>"]

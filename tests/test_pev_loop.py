@@ -22,6 +22,16 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert (run_dir / "telemetry.jsonl").exists()
     episode = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
     assert episode["candidates"]
+    telemetry_lines = [
+        json.loads(line)
+        for line in (run_dir / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    reasoning_checks = [
+        line["payload"] for line in telemetry_lines if line["event"] == "reasoning_artifact_check"
+    ]
+    assert reasoning_checks
+    assert {check["ok"] for check in reasoning_checks if "ok" in check} == {True}
+    assert any("dependence_check" in check["artifact_id"] for check in reasoning_checks)
 
 
 def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) -> None:

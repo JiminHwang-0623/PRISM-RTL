@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+import subprocess
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
@@ -20,9 +23,11 @@ from prism_rtl.harness.transaction import TransactionManager
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.episode import CandidateEpisodeIR, CandidateReviewIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanSetIR
+from prism_rtl.ir.reasoning import ReasoningArtifactIR
 from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.ir.transaction import PatchBundleIR, ProposalEnvelopeIR, ProposalIntentIR
 from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.reasoning.templates import write_reasoning_artifacts
 from prism_rtl.reports.markdown import render_run_report
 
 
@@ -174,6 +179,43 @@ class TeamLeader:
                 telemetry.record("dispatch_duplicate_skipped", {"candidate_id": plan.candidate_id})
                 continue
 
+            reasoning_artifacts = write_reasoning_artifacts(
+                task=task,
+                analysis=analysis,
+                plan=plan,
+                workspace=workspace,
+            )
+            reasoning_anchors = [
+                file_anchor(
+                    path=Path(artifact.path),
+                    producer="reasoning_templates",
+                    stage=artifact.stage,
+                    semantic_anchor=f"reasoning:{artifact.artifact_id}",
+                )
+                for artifact in reasoning_artifacts
+            ]
+            _run_reasoning_checks(reasoning_artifacts, telemetry)
+            tx.commit(
+                ProposalEnvelopeIR(
+                    proposal_id=uuid.uuid4().hex,
+                    run_id=workspace.run_id,
+                    candidate_id=plan.candidate_id,
+                    agent_role="reviewer",
+                    base_state_hash=run_state.state.state_hash,
+                    read_set=[analysis_anchor, plan_anchor],
+                    write_set=reasoning_anchors,
+                    intent=ProposalIntentIR(
+                        stage="reasoning",
+                        summary="Accept executable reasoning artifact checks.",
+                    ),
+                    patch_bundle=PatchBundleIR(
+                        generated_artifacts=[
+                            artifact.model_dump(mode="json") for artifact in reasoning_artifacts
+                        ]
+                    ),
+                )
+            )
+
             rtl = self.rtl_generator.generate(task, plan, workspace)
             rtl_anchors = [
                 file_anchor(
@@ -191,7 +233,7 @@ class TeamLeader:
                     candidate_id=plan.candidate_id,
                     agent_role="rtl_generator",
                     base_state_hash=run_state.state.state_hash,
-                    read_set=[analysis_anchor, plan_anchor],
+                    read_set=[analysis_anchor, plan_anchor, *reasoning_anchors],
                     write_set=rtl_anchors,
                     intent=ProposalIntentIR(
                         stage="rtl_generation", summary="Accept isolated generated RTL artifacts."
@@ -350,3 +392,58 @@ def _source_snippets(task: ProgramTaskIR) -> dict[str, str]:
         if path.exists():
             snippets[source] = path.read_text(encoding="utf-8")[:8000]
     return snippets
+
+
+def _run_reasoning_checks(
+    artifacts: Sequence[ReasoningArtifactIR], telemetry: TelemetrySink
+) -> None:
+    for artifact in artifacts:
+        if not artifact.executable_command:
+            continue
+        completed = subprocess.run(
+            artifact.executable_command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        parsed_stdout = _parse_reasoning_stdout(completed.stdout)
+        record_payload: dict[str, object] = {
+            "artifact_id": artifact.artifact_id,
+            "path": artifact.path,
+            "return_code": completed.returncode,
+            "stdout": completed.stdout.strip()[:1000],
+            "stderr": completed.stderr.strip()[:1000],
+        }
+        if isinstance(parsed_stdout, dict) and "ok" in parsed_stdout:
+            record_payload["ok"] = parsed_stdout["ok"]
+        telemetry.record(
+            "reasoning_artifact_check",
+            record_payload,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(
+                f"Reasoning artifact {artifact.artifact_id} failed with "
+                f"return code {completed.returncode}"
+            )
+        if _expects_json(artifact) and not isinstance(parsed_stdout, dict):
+            raise RuntimeError(
+                f"Reasoning artifact {artifact.artifact_id} did not emit a JSON object"
+            )
+        if isinstance(parsed_stdout, dict) and parsed_stdout.get("ok") is False:
+            raise RuntimeError(f"Reasoning artifact {artifact.artifact_id} reported ok=false")
+
+
+def _parse_reasoning_stdout(stdout: str) -> object | None:
+    stripped = stdout.strip()
+    if not stripped:
+        return None
+    try:
+        parsed: object = json.loads(stripped.splitlines()[-1])
+        return parsed
+    except json.JSONDecodeError:
+        return None
+
+
+def _expects_json(artifact: ReasoningArtifactIR) -> bool:
+    return any(output.lower() == "json" for output in artifact.expected_outputs)
