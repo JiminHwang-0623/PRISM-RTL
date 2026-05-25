@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from pydantic import Field
@@ -19,6 +20,15 @@ from prism_rtl.ir.evidence import (
     ToolRunEvidenceIR,
 )
 from prism_rtl.ir.verification import VerificationPlanIR
+
+MetricValue = int | float | str
+_NUMBER_RE = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+_AREA_REPORT_PATTERNS = {
+    "total_cell_area": re.compile(rf"\bTotal\s+cell\s+area:\s*({_NUMBER_RE})\b", re.I),
+    "combinational_area": re.compile(rf"\bCombinational\s+area:\s*({_NUMBER_RE})\b", re.I),
+    "noncombinational_area": re.compile(rf"\bNoncombinational\s+area:\s*({_NUMBER_RE})\b", re.I),
+}
+_TIMING_SLACK_RE = re.compile(rf"\bslack\s*(?:\([^)]+\))?\s+({_NUMBER_RE})\b", re.I)
 
 
 class EDAToolSpecIR(PrismBaseModel):
@@ -228,6 +238,9 @@ class CommercialToolAdapter(ToolAdapter):
                         )
                     )
                     continue
+                netlist_path = _synthesis_netlist_path(rtl, log_dir)
+                area_report_path = _synthesis_area_report_path(rtl, log_dir)
+                timing_report_path = _synthesis_timing_report_path(rtl, log_dir)
                 evidence.append(
                     _run_tool_command(
                         spec=spec,
@@ -238,10 +251,18 @@ class CommercialToolAdapter(ToolAdapter):
                         log_dir=log_dir,
                         config=config,
                         extra_output_paths=[
-                            _synthesis_netlist_path(rtl, log_dir),
-                            _synthesis_area_report_path(rtl, log_dir),
-                            _synthesis_timing_report_path(rtl, log_dir),
+                            netlist_path,
+                            area_report_path,
+                            timing_report_path,
                         ],
+                        extra_metrics={
+                            "script_path": script_path.as_posix(),
+                            "synth_netlist_path": netlist_path.as_posix(),
+                            "area_report_path": area_report_path.as_posix(),
+                            "timing_report_path": timing_report_path.as_posix(),
+                            "target_library_configured": "true",
+                        },
+                        metric_report_paths=[area_report_path, timing_report_path],
                     )
                 )
                 continue
@@ -390,6 +411,7 @@ class CommercialToolAdapter(ToolAdapter):
                         )
                     )
                     continue
+                timing_report_path = _primetime_timing_report_path(rtl, log_dir)
                 evidence.append(
                     _run_tool_command(
                         spec=spec,
@@ -399,7 +421,16 @@ class CommercialToolAdapter(ToolAdapter):
                         input_hashes=pt_input_hashes,
                         log_dir=log_dir,
                         config=config,
-                        extra_output_paths=[_primetime_timing_report_path(rtl, log_dir)],
+                        extra_output_paths=[timing_report_path],
+                        extra_metrics={
+                            **_scripted_backend_metrics(
+                                script_path=script_path,
+                                netlist_path=netlist_path,
+                            ),
+                            "target_library_configured": "true",
+                            "timing_report_path": timing_report_path.as_posix(),
+                        },
+                        metric_report_paths=[timing_report_path],
                     )
                 )
                 continue
@@ -717,7 +748,7 @@ def _missing_tool_evidence(
     input_hashes: dict[str, str],
     config: RunConfig,
     command: list[str] | None = None,
-    extra_metrics: dict[str, str] | None = None,
+    extra_metrics: Mapping[str, MetricValue] | None = None,
 ) -> ToolRunEvidenceIR:
     found = None
     verdict, status, return_code, summary = _detection_outcome(
@@ -826,7 +857,7 @@ def _missing_backend_prerequisite_evidence(
     netlist_path: Path,
     missing_metric: str,
     summary: str,
-    extra_metrics: dict[str, str] | None = None,
+    extra_metrics: Mapping[str, MetricValue] | None = None,
 ) -> ToolRunEvidenceIR:
     verdict: EvidenceVerdict = "skip" if config.allow_skip_missing_tools else "fail"
     status: EvidenceStatus = "skipped" if config.allow_skip_missing_tools else "current"
@@ -937,6 +968,8 @@ def _run_tool_command(
     log_dir: Path,
     config: RunConfig,
     extra_output_paths: Sequence[Path] | None = None,
+    extra_metrics: Mapping[str, MetricValue] | None = None,
+    metric_report_paths: Sequence[Path] | None = None,
 ) -> ToolRunEvidenceIR:
     started_at = utc_now()
     stdout = ""
@@ -984,6 +1017,16 @@ def _run_tool_command(
     for output_path in extra_output_paths or []:
         if output_path.exists():
             output_hashes[output_path.as_posix()] = sha256_file(output_path)
+    metrics: dict[str, MetricValue] = {
+        "available": "true",
+        "claim_scope": spec.claim_scope,
+        "stdout_bytes": str(len(stdout.encode("utf-8"))),
+        "stderr_bytes": str(len(stderr.encode("utf-8"))),
+    }
+    metrics.update(extra_metrics or {})
+    for report_path in metric_report_paths or []:
+        if report_path.exists():
+            metrics.update(_report_metrics(report_path))
     verdict: EvidenceVerdict = "pass" if return_code == 0 else "fail"
     status: EvidenceStatus = "current"
     summary = None
@@ -1015,12 +1058,7 @@ def _run_tool_command(
         completed_at=completed_at,
         input_artifact_hashes=input_hashes,
         output_artifact_hashes=output_hashes,
-        metrics={
-            "available": "true",
-            "claim_scope": spec.claim_scope,
-            "stdout_bytes": str(len(stdout.encode("utf-8"))),
-            "stderr_bytes": str(len(stderr.encode("utf-8"))),
-        },
+        metrics=metrics,
         log_digest=sha256_file(log_path),
         failure_summary=summary,
     )
@@ -1087,6 +1125,26 @@ def _command_output_after_flag(command: list[str], flag: str) -> Path | None:
     if output_index >= len(command):
         return None
     return Path(command[output_index])
+
+
+def _report_metrics(report_path: Path) -> dict[str, MetricValue]:
+    try:
+        content = report_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return {}
+
+    metrics: dict[str, MetricValue] = {}
+    for metric_name, pattern in _AREA_REPORT_PATTERNS.items():
+        match = pattern.search(content)
+        if match is not None:
+            metrics[metric_name] = float(match.group(1))
+
+    slack_values = [float(match.group(1)) for match in _TIMING_SLACK_RE.finditer(content)]
+    if slack_values:
+        worst_slack = min(slack_values)
+        metrics["worst_slack"] = worst_slack
+        metrics["timing_met"] = _bool_metric(worst_slack >= 0.0)
+    return metrics
 
 
 def _commercial_vcs_sim_spec() -> EDAToolSpecIR:

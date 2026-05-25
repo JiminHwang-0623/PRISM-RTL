@@ -73,7 +73,7 @@ Use `--dry-run` when you want deterministic local behavior without model calls. 
 Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
-- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available. It also generates Design Compiler, Formality, and PrimeTime scripts. Set `PRISM_SYNTH_TARGET_LIBRARY` or pass `--synthesis-target-library` to execute `dc_shell` synthesis; Formality and PrimeTime execute after a synthesized netlist exists, otherwise their scripts are hashed and recorded as skipped prerequisite evidence.
+- `commercial`: serious deployment path; runs Synopsys VCS compile plus the generated simulation binary when `vcs` is available. It also generates Design Compiler, Formality, and PrimeTime scripts. Set `PRISM_SYNTH_TARGET_LIBRARY` or pass `--synthesis-target-library` to execute `dc_shell` synthesis; Formality and PrimeTime execute after a synthesized netlist exists, otherwise their scripts are hashed and recorded as skipped prerequisite evidence. When DC/PT reports are present, PRISM hashes them and records selected metrics such as total cell area, worst slack, and timing pass/fail.
 - `open`: optional convenience path; runs Verilator lint, Icarus compile, `vvp` self-checking golden simulation, and Yosys synthesis gates when available, while recording skipped evidence when tools are unavailable.
 
 ```bash

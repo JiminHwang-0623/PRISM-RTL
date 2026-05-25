@@ -243,6 +243,12 @@ def test_commercial_tool_flow_executes_dc_shell_when_target_library_is_configure
         )
         netlist_path = netlist_line.split()[-1].strip("{}")
         Path(netlist_path).write_text("module synthesized; endmodule\n", encoding="utf-8")
+        area_line = next(line for line in content.splitlines() if "report_area" in line)
+        timing_line = next(line for line in content.splitlines() if "report_timing" in line)
+        area_report_path = area_line.split()[-1].strip("{}")
+        timing_report_path = timing_line.split()[-1].strip("{}")
+        Path(area_report_path).write_text("Total cell area: 123.45\n", encoding="utf-8")
+        Path(timing_report_path).write_text("slack (MET) 0.37\n", encoding="utf-8")
         return subprocess.CompletedProcess(command, 0, "ok", "")
 
     monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
@@ -267,6 +273,14 @@ def test_commercial_tool_flow_executes_dc_shell_when_target_library_is_configure
     assert evidence[0].status == "current"
     assert any(path.endswith("-dc-synth.tcl") for path in evidence[0].input_artifact_hashes)
     assert any(path.endswith("-synth.v") for path in evidence[0].output_artifact_hashes)
+    assert any(path.endswith("-dc-area.rpt") for path in evidence[0].output_artifact_hashes)
+    assert any(path.endswith("-dc-timing.rpt") for path in evidence[0].output_artifact_hashes)
+    assert str(evidence[0].metrics["synth_netlist_path"]).endswith("-synth.v")
+    assert str(evidence[0].metrics["area_report_path"]).endswith("-dc-area.rpt")
+    assert str(evidence[0].metrics["timing_report_path"]).endswith("-dc-timing.rpt")
+    assert evidence[0].metrics["total_cell_area"] == 123.45
+    assert evidence[0].metrics["worst_slack"] == 0.37
+    assert evidence[0].metrics["timing_met"] == "true"
     assert calls == [evidence[0].command]
 
 
@@ -299,6 +313,12 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
             )
             netlist_path = netlist_line.split()[-1].strip("{}")
             Path(netlist_path).write_text("module synthesized; endmodule\n", encoding="utf-8")
+            area_line = next(line for line in content.splitlines() if "report_area" in line)
+            timing_line = next(line for line in content.splitlines() if "report_timing" in line)
+            area_report_path = area_line.split()[-1].strip("{}")
+            timing_report_path = timing_line.split()[-1].strip("{}")
+            Path(area_report_path).write_text("Total cell area: 64.0\n", encoding="utf-8")
+            Path(timing_report_path).write_text("slack (MET) 0.55\n", encoding="utf-8")
         elif command[0] == "fm_shell":
             assert "set reference_files" in content
             assert "set implementation_file" in content
@@ -312,7 +332,10 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
             assert "set target_library" in content
             report_line = next(line for line in content.splitlines() if "report_timing" in line)
             report_path = report_line.split()[-1].strip("{}")
-            Path(report_path).write_text("data arrival time 1.0\n", encoding="utf-8")
+            Path(report_path).write_text(
+                "data arrival time 1.0\nslack (VIOLATED) -0.12\n",
+                encoding="utf-8",
+            )
         return subprocess.CompletedProcess(command, 0, "ok", "")
 
     monkeypatch.setattr("prism_rtl.eda.tool_runner.subprocess.run", fake_run)
@@ -344,6 +367,15 @@ def test_commercial_tool_flow_executes_fm_and_pt_after_dc_synthesis(
     assert by_tool["pt_shell"].gate_level == "timing"
     assert by_tool["pt_shell"].verdict == "pass"
     assert by_tool["pt_shell"].status == "current"
+    assert str(by_tool["dc_shell"].metrics["synth_netlist_path"]).endswith("-synth.v")
+    assert str(by_tool["dc_shell"].metrics["area_report_path"]).endswith("-dc-area.rpt")
+    assert str(by_tool["dc_shell"].metrics["timing_report_path"]).endswith("-dc-timing.rpt")
+    assert by_tool["dc_shell"].metrics["total_cell_area"] == 64.0
+    assert by_tool["dc_shell"].metrics["worst_slack"] == 0.55
+    assert by_tool["dc_shell"].metrics["timing_met"] == "true"
+    assert str(by_tool["pt_shell"].metrics["timing_report_path"]).endswith("-pt-timing.rpt")
+    assert by_tool["pt_shell"].metrics["worst_slack"] == -0.12
+    assert by_tool["pt_shell"].metrics["timing_met"] == "false"
     assert any(
         path.endswith("-fm-equivalence.tcl") for path in by_tool["fm_shell"].input_artifact_hashes
     )
