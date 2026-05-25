@@ -91,6 +91,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-secret")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic-secret")
     monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:8000/v1")
+    monkeypatch.delenv("PRISM_SYNTH_TARGET_LIBRARY", raising=False)
 
     result = main(["doctor"])
 
@@ -111,6 +112,20 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert payload["required_path_summary"]["missing"] == 0
     assert required_paths["LICENSE"]["present"] is True
     assert required_paths["docs/ci/github-actions.yml"]["present"] is True
+    assert payload["research_claim_readiness"]["paper_claimable"] is False
+    assert payload["research_claim_readiness"]["ready_to_collect_paper_evidence"] is False
+    assert payload["research_claim_readiness"]["real_provider_ready"] is True
+    assert payload["research_claim_readiness"]["benchmark_manifests_ready"] is True
+    assert payload["research_claim_readiness"]["commercial_backend_configured"] is False
+    assert payload["research_claim_readiness"]["workflow_ci_ready"] is False
+    assert any(
+        "PRISM_SYNTH_TARGET_LIBRARY" in blocker
+        for blocker in payload["research_claim_readiness"]["blockers"]
+    )
+    assert any(
+        "claim_readiness.paper_claimable" in blocker
+        for blocker in payload["research_claim_readiness"]["blockers"]
+    )
     assert payload["tool_smoke"]["readiness"] == "ready"
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
     assert ["uv", "run", "prism", "--version"] in payload["no_secret_smoke_commands"]

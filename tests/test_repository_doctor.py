@@ -71,6 +71,47 @@ def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
         assert ["uv", "run", "prism", command_group] in report.no_secret_smoke_commands
 
 
+def test_repository_doctor_reports_research_claim_readiness_blockers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("PRISM_LOCAL_BASE_URL", raising=False)
+    monkeypatch.delenv("PRISM_SYNTH_TARGET_LIBRARY", raising=False)
+
+    report = repository_doctor_report()
+    readiness = report.research_claim_readiness
+    blockers = "\n".join(readiness.blockers)
+    required_evidence = "\n".join(readiness.required_evidence)
+
+    assert readiness.paper_claimable is False
+    assert readiness.ready_to_collect_paper_evidence is False
+    assert readiness.real_provider_ready is False
+    assert readiness.benchmark_manifests_ready is True
+    assert readiness.commercial_backend_configured is False
+    assert readiness.workflow_ci_ready is False
+    assert "OPENAI_API_KEY" in blockers
+    assert "ANTHROPIC_API_KEY" in blockers
+    assert "PRISM_LOCAL_BASE_URL" in blockers
+    assert "PRISM_SYNTH_TARGET_LIBRARY" in blockers
+    assert ".github/workflows/ci.yml" in blockers
+    assert "claim_readiness.paper_claimable" in blockers
+    assert "professor_seed" in required_evidence
+    assert "direct/raw baseline" in required_evidence
+
+
+def test_repository_doctor_redacts_commercial_library_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRISM_SYNTH_TARGET_LIBRARY", "/private/pdk/slow.db")
+
+    report = repository_doctor_report()
+    payload = report.model_dump_json()
+
+    assert report.research_claim_readiness.commercial_backend_configured is True
+    assert "/private/pdk/slow.db" not in payload
+
+
 def test_repository_doctor_reports_redacted_support_context() -> None:
     report = repository_doctor_report()
 

@@ -116,6 +116,13 @@ point가 계속 discoverable하도록 고정합니다. 다만 local `uv` cache�
 있으면 dependency installation 과정에서 Python package를 다운로드할 수 있습니다.
 이 검사는 fake evidence만 사용합니다. 즉 clone 사용성과 artifact integrity를
 증명하지만 hardware correctness나 paper claim 증거는 아닙니다.
+`research_claim_readiness` 객체는 이 경계를 별도로 고정합니다. non-fake
+provider 설정 여부, `professor_seed` benchmark manifest 존재 여부,
+commercial backend evidence를 위한 `PRISM_SYNTH_TARGET_LIBRARY` 설정 여부,
+tracked `.github/workflows/ci.yml` 존재 여부를 보고합니다. 또한 direct/raw
+baseline과 `claim_readiness.paper_claimable` 값이 `true`인 audited benchmark
+matrix처럼 아직 필요한 paper evidence를 나열하되, secret, local endpoint URL,
+commercial library path는 출력하지 않습니다.
 `no_secret_quality_commands` 필드는 `docs/ci/github-actions.yml`이 반영하는 전체
 local quality/package-install gate 목록이며, built wheel console-script smoke까지
 포함합니다.

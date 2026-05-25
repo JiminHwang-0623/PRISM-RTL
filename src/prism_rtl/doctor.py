@@ -133,6 +133,22 @@ NO_SECRET_QUALITY_COMMANDS: tuple[str, ...] = (
     "/tmp/prism-wheel-smoke/bin/prism doctor",
 )
 
+RESEARCH_BENCHMARK_PATHS = (
+    "benchmarks/sources.yaml",
+    "benchmarks/lock.yaml",
+    "benchmarks/manifests/professor_seed.yaml",
+)
+
+RESEARCH_REQUIRED_EVIDENCE = (
+    "non-fake provider readiness for OpenAI, Anthropic, or a local OpenAI-compatible endpoint",
+    "professor_seed benchmark run audited with claim_readiness.paper_claimable=true",
+    "direct/raw baseline attempted with a non-fake provider for the same benchmark matrix",
+    "commercial backend evidence with PRISM_SYNTH_TARGET_LIBRARY configured at or beyond "
+    "the synthesis gate",
+    "public CI workflow installed as .github/workflows/ci.yml, or the documented recipe "
+    "copied when workflow-scope credentials are available",
+)
+
 
 class RepositoryPathCheckIR(PrismBaseModel):
     path: str
@@ -171,6 +187,17 @@ class SupportContextIR(PrismBaseModel):
     git: GitSupportContextIR
 
 
+class ResearchClaimReadinessIR(PrismBaseModel):
+    paper_claimable: bool
+    ready_to_collect_paper_evidence: bool
+    real_provider_ready: bool
+    benchmark_manifests_ready: bool
+    commercial_backend_configured: bool
+    workflow_ci_ready: bool
+    required_evidence: list[str] = Field(default_factory=list)
+    blockers: list[str] = Field(default_factory=list)
+
+
 class RepositoryDoctorReportIR(PrismBaseModel):
     readiness: RepositoryReadiness
     clone_smoke_ready: bool
@@ -179,6 +206,7 @@ class RepositoryDoctorReportIR(PrismBaseModel):
     required_path_summary: dict[str, int]
     provider_report: ProviderDoctorReportIR
     tool_smoke: ToolSmokeReadinessIR
+    research_claim_readiness: ResearchClaimReadinessIR
     no_secret_smoke_commands: list[list[str]]
     no_secret_quality_commands: list[str]
     smoke_summary: dict[str, int]
@@ -199,6 +227,7 @@ def repository_doctor_report(
     path_counts = Counter("present" if item.present else "missing" for item in required_paths)
     provider_report = provider_doctor_report()
     tool_smoke = _fake_tool_smoke()
+    research_claim_readiness = _research_claim_readiness(root_path, provider_report)
     smoke_checks = (
         _run_smoke_checks(root_path=root_path, run_root=Path(run_root)) if run_smoke else []
     )
@@ -225,6 +254,7 @@ def repository_doctor_report(
         },
         provider_report=provider_report,
         tool_smoke=tool_smoke,
+        research_claim_readiness=research_claim_readiness,
         no_secret_smoke_commands=[list(command) for command in NO_SECRET_SMOKE_COMMANDS],
         no_secret_quality_commands=list(NO_SECRET_QUALITY_COMMANDS),
         smoke_summary=smoke_summary,
@@ -680,6 +710,65 @@ def _run_audit_smoke(name: str, producer: SmokeCheckIR) -> SmokeCheckIR:
 
 def _provider_ready(report: ProviderDoctorReportIR, provider: str) -> bool:
     return any(row.provider == provider and row.readiness == "ready" for row in report.providers)
+
+
+def _research_claim_readiness(
+    root_path: Path, provider_report: ProviderDoctorReportIR
+) -> ResearchClaimReadinessIR:
+    real_provider_ready = any(
+        row.provider in {"openai", "anthropic", "local"} and row.readiness == "ready"
+        for row in provider_report.providers
+    )
+    benchmark_manifests_ready = all(
+        (root_path / path).exists() for path in RESEARCH_BENCHMARK_PATHS
+    )
+    commercial_backend_configured = bool(
+        RunConfig.from_env(tool_flow="commercial").synthesis_target_library
+    )
+    workflow_ci_ready = (root_path / ".github/workflows/ci.yml").exists()
+
+    blockers: list[str] = []
+    if not real_provider_ready:
+        blockers.append(
+            "configure OPENAI_API_KEY, ANTHROPIC_API_KEY, or PRISM_LOCAL_BASE_URL before "
+            "live model and direct/raw baseline evidence"
+        )
+    if not benchmark_manifests_ready:
+        blockers.append(
+            "restore benchmarks/sources.yaml, benchmarks/lock.yaml, and "
+            "benchmarks/manifests/professor_seed.yaml before research benchmark runs"
+        )
+    if not commercial_backend_configured:
+        blockers.append(
+            "set PRISM_SYNTH_TARGET_LIBRARY before treating commercial "
+            "DC/Formality/PrimeTime evidence as paper-claimable"
+        )
+    if not workflow_ci_ready:
+        blockers.append(
+            "install docs/ci/github-actions.yml as .github/workflows/ci.yml when "
+            "workflow-scope GitHub credentials are available"
+        )
+    blockers.append(
+        "audit a professor_seed benchmark run whose claim_readiness.paper_claimable is "
+        "true before making paper claims"
+    )
+
+    ready_to_collect_paper_evidence = (
+        real_provider_ready
+        and benchmark_manifests_ready
+        and commercial_backend_configured
+        and workflow_ci_ready
+    )
+    return ResearchClaimReadinessIR(
+        paper_claimable=False,
+        ready_to_collect_paper_evidence=ready_to_collect_paper_evidence,
+        real_provider_ready=real_provider_ready,
+        benchmark_manifests_ready=benchmark_manifests_ready,
+        commercial_backend_configured=commercial_backend_configured,
+        workflow_ci_ready=workflow_ci_ready,
+        required_evidence=list(RESEARCH_REQUIRED_EVIDENCE),
+        blockers=blockers,
+    )
 
 
 def _optional_followups(report: ProviderDoctorReportIR) -> list[str]:

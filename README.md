@@ -135,6 +135,13 @@ scoped command-group help for `providers`, `tools`, `bench`, `memory`, and
 installation may still download Python packages when the local `uv` cache is
 empty. These checks use fake evidence only; they prove clone usability and
 artifact integrity, not hardware-correctness or paper-claim evidence. The
+`research_claim_readiness` object keeps that boundary explicit. It reports
+whether a non-fake provider is configured, the `professor_seed` benchmark
+manifests are present, `PRISM_SYNTH_TARGET_LIBRARY` is configured for commercial
+backend evidence, and a tracked `.github/workflows/ci.yml` exists. It also lists
+the remaining paper evidence, including a direct/raw baseline and an audited
+benchmark matrix whose `claim_readiness.paper_claimable` value is `true`,
+without echoing secrets, local endpoint URLs, or commercial library paths. The
 `no_secret_quality_commands` field lists the full local quality and
 package-install gate mirrored by `docs/ci/github-actions.yml`, including the
 built-wheel console-script smoke.

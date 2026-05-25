@@ -66,6 +66,7 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
         "no_secret_smoke_commands",
         "no_secret_quality_commands",
         "support_context",
+        "research_claim_readiness",
         "--output",
         "doctor.json",
         "git commit",
@@ -74,6 +75,8 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
         "professor_seed",
         "bench fetch",
         "fake evidence",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "claim_readiness.paper_claimable",
         "quickstart",
         "fir_16tap",
     ]
@@ -94,6 +97,7 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
         "no_secret_smoke_commands",
         "no_secret_quality_commands",
         "support_context",
+        "research_claim_readiness",
         "--output",
         "doctor.json",
         "git commit",
@@ -102,6 +106,8 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
         "professor_seed",
         "bench fetch",
         "fake evidence",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "claim_readiness.paper_claimable",
         "quickstart",
         "fir_16tap",
     ]
