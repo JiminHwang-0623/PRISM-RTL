@@ -71,6 +71,7 @@ jobs:
           uv run prism bench
           uv run prism memory
           uv run prism evolve
+          uv run prism audit --help
           uv run prism doctor
           uv run prism doctor --output "$RUNNER_TEMP/prism-doctor.json"
           uv run prism doctor --run-smoke --run-root "$RUNNER_TEMP/prism-doctor-smoke"

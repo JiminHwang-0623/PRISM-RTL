@@ -135,7 +135,8 @@ executed smoke check fails,
 clone without API keys, external benchmark checkouts, commercial EDA licenses,
 local model endpoints, or vendored external benchmark sources. It includes
 scoped command-group help for `providers`, `tools`, `bench`, `memory`, and
-`evolve` so nested CLI entry points stay discoverable. Dependency
+`evolve`, plus `audit --help`, so nested CLI entry points and the artifact-audit
+surface stay discoverable. Dependency
 installation may still download Python packages when the local `uv` cache is
 empty. These checks use fake evidence only; they prove clone usability and
 artifact integrity, not hardware-correctness or paper-claim evidence. The

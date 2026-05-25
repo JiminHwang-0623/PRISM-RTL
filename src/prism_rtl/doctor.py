@@ -58,6 +58,7 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "prism", "bench"),
     ("uv", "run", "prism", "memory"),
     ("uv", "run", "prism", "evolve"),
+    ("uv", "run", "prism", "audit", "--help"),
     ("uv", "run", "prism", "doctor"),
     ("uv", "run", "prism", "doctor", "--output", "/tmp/prism-doctor.json"),
     (

@@ -48,6 +48,7 @@ def test_repository_doctor_reports_scoped_cli_help_smoke_commands() -> None:
     report = repository_doctor_report()
 
     assert ["uv", "run", "prism", "--version"] in report.no_secret_smoke_commands
+    assert ["uv", "run", "prism", "audit", "--help"] in report.no_secret_smoke_commands
     assert [
         "uv",
         "run",

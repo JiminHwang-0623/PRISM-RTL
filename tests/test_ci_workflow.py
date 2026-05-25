@@ -29,6 +29,7 @@ def test_ci_workflow_runs_public_quality_gates() -> None:
         "uv run prism bench",
         "uv run prism memory",
         "uv run prism evolve",
+        "uv run prism audit --help",
         "uv run prism doctor",
         "uv run prism doctor --run-smoke",
         "uv run prism providers doctor",

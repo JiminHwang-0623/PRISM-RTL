@@ -129,6 +129,7 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     assert payload["tool_smoke"]["readiness"] == "ready"
     assert ["uv", "run", "prism", "doctor"] in payload["no_secret_smoke_commands"]
     assert ["uv", "run", "prism", "--version"] in payload["no_secret_smoke_commands"]
+    assert ["uv", "run", "prism", "audit", "--help"] in payload["no_secret_smoke_commands"]
     assert [
         "uv",
         "run",
