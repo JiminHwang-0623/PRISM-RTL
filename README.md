@@ -105,6 +105,7 @@ PRISM-RTL commits only benchmark metadata and tiny hand-written examples. Extern
 
 ```bash
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
+uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
@@ -112,6 +113,12 @@ uv run prism bench run benchmarks/manifests/professor_seed.yaml \
   --split-manifest runs/<split_id>/split_manifest.json --split holdout --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
+
+`bench fetch` previews clone commands with `--dry-run`; without `--dry-run`, it
+clones the configured upstream repositories into the ignored checkout root and
+records resolved Git revisions in the command output. Add `--write-lock` when
+you intentionally want to update the configured benchmark lockfile with those
+resolved commits.
 
 Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` under
 `runs/<import_id>/`.

@@ -4,6 +4,7 @@ PRISM-RTL tracks benchmark metadata, manifests, and lockfiles. External reposito
 
 ```bash
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
+uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
 uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
@@ -11,6 +12,11 @@ uv run prism bench run benchmarks/manifests/professor_seed.yaml \
   --split-manifest runs/<split_id>/split_manifest.json --split holdout --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
+
+`bench fetch` is explicit: keep `--dry-run` for a metadata preview, or omit it to
+clone upstream repositories into the ignored checkout root. Existing checkouts
+are left untouched unless `--update` is provided. Use `--write-lock` only when
+you intend to update `benchmarks/lock.yaml` with the resolved commits.
 
 Each benchmark import writes an `import_manifest.json`, `report.md`, and `report.html`
 under `runs/<import_id>/`. The import report separates ready local seed tasks from

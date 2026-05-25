@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,6 +33,50 @@ def test_cli_bench_fetch_dry_run(capsys: pytest.CaptureFixture[str]) -> None:
     captured = capsys.readouterr()
     assert result == 0
     assert "machsuite" in captured.out
+
+
+def test_cli_bench_fetch_clones_local_source(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source_repo = _make_source_repo(tmp_path)
+    sources_path = tmp_path / "sources.yaml"
+    sources_path.write_text(
+        "\n".join(
+            [
+                "clone_root: external",
+                "sources:",
+                "  toybench:",
+                f"    url: {source_repo.as_posix()}",
+                "    license_note: Local test fixture.",
+                "    citation: Local test fixture.",
+                "    priority: 1",
+                "    selected:",
+                "      - kernels/toy",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = main(
+        [
+            "bench",
+            "fetch",
+            sources_path.as_posix(),
+            "--dest",
+            (tmp_path / "external").as_posix(),
+            "--lock",
+            (tmp_path / "lock.yaml").as_posix(),
+            "--write-lock",
+        ]
+    )
+
+    payload = json.loads(capsys.readouterr().out)
+    assert result == 0
+    assert Path(payload["lock_written_path"]).exists()
+    assert payload["summary"]["cloned_sources"] == 1
+    assert payload["operations"][0]["status"] == "cloned"
+    assert Path(payload["operations"][0]["dest"], "kernels", "toy", "kernel.c").exists()
 
 
 def test_cli_bench_import_writes_metadata_run(
@@ -225,3 +270,28 @@ def test_cli_evolve_propose_and_eval_skip_regression(
     assert Path(proposal_path).exists()
     assert evaluated["passed"] is True
     assert evaluated["skipped_regression"] is True
+
+
+def _make_source_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "source_repo"
+    kernel = repo / "kernels" / "toy"
+    kernel.mkdir(parents=True)
+    (kernel / "kernel.c").write_text("int toy(void) { return 7; }\n", encoding="utf-8")
+    _git(["init"], repo)
+    _git(["add", "."], repo)
+    _git(
+        ["-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "-m", "seed"],
+        repo,
+    )
+    return repo
+
+
+def _git(args: list[str], cwd: Path) -> None:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr

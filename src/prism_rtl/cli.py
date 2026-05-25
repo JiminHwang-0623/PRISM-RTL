@@ -7,9 +7,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
-import yaml
-
 from prism_rtl.config import RunConfig, ToolFlowName
+from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
 from prism_rtl.eda import tool_specs_for_flow
@@ -76,7 +75,10 @@ def _build_parser() -> argparse.ArgumentParser:
     fetch_p = bench_sub.add_parser("fetch", help="Print or fetch external benchmark sources")
     fetch_p.add_argument("sources")
     fetch_p.add_argument("--dest", default="benchmarks/external")
+    fetch_p.add_argument("--lock", default="benchmarks/lock.yaml")
     fetch_p.add_argument("--dry-run", action="store_true")
+    fetch_p.add_argument("--update", action="store_true")
+    fetch_p.add_argument("--write-lock", action="store_true")
     fetch_p.set_defaults(handler=_cmd_bench_fetch)
 
     import_p = bench_sub.add_parser(
@@ -257,19 +259,16 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
 
 
 def _cmd_bench_fetch(args: argparse.Namespace) -> int:
-    with Path(args.sources).open("r", encoding="utf-8") as handle:
-        manifest = yaml.safe_load(handle) or {}
-    sources = manifest.get("sources", {})
-    operations = [
-        {"source": name, "url": data.get("url"), "dest": str(Path(args.dest) / name)}
-        for name, data in sources.items()
-    ]
-    if not args.dry_run:
-        raise SystemExit(
-            "Network fetch is intentionally explicit. Re-run with --dry-run for metadata preview."
-        )
-    print(json.dumps({"dry_run": True, "operations": operations}, indent=2, sort_keys=True))
-    return 0
+    result = fetch_benchmark_sources(
+        args.sources,
+        dest=args.dest,
+        lock_path=args.lock,
+        dry_run=args.dry_run,
+        update=args.update,
+        write_lock=args.write_lock,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 1 if result.summary.failed_sources else 0
 
 
 def _cmd_bench_import(args: argparse.Namespace) -> int:
