@@ -60,6 +60,34 @@ def test_cli_bench_import_writes_metadata_run(
     assert Path(payload["report_path"]).exists()
 
 
+def test_cli_bench_split_writes_split_manifest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    result = main(
+        [
+            "bench",
+            "split",
+            "benchmarks/manifests/professor_seed.yaml",
+            "--sources",
+            "benchmarks/sources.yaml",
+            "--lock",
+            "benchmarks/lock.yaml",
+            "--run-root",
+            str(tmp_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert result == 0
+    assert payload["manifest_id"] == "professor_seed"
+    assert payload["summary"]["train_cases"] == 5
+    assert payload["summary"]["validation_cases"] == 2
+    assert payload["summary"]["holdout_cases"] == 1
+    assert Path(payload["split_manifest_path"]).exists()
+    assert Path(payload["report_path"]).exists()
+
+
 def test_cli_bench_run_writes_matrix(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     result = main(
         [

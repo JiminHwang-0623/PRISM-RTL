@@ -94,13 +94,20 @@ class BenchmarkImportRunIR(PrismBaseModel):
     cases: list[ImportedBenchmarkCaseIR]
 
 
-def import_benchmark_manifest(
+class BenchmarkCaseCollectionIR(PrismBaseModel):
+    manifest_id: str
+    manifest_path: str
+    source_manifest_path: str | None = None
+    lock_path: str | None = None
+    cases: list[ImportedBenchmarkCaseIR]
+
+
+def collect_benchmark_cases(
     manifest_path: str | Path,
     *,
     sources_path: str | Path = "benchmarks/sources.yaml",
     lock_path: str | Path = "benchmarks/lock.yaml",
-    run_root: str | Path = "runs",
-) -> BenchmarkImportRunIR:
+) -> BenchmarkCaseCollectionIR:
     manifest = _load_yaml(manifest_path)
     manifest_id = str(manifest.get("manifest_id") or Path(manifest_path).stem)
     sources = _load_sources(sources_path)
@@ -113,22 +120,44 @@ def import_benchmark_manifest(
     for external_case in manifest.get("external_cases", []):
         cases.append(_import_external_case(str(external_case), sources, lock, prior_rows))
 
+    return BenchmarkCaseCollectionIR(
+        manifest_id=manifest_id,
+        manifest_path=Path(manifest_path).as_posix(),
+        source_manifest_path=Path(sources_path).as_posix(),
+        lock_path=Path(lock_path).as_posix() if Path(lock_path).exists() else None,
+        cases=cases,
+    )
+
+
+def import_benchmark_manifest(
+    manifest_path: str | Path,
+    *,
+    sources_path: str | Path = "benchmarks/sources.yaml",
+    lock_path: str | Path = "benchmarks/lock.yaml",
+    run_root: str | Path = "runs",
+) -> BenchmarkImportRunIR:
+    collection = collect_benchmark_cases(
+        manifest_path,
+        sources_path=sources_path,
+        lock_path=lock_path,
+    )
+
     import_id = f"import-{uuid.uuid4().hex[:12]}"
     run_dir = Path(run_root) / import_id
     run_dir.mkdir(parents=True, exist_ok=True)
     import_manifest_path = run_dir / "import_manifest.json"
     report_path = run_dir / "report.md"
     result = BenchmarkImportRunIR(
-        manifest_id=manifest_id,
+        manifest_id=collection.manifest_id,
         import_id=import_id,
         run_dir=run_dir.as_posix(),
-        manifest_path=Path(manifest_path).as_posix(),
-        source_manifest_path=Path(sources_path).as_posix(),
-        lock_path=Path(lock_path).as_posix() if Path(lock_path).exists() else None,
+        manifest_path=collection.manifest_path,
+        source_manifest_path=collection.source_manifest_path,
+        lock_path=collection.lock_path,
         import_manifest_path=import_manifest_path.as_posix(),
         report_path=report_path.as_posix(),
-        summary=_summary(cases),
-        cases=cases,
+        summary=_summary(collection.cases),
+        cases=collection.cases,
     )
     import_manifest_path.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
     report_path.write_text(render_benchmark_import_markdown(result), encoding="utf-8")

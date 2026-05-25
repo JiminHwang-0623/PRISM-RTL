@@ -91,6 +91,7 @@ PRISM-RTL commits only benchmark metadata and tiny hand-written examples. Extern
 ```bash
 uv run prism bench fetch benchmarks/sources.yaml --dest benchmarks/external --dry-run
 uv run prism bench import benchmarks/manifests/professor_seed.yaml
+uv run prism bench split benchmarks/manifests/professor_seed.yaml
 uv run prism bench run benchmarks/manifests/professor_seed.yaml --limit 3 --dry-run
 uv run prism bench report runs/<bench_run_id>
 ```
@@ -99,6 +100,11 @@ Benchmark imports write `import_manifest.json` and `report.md` under `runs/<impo
 The import step records local task hashes, hardware contracts, source license/citation
 metadata, leakage labels, and pending external checkout status without copying upstream
 repositories into Git.
+
+Benchmark splits write `split_manifest.json` and `report.md` under `runs/<split_id>/`.
+The default policy is deterministic for the manifest and seed: train cases may feed
+future memory or prompt-evolution proposals, while validation and holdout cases are
+reserved for frozen inference-mode evaluation.
 
 Benchmark runs write `success_matrix.json` and `report.md`. Reports separate prior claims, prior reproduction, direct baseline results, and PRISM results so that each case has an evidence gate such as `parse`, `compile`, `elaborate`, `sim_gold`, `assert`, `synth`, or `ppa_target`.
 

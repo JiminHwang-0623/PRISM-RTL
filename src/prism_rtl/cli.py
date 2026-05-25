@@ -11,6 +11,7 @@ import yaml
 
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.importer import import_benchmark_manifest
+from prism_rtl.datasets.splits import split_benchmark_manifest
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
@@ -80,6 +81,19 @@ def _build_parser() -> argparse.ArgumentParser:
     import_p.add_argument("--lock", default="benchmarks/lock.yaml")
     import_p.add_argument("--run-root", default="runs")
     import_p.set_defaults(handler=_cmd_bench_import)
+
+    split_p = bench_sub.add_parser(
+        "split", help="Write a deterministic train/validation/holdout split manifest"
+    )
+    split_p.add_argument("manifest")
+    split_p.add_argument("--sources", default="benchmarks/sources.yaml")
+    split_p.add_argument("--lock", default="benchmarks/lock.yaml")
+    split_p.add_argument("--run-root", default="runs")
+    split_p.add_argument("--seed", default="prism-rtl-split-v1")
+    split_p.add_argument("--train-ratio", type=float, default=0.6)
+    split_p.add_argument("--validation-ratio", type=float, default=0.2)
+    split_p.add_argument("--holdout-ratio", type=float, default=0.2)
+    split_p.set_defaults(handler=_cmd_bench_split)
 
     bench_run_p = bench_sub.add_parser("run", help="Run a benchmark manifest")
     bench_run_p.add_argument("manifest")
@@ -225,6 +239,21 @@ def _cmd_bench_import(args: argparse.Namespace) -> int:
         sources_path=args.sources,
         lock_path=args.lock,
         run_root=args.run_root,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_bench_split(args: argparse.Namespace) -> int:
+    result = split_benchmark_manifest(
+        args.manifest,
+        sources_path=args.sources,
+        lock_path=args.lock,
+        run_root=args.run_root,
+        seed=args.seed,
+        train_ratio=args.train_ratio,
+        validation_ratio=args.validation_ratio,
+        holdout_ratio=args.holdout_ratio,
     )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
