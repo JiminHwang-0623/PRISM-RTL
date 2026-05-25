@@ -167,6 +167,20 @@ def test_cli_memory_list_initializes_base_version(
     assert payload["versions"][0]["label"] == "base-empty"
 
 
+def test_cli_tools_doctor_open_reports_gate_scopes(capsys: pytest.CaptureFixture[str]) -> None:
+    result = main(["tools", "doctor", "--open"])
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert result == 0
+    assert [(row["tool"], row["gate_level"]) for row in payload["tools"]] == [
+        ("verilator", "compile"),
+        ("iverilog", "compile"),
+        ("yosys", "synth"),
+    ]
+    assert {row["tool_flow"] for row in payload["tools"]} == {"open"}
+
+
 def test_cli_evolve_propose_and_eval_skip_regression(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

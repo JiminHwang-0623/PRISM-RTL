@@ -1,5 +1,7 @@
-from prism_rtl.eda.tool_runner import DetectOnlyToolAdapter
+from prism_rtl.eda.tool_runner import DetectOnlyToolAdapter, commercial_tool_specs
 
 
 def make_adapter() -> DetectOnlyToolAdapter:
-    return DetectOnlyToolAdapter("commercial", ["pt_shell"])
+    return DetectOnlyToolAdapter(
+        "commercial", [spec for spec in commercial_tool_specs() if spec.tool_name == "pt_shell"]
+    )

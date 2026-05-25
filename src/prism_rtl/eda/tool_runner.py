@@ -2,20 +2,35 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
+
+from pydantic import Field
 
 from prism_rtl.config import RunConfig, ToolFlowName
 from prism_rtl.harness.telemetry import redact_env
 from prism_rtl.ir.artifacts import RTLArtifactIR
-from prism_rtl.ir.base import sha256_text, utc_now
-from prism_rtl.ir.evidence import EvidenceStatus, EvidenceVerdict, ToolRunEvidenceIR
+from prism_rtl.ir.base import PrismBaseModel, sha256_text, stable_json_hash, utc_now
+from prism_rtl.ir.evidence import (
+    EvidenceStatus,
+    EvidenceVerdict,
+    GateLevel,
+    ToolRunEvidenceIR,
+)
 from prism_rtl.ir.verification import VerificationPlanIR
 
 
+class EDAToolSpecIR(PrismBaseModel):
+    tool_flow: ToolFlowName
+    tool_name: str
+    gate_level: GateLevel
+    command: list[str] = Field(min_length=1)
+    claim_scope: str = "availability"
+
+
 class ToolAdapter:
-    name = "base"
-    tool_flow = "fake"
+    name: str = "base"
+    tool_flow: ToolFlowName = "fake"
 
     def run(
         self,
@@ -88,10 +103,10 @@ class FakeToolAdapter(ToolAdapter):
 
 
 class DetectOnlyToolAdapter(ToolAdapter):
-    def __init__(self, tool_flow: str, tools: list[str]) -> None:
+    def __init__(self, tool_flow: ToolFlowName, tools: Sequence[str | EDAToolSpecIR]) -> None:
         self.tool_flow = tool_flow
         self.name = f"{tool_flow}-detect"
-        self.tools = tools
+        self.specs = [_coerce_spec(tool_flow, tool) for tool in tools]
 
     def run(
         self,
@@ -106,42 +121,165 @@ class DetectOnlyToolAdapter(ToolAdapter):
         input_hashes = {
             artifact.path: artifact.sha256 for artifact in rtl.files + verification.testbenches
         }
-        for tool in self.tools:
-            found = shutil.which(tool)
-            verdict = "skip" if found is None else "pass"
-            status = "skipped" if found is None else "current"
+        for spec in self.specs:
+            found = shutil.which(spec.tool_name)
+            verdict, status, return_code, summary = _detection_outcome(
+                spec, found, config.allow_skip_missing_tools
+            )
             now = utc_now()
             evidence.append(
                 ToolRunEvidenceIR(
                     run_id=run_id,
                     candidate_id=candidate_id,
-                    tool_flow=cast("ToolFlowName", self.tool_flow),
-                    tool_name=tool,
-                    gate_level="parse",
-                    command=[tool, "--version"],
+                    tool_flow=self.tool_flow,
+                    tool_name=spec.tool_name,
+                    gate_level=spec.gate_level,
+                    command=spec.command,
                     cwd=str(Path.cwd()),
                     redacted_env={},
                     timeout_seconds=config.timeout_seconds,
-                    return_code=None,
-                    verdict=cast("EvidenceVerdict", verdict),
-                    status=cast("EvidenceStatus", status),
+                    return_code=return_code,
+                    verdict=verdict,
+                    status=status,
                     started_at=now,
                     completed_at=now,
-                    tool_version=found,
+                    tool_version=None,
                     input_artifact_hashes=input_hashes,
-                    log_digest=sha256_text(f"{tool}:{found or 'missing'}"),
-                    failure_summary=f"{tool} not found" if found is None else None,
+                    metrics={
+                        "available": "true" if found else "false",
+                        "detected_path": found or "",
+                        "claim_scope": spec.claim_scope,
+                    },
+                    log_digest=sha256_text(
+                        stable_json_hash(spec.model_dump(mode="json"))
+                        + f":{found or 'missing'}:{verdict}:{status}"
+                    ),
+                    failure_summary=summary,
                 )
             )
         return evidence
 
 
+def commercial_tool_specs() -> list[EDAToolSpecIR]:
+    return [
+        EDAToolSpecIR(
+            tool_flow="commercial",
+            tool_name="vcs",
+            gate_level="compile",
+            command=["vcs", "-full64", "-sverilog", "<rtl>", "<testbench>"],
+            claim_scope="compile-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="commercial",
+            tool_name="dc_shell",
+            gate_level="synth",
+            command=["dc_shell", "-f", "<synthesis-script>"],
+            claim_scope="synthesis-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="commercial",
+            tool_name="fm_shell",
+            gate_level="equiv",
+            command=["fm_shell", "-f", "<equivalence-script>"],
+            claim_scope="equivalence-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="commercial",
+            tool_name="pt_shell",
+            gate_level="timing",
+            command=["pt_shell", "-f", "<timing-script>"],
+            claim_scope="timing-plan",
+        ),
+    ]
+
+
+def open_tool_specs() -> list[EDAToolSpecIR]:
+    return [
+        EDAToolSpecIR(
+            tool_flow="open",
+            tool_name="verilator",
+            gate_level="compile",
+            command=["verilator", "--lint-only", "<rtl>"],
+            claim_scope="lint-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="open",
+            tool_name="iverilog",
+            gate_level="compile",
+            command=["iverilog", "-g2012", "-o", "<sim>", "<rtl>", "<testbench>"],
+            claim_scope="simulation-compile-plan",
+        ),
+        EDAToolSpecIR(
+            tool_flow="open",
+            tool_name="yosys",
+            gate_level="synth",
+            command=["yosys", "-p", "read_verilog <rtl>; synth"],
+            claim_scope="synthesis-plan",
+        ),
+    ]
+
+
+def tool_specs_for_flow(tool_flow: ToolFlowName) -> list[EDAToolSpecIR]:
+    if tool_flow == "commercial":
+        return commercial_tool_specs()
+    if tool_flow == "open":
+        return open_tool_specs()
+    return [
+        EDAToolSpecIR(
+            tool_flow="fake",
+            tool_name="prism-fake-tool",
+            gate_level="parse",
+            command=["prism-fake-tool", "<gate>", "<candidate>"],
+            claim_scope="harness-smoke",
+        )
+    ]
+
+
 def adapter_for(config: RunConfig) -> ToolAdapter:
     if config.tool_flow == "commercial":
-        return DetectOnlyToolAdapter("commercial", ["vcs", "dc_shell", "fm_shell", "pt_shell"])
+        return DetectOnlyToolAdapter("commercial", commercial_tool_specs())
     if config.tool_flow == "open":
-        return DetectOnlyToolAdapter("open", ["verilator", "iverilog", "yosys"])
+        return DetectOnlyToolAdapter("open", open_tool_specs())
     return FakeToolAdapter()
+
+
+def _coerce_spec(tool_flow: ToolFlowName, tool: str | EDAToolSpecIR) -> EDAToolSpecIR:
+    if isinstance(tool, EDAToolSpecIR):
+        return tool
+    return EDAToolSpecIR(
+        tool_flow=tool_flow,
+        tool_name=tool,
+        gate_level="parse",
+        command=[tool, "--version"],
+    )
+
+
+def _detection_outcome(
+    spec: EDAToolSpecIR, found: str | None, allow_skip_missing_tools: bool
+) -> tuple[EvidenceVerdict, EvidenceStatus, int | None, str]:
+    if found is None and not allow_skip_missing_tools:
+        return (
+            "fail",
+            "current",
+            127,
+            f"{spec.tool_name} was not found and missing-tool skips are disabled.",
+        )
+    if found is None:
+        return (
+            "skip",
+            "skipped",
+            None,
+            f"{spec.tool_name} was not found; tool execution was skipped.",
+        )
+    return (
+        "skip",
+        "skipped",
+        None,
+        (
+            f"{spec.tool_name} was detected at {found}; this adapter records readiness "
+            "but does not execute the external tool yet."
+        ),
+    )
 
 
 def _gate_passes(gate: str, rtl: RTLArtifactIR) -> bool:

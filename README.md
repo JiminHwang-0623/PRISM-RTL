@@ -73,8 +73,8 @@ Use `--dry-run` when you want deterministic local behavior without model calls. 
 Tool integrations are adapter-based:
 
 - `fake`: always available; validates harness plumbing and records deterministic fake-only evidence.
-- `commercial`: serious deployment path; detects commercial EDA tools and records skipped evidence when unavailable.
-- `open`: optional convenience path for open-source tools when installed.
+- `commercial`: serious deployment path; exposes VCS/DC/Formality/PrimeTime command specs and records skipped evidence until licensed tools are wired for a run.
+- `open`: optional convenience path; exposes Verilator/Icarus/Yosys command specs and records skipped evidence when tools are unavailable.
 
 ```bash
 uv run prism tools doctor

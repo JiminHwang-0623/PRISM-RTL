@@ -9,9 +9,10 @@ from typing import cast
 
 import yaml
 
-from prism_rtl.config import RunConfig
+from prism_rtl.config import RunConfig, ToolFlowName
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
+from prism_rtl.eda import tool_specs_for_flow
 from prism_rtl.evolution import (
     evaluate_harness_evolution_proposal,
     propose_harness_evolution,
@@ -233,15 +234,24 @@ def _cmd_dry_call(args: argparse.Namespace) -> int:
 
 def _cmd_tools_doctor(args: argparse.Namespace) -> int:
     if args.commercial:
-        tools = ["vcs", "dc_shell", "fm_shell", "pt_shell"]
+        tool_flow: ToolFlowName = "commercial"
     elif args.open:
-        tools = ["verilator", "iverilog", "yosys"]
+        tool_flow = "open"
     else:
-        tools = ["prism-fake-tool"]
+        tool_flow = "fake"
     rows = []
-    for tool in tools:
-        path = "built-in" if tool == "prism-fake-tool" else shutil.which(tool)
-        rows.append({"tool": tool, "available": bool(path), "path": path})
+    for spec in tool_specs_for_flow(tool_flow):
+        path = "built-in" if spec.tool_name == "prism-fake-tool" else shutil.which(spec.tool_name)
+        rows.append(
+            {
+                "tool": spec.tool_name,
+                "tool_flow": spec.tool_flow,
+                "gate_level": spec.gate_level,
+                "available": bool(path),
+                "path": path,
+                "claim_scope": spec.claim_scope,
+            }
+        )
     print(json.dumps({"tools": rows}, indent=2, sort_keys=True))
     return 0
 
