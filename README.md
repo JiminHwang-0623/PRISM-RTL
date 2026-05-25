@@ -85,8 +85,9 @@ uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 The doctor output is JSON. A no-secret clone is ready when `readiness` is
 `ready`, `clone_smoke_ready` is `true`, and `smoke_summary.fail` is `0`.
 `doctor --run-smoke` executes the shortest fake-provider harness run, audits
-the generated run, audits a smoke benchmark run, imports `professor_seed`, and
-imports the CHStone smoke manifest. If any executed smoke check fails,
+the generated run, audits a smoke benchmark run, previews benchmark source
+checkouts with `bench fetch --dry-run`, imports `professor_seed`, and imports
+the CHStone smoke manifest. If any executed smoke check fails,
 `readiness` becomes `smoke_failed` and the command exits nonzero. The
 `no_secret_smoke_commands` field lists the commands expected to work in a fresh
 clone without API keys, network fetches, commercial EDA licenses, local model
@@ -202,6 +203,9 @@ clones the configured upstream repositories into the ignored checkout root and
 checks out the revisions pinned in `benchmarks/lock.yaml` when present. Add
 `--write-lock` when you intentionally want to update the configured benchmark
 lockfile with newly resolved commits.
+The dry-run fetch path is part of `prism doctor --run-smoke` and the no-secret
+CI recipe, so a fresh clone validates source URLs, locked revisions, selected
+paths, and ignored checkout destinations before any network checkout happens.
 
 Benchmark imports write `import_manifest.json`, `report.md`, and `report.html` under
 `runs/<import_id>/`.

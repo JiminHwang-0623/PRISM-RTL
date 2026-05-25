@@ -13,6 +13,7 @@ def test_readme_explains_doctor_smoke_readiness_fields() -> None:
         "smoke_failed",
         "no_secret_smoke_commands",
         "professor_seed",
+        "bench fetch",
         "fake evidence",
     ]
 
@@ -30,6 +31,7 @@ def test_korean_readme_explains_doctor_smoke_readiness_fields() -> None:
         "smoke_failed",
         "no_secret_smoke_commands",
         "professor_seed",
+        "bench fetch",
         "fake evidence",
     ]
 

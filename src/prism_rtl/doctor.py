@@ -9,6 +9,7 @@ from pydantic import Field
 
 from prism_rtl.audit import audit_run_directory
 from prism_rtl.config import RunConfig
+from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.eda import tool_specs_for_flow
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
@@ -57,6 +58,17 @@ NO_SECRET_SMOKE_COMMANDS: tuple[tuple[str, ...], ...] = (
     ("uv", "run", "prism", "providers", "doctor"),
     ("uv", "run", "prism", "tools", "doctor"),
     ("uv", "run", "prism", "run", "examples/gcd/task.yaml", "--dry-run", "--max-candidates", "1"),
+    (
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "fetch",
+        "benchmarks/sources.yaml",
+        "--dest",
+        "/tmp/prism-benchmarks-external",
+        "--dry-run",
+    ),
     (
         "uv",
         "run",
@@ -220,6 +232,7 @@ def _run_smoke_checks(root_path: Path, run_root: Path) -> list[SmokeCheckIR]:
         gcd_smoke,
         _run_audit_smoke("gcd_run_audit", gcd_smoke),
         _run_smoke_benchmark_audit(root_path, smoke_root / "bench-run"),
+        _run_benchmark_fetch_dry_run_smoke(root_path, smoke_root / "bench-fetch-dry-run"),
         _run_benchmark_import_smoke(
             name="professor_seed_import",
             manifest="benchmarks/manifests/professor_seed.yaml",
@@ -282,6 +295,59 @@ def _run_gcd_dry_run_smoke(root_path: Path, run_root: Path) -> SmokeCheckIR:
         details = {"error": f"{type(exc).__name__}: {exc}"}
     return SmokeCheckIR(
         name="gcd_dry_run",
+        command=command,
+        status=status,
+        latency_ms=int((time.perf_counter() - started) * 1000),
+        details=details,
+    )
+
+
+def _run_benchmark_fetch_dry_run_smoke(root_path: Path, dest: Path) -> SmokeCheckIR:
+    command = [
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "fetch",
+        "benchmarks/sources.yaml",
+        "--dest",
+        dest.as_posix(),
+        "--dry-run",
+    ]
+    started = time.perf_counter()
+    try:
+        result = fetch_benchmark_sources(
+            root_path / "benchmarks/sources.yaml",
+            dest=dest,
+            lock_path=root_path / "benchmarks/lock.yaml",
+            dry_run=True,
+        )
+        status: SmokeStatus = "pass" if result.summary.failed_sources == 0 else "fail"
+        details: dict[str, Any] = {
+            "fetch_id": result.fetch_id,
+            "sources_path": result.sources_path,
+            "lock_path": result.lock_path,
+            "dest": result.dest,
+            "dry_run": result.dry_run,
+            "total_sources": result.summary.total_sources,
+            "planned_sources": result.summary.planned_sources,
+            "failed_sources": result.summary.failed_sources,
+            "operations": [
+                {
+                    "source_name": operation.source_name,
+                    "status": operation.status,
+                    "locked_revision": operation.locked_revision,
+                    "selected_count": len(operation.selected),
+                    "command": operation.command,
+                }
+                for operation in result.operations
+            ],
+        }
+    except Exception as exc:  # pragma: no cover - defensive external smoke reporting.
+        status = "fail"
+        details = {"error": f"{type(exc).__name__}: {exc}"}
+    return SmokeCheckIR(
+        name="benchmark_fetch_dry_run",
         command=command,
         status=status,
         latency_ms=int((time.perf_counter() - started) * 1000),

@@ -22,11 +22,12 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     by_name = {check.name: check for check in report.smoke_checks}
 
     assert report.clone_smoke_ready is True
-    assert report.smoke_summary == {"fail": 0, "pass": 5, "total": 5}
+    assert report.smoke_summary == {"fail": 0, "pass": 6, "total": 6}
     assert set(by_name) == {
         "gcd_dry_run",
         "gcd_run_audit",
         "smoke_benchmark_audit",
+        "benchmark_fetch_dry_run",
         "professor_seed_import",
         "chstone_import",
     }
@@ -48,6 +49,22 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["smoke_benchmark_audit"].details["audit_kind"] == "benchmark"
     assert by_name["smoke_benchmark_audit"].details["benchmark_rows"] == 1
     assert by_name["smoke_benchmark_audit"].details["nested_runs_checked"] == 1
+    assert by_name["benchmark_fetch_dry_run"].status == "pass"
+    assert by_name["benchmark_fetch_dry_run"].command == [
+        "uv",
+        "run",
+        "prism",
+        "bench",
+        "fetch",
+        "benchmarks/sources.yaml",
+        "--dest",
+        str(tmp_path / "doctor-smoke" / "bench-fetch-dry-run"),
+        "--dry-run",
+    ]
+    assert by_name["benchmark_fetch_dry_run"].details["dry_run"] is True
+    assert by_name["benchmark_fetch_dry_run"].details["total_sources"] == 2
+    assert by_name["benchmark_fetch_dry_run"].details["planned_sources"] == 2
+    assert by_name["benchmark_fetch_dry_run"].details["failed_sources"] == 0
     assert by_name["professor_seed_import"].status == "pass"
     assert by_name["professor_seed_import"].details["total_cases"] == 8
     assert by_name["professor_seed_import"].details["ready_cases"] >= 3

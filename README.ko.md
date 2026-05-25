@@ -69,8 +69,9 @@ uv run prism doctor --run-smoke --run-root /tmp/prism-doctor-smoke
 Doctor 출력은 JSON입니다. Secret이 없는 fresh clone은 `readiness`가 `ready`,
 `clone_smoke_ready`가 `true`, `smoke_summary.fail`이 `0`일 때 준비된 상태로
 볼 수 있습니다. `doctor --run-smoke`는 가장 짧은 fake-provider harness run을
-실행하고, 생성된 run audit, smoke benchmark audit, `professor_seed` import,
-CHStone smoke manifest import를 차례로 확인합니다. 실행된 smoke check 중 하나라도
+실행하고, 생성된 run audit, smoke benchmark audit, `bench fetch --dry-run`
+checkout preview, `professor_seed` import, CHStone smoke manifest import를
+차례로 확인합니다. 실행된 smoke check 중 하나라도
 실패하면 `readiness`는 `smoke_failed`가 되고 command는 nonzero로 종료됩니다.
 `no_secret_smoke_commands` 필드는 API key, network fetch, commercial EDA license,
 local model endpoint, vendored external benchmark source 없이 fresh clone에서
@@ -141,6 +142,9 @@ verdict는 `fail`, evidence confidence는 `none`입니다.
 external smoke manifest입니다. Fresh clone에서는 pending checkout metadata로 안전하게
 import되고, `bench fetch`가 `benchmarks/external/chstone`을 채운 뒤에는 selected source
 hash를 기록하는 ready external case가 됩니다.
+Dry-run fetch는 `prism doctor --run-smoke`와 no-secret CI recipe에 포함되어 fresh
+clone이 network checkout 전에 source URL, locked revision, selected path, ignored
+checkout destination을 먼저 검증합니다.
 
 ```bash
 uv run prism bench import benchmarks/manifests/chstone_smoke.yaml
