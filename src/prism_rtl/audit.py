@@ -199,6 +199,8 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
 
     report_checks: list[RunArtifactCheckIR] = []
     nested_audits: list[RunAuditIR] = []
+    direct_baseline_evidence_checks: list[RunArtifactCheckIR] = []
+    direct_baseline_evidence: list[ToolRunEvidenceIR] = []
     if report is not None:
         recomputed = benchmark_claim_readiness(report.rows)
         if recomputed.model_dump(mode="json") != report.claim_readiness.model_dump(mode="json"):
@@ -222,6 +224,14 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
                 schema_errors=schema_errors,
             )
         )
+        direct_baseline_evidence_checks, direct_baseline_evidence, direct_baseline_blockers = (
+            _direct_baseline_evidence_audit(
+                report=report,
+                report_checks=report_checks,
+                schema_errors=schema_errors,
+            )
+        )
+        blockers.extend(direct_baseline_blockers)
         for nested in nested_audits:
             if nested.ok:
                 continue
@@ -237,6 +247,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         for status, count in nested.evidence_statuses.items()
         for _ in range(count)
     )
+    evidence_statuses.update(item.status for item in direct_baseline_evidence)
     ok = not blockers
     return RunAuditIR(
         audit_kind="benchmark",
@@ -244,6 +255,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         run_id=run_id,
         ok=ok,
         required_files=required_checks,
+        evidence_checks=direct_baseline_evidence_checks,
         report_checks=report_checks,
         schema_errors=schema_errors,
         blockers=blockers,
@@ -251,7 +263,8 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         linked_reports_checked=sum(1 for check in report_checks if check.status == "ok"),
         nested_runs_checked=len(nested_audits),
         candidates=sum(nested.candidates for nested in nested_audits),
-        evidence_items=sum(nested.evidence_items for nested in nested_audits),
+        evidence_items=sum(nested.evidence_items for nested in nested_audits)
+        + len(direct_baseline_evidence),
         conflicts=sum(nested.conflicts for nested in nested_audits),
         max_gate=_max_gate(
             row.prism_result.max_gate
@@ -259,9 +272,11 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
             if row.prism_result.status != "not_attempted"
         ),
         evidence_statuses=dict(sorted(evidence_statuses.items())),
-        paper_claimable_evidence=sum(nested.paper_claimable_evidence for nested in nested_audits),
+        paper_claimable_evidence=sum(nested.paper_claimable_evidence for nested in nested_audits)
+        + sum(1 for item in direct_baseline_evidence if item.status == "paper-claimable"),
         artifact_hashes_checked=sum(nested.artifact_hashes_checked for nested in nested_audits),
-        evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits),
+        evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits)
+        + sum(1 for check in direct_baseline_evidence_checks if check.status == "ok"),
     )
 
 
@@ -477,6 +492,61 @@ def _benchmark_link_identity_blockers(
                         f"matrix has {outcome.run_id!r}, metadata has {baseline_run_id!r}."
                     )
     return blockers
+
+
+def _direct_baseline_evidence_audit(
+    *,
+    report: BenchmarkReportIR,
+    report_checks: Iterable[RunArtifactCheckIR],
+    schema_errors: list[str],
+) -> tuple[list[RunArtifactCheckIR], list[ToolRunEvidenceIR], list[str]]:
+    checks: list[RunArtifactCheckIR] = []
+    evidence_items: list[ToolRunEvidenceIR] = []
+    blockers: list[str] = []
+    checks_by_source = {check.source: check for check in report_checks}
+    for row in report.rows:
+        outcome = row.direct_baseline
+        if outcome.report_path is None:
+            continue
+        source = f"case:{row.case_id}:direct_baseline"
+        check = checks_by_source.get(source)
+        if check is None or check.status != "ok" or check.resolved_path is None:
+            continue
+        report_dir = Path(check.resolved_path).parent
+        payload = _read_json(report_dir / "tool_evidence.json", schema_errors)
+        if not isinstance(payload, Mapping):
+            if outcome.max_gate != "none":
+                blockers.append(
+                    f"{source}: linked direct baseline report lacks tool_evidence.json."
+                )
+            continue
+        raw_evidence = payload.get("evidence", [])
+        if not isinstance(raw_evidence, list):
+            blockers.append(f"{source}: linked direct baseline tool_evidence.json is invalid.")
+            continue
+        parsed_evidence: list[ToolRunEvidenceIR] = []
+        for index, raw_item in enumerate(raw_evidence):
+            try:
+                parsed_evidence.append(ToolRunEvidenceIR.model_validate(raw_item))
+            except Exception as exc:
+                schema_errors.append(f"{source}: tool_evidence.json evidence[{index}]: {exc}")
+        evidence_items.extend(parsed_evidence)
+        row_checks: list[RunArtifactCheckIR] = []
+        for kind, evidence_source, path, expected_sha256 in _evidence_hash_entries(parsed_evidence):
+            row_checks.append(
+                _hash_check(
+                    root=report_dir,
+                    run_id=outcome.run_id,
+                    kind=kind,
+                    source=f"{source}:{evidence_source}",
+                    path=path,
+                    expected_sha256=expected_sha256,
+                )
+            )
+        checks.extend(row_checks)
+        blockers.extend(_check_blockers("direct baseline evidence", row_checks))
+        blockers.extend(evidence_replay_metadata_blockers(parsed_evidence))
+    return checks, evidence_items, blockers
 
 
 def _source_from_report_check(report_checks: Iterable[RunArtifactCheckIR], run_dir: str) -> str:
