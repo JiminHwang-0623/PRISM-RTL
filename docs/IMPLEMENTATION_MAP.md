@@ -42,7 +42,8 @@ src/prism_rtl/
   tools/
     Generic coding-agent tools: files, search, shell, long tasks, subagents,
     MCP, tool search, and artifact registration. The current implemented slice
-    includes registry/executor plus file, search, shell, and task-output tools.
+    includes registry/executor plus file, search, shell, task-handle, and
+    task-output tools.
 
   eda/
     Tool discovery, EDA trajectory records, artifact scanning, report parsers,
@@ -226,7 +227,9 @@ transitions; subagents own bounded work orders.
    provider, and tests.
 2. Done: implement generic file/search/shell/task-output tools behind
    `ToolSpecIR` and `ToolResultIR`.
-3. Next: add subagent dispatch and long-running task handles.
+3. Partially done: add subagent dispatch and long-running task handles.
+   Long-running task start/status/output/cancel handles are implemented;
+   subagent dispatch remains.
 4. Done: implement RunBoard transactions beyond simple persistence.
 5. Done: implement first EDA trajectory capture from generic shell results.
 6. Done: add provider adapters that consume `AgentCallIR` directly and render
@@ -239,7 +242,9 @@ transitions; subagents own bounded work orders.
     Compiler, Formality, and PrimeTime minimal flows.
 12. Done: connect probe manifests to parser-backed evidence bundles.
 13. Done: implement RunBoard transactions beyond simple persistence.
-14. Next: add subagent dispatch and long-running task handles.
+14. Partially done: add subagent dispatch and long-running task handles.
+    Generic long-running task handles are implemented; subagent dispatch
+    remains.
 
 ## 9. Test Map
 

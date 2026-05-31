@@ -7,6 +7,7 @@ from prism_rtl.runtime.runboard_transactions import (
     RunBoardTransactionRejected,
     RunBoardTransactionRolledBack,
 )
+from prism_rtl.runtime.task_handles import TaskHandleIR, TaskHandleRegistry
 
 __all__ = [
     "ContextBuilder",
@@ -14,4 +15,6 @@ __all__ = [
     "RunBoardTransactionManager",
     "RunBoardTransactionRejected",
     "RunBoardTransactionRolledBack",
+    "TaskHandleIR",
+    "TaskHandleRegistry",
 ]
