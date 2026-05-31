@@ -25,8 +25,9 @@ src/prism_rtl/
   providers/
     OpenAI, Anthropic, local OpenAI-compatible, and fake adapters. Converts
     AgentCallIR to provider-native requests and provider responses back to a
-    common event stream. The first implemented slice includes `base.py` and
-    `fake.py`.
+    common event stream. The current slice includes request renderers for
+    OpenAI Responses, Anthropic Messages, local OpenAI-compatible chat
+    completions, and the deterministic fake provider.
 
   agents/
     Role definitions, team-leader logic, prompt profile selection, and
@@ -218,7 +219,8 @@ transitions; subagents own bounded work orders.
 3. Next: add subagent dispatch and long-running task handles.
 4. Next: implement RunBoard transactions beyond simple persistence.
 5. Done: implement first EDA trajectory capture from generic shell results.
-6. Next: add provider adapters that consume `AgentCallIR` directly.
+6. Done: add provider adapters that consume `AgentCallIR` directly and render
+   provider-native request bodies.
 7. Next: add fake EDA backend through the new trajectory path.
 8. Next: add MachSuite AES preparation.
 9. Next: add VCS/DC/Formality/PrimeTime parser interfaces.

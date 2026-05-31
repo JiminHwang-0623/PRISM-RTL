@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import Field
 
@@ -18,8 +18,19 @@ class ProviderResponseIR(PrismBaseModel):
     cached_input_tokens: int | None = Field(default=None, ge=0)
 
 
+class ProviderRequestIR(PrismBaseModel):
+    provider: str
+    model: str
+    endpoint: str
+    body: dict[str, Any]
+    metadata: dict[str, str] = Field(default_factory=dict)
+
+
 class ProviderAdapter(Protocol):
     provider_name: str
+
+    def build_request(self, call: AgentCallIR) -> ProviderRequestIR:
+        """Render a provider-neutral call into a provider-native request body."""
 
     def create_response(self, call: AgentCallIR) -> ProviderResponseIR:
         """Create a provider response from a provider-neutral agent call."""
