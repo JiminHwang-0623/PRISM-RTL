@@ -15,6 +15,7 @@ from prism_rtl.eda.parsers import (
 )
 from prism_rtl.ir.base import PrismBaseModel, sha256_file, sha256_text
 from prism_rtl.ir.eda import EdaParsedReportIR
+from prism_rtl.package.manifest import build_probe_run_package_manifest
 
 ProbeStatus = Literal["planned", "skipped", "pass", "fail"]
 VCS_PROBE_TOP = "prism_vcs_probe_top.sv"
@@ -39,6 +40,7 @@ class EdaProbeResultIR(PrismBaseModel):
     tool_name: str
     work_dir: str
     manifest_path: str | None = None
+    run_package_manifest_path: str | None = None
     execute: bool
     available: bool
     status: ProbeStatus
@@ -660,8 +662,19 @@ def _write_probe_log(path: Path, content: str, output_hashes: dict[str, str]) ->
 
 def _finalize_probe_result(result: EdaProbeResultIR) -> EdaProbeResultIR:
     manifest_path = Path(result.work_dir) / "probe_result.json"
-    finalized = result.model_copy(update={"manifest_path": manifest_path.as_posix()})
+    package_manifest_path = Path(result.work_dir) / "run_package_manifest.json"
+    finalized = result.model_copy(
+        update={
+            "manifest_path": manifest_path.as_posix(),
+            "run_package_manifest_path": package_manifest_path.as_posix(),
+        }
+    )
     manifest_path.write_text(finalized.model_dump_json(indent=2), encoding="utf-8")
+    package_manifest = build_probe_run_package_manifest(finalized)
+    package_manifest_path.write_text(
+        package_manifest.model_dump_json(indent=2),
+        encoding="utf-8",
+    )
     return finalized
 
 

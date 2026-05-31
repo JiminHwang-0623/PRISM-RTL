@@ -84,7 +84,9 @@ src/prism_rtl/
     the success matrix.
 
   package/
-    RunPackage manifest generation and export.
+    RunPackage manifest generation and export. The current slice promotes
+    `/tmp` EDA probe results into `run_package_manifest.json` files with
+    categorized RTL/script/report artifacts and normalized hashes.
 ```
 
 ## 2. Top-Level Call Order
@@ -189,6 +191,15 @@ run_shell / run_long_task
 EDA execution remains generic. Domain value comes from trajectory capture,
 report parsing, artifact hashes, and failure routing.
 
+Probe packaging:
+
+```text
+eda.probes.run_*_minimal_probe
+  -> eda.probes._finalize_probe_result
+  -> package.manifest.build_probe_run_package_manifest
+  -> /tmp/.../run_package_manifest.json
+```
+
 ## 6. Prompt Cache Layout
 
 ```text
@@ -280,6 +291,11 @@ transitions; subagents own bounded work orders.
     runs now write `prepared_inputs/*.json` artifacts and include prepared
     input readiness, hash counts, contract hash, and artifact path in each
     success-matrix row.
+19. Done: promote `/tmp` EDA probe outputs into RunPackage manifests. VCS,
+    Design Compiler, Formality, and PrimeTime probe finalization now writes a
+    `run_package_manifest.json` beside `probe_result.json`, categorizing
+    RTL/script/report artifacts and preserving normalized artifact hashes for
+    later agent context and replay.
 
 ## 9. Test Map
 

@@ -12,11 +12,13 @@ from prism_rtl.eda.probes import (
     PT_PROBE_SCRIPT,
     VCS_PROBE_TESTBENCH,
     VCS_PROBE_TOP,
+    EdaProbeResultIR,
     run_dc_minimal_probe,
     run_formality_minimal_probe,
     run_primetime_minimal_probe,
     run_vcs_minimal_probe,
 )
+from prism_rtl.ir.package import RunPackageManifestIR
 
 
 def test_vcs_probe_dry_run_prepares_tmp_workspace(
@@ -37,6 +39,17 @@ def test_vcs_probe_dry_run_prepares_tmp_workspace(
     assert len(result.input_artifact_hashes) == 2
     assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
     assert (work_dir / "probe_result.json").exists()
+    package = _load_probe_package(result)
+    assert package.run_id == result.probe_id
+    assert package.root == work_dir.as_posix()
+    assert package.rtl_files == [VCS_PROBE_TESTBENCH, VCS_PROBE_TOP]
+    assert package.script_files == []
+    assert package.report_files == ["probe_result.json"]
+    assert set(package.artifact_hashes) == {
+        "probe_result.json",
+        VCS_PROBE_TESTBENCH,
+        VCS_PROBE_TOP,
+    }
 
 
 def test_vcs_probe_execute_captures_artifacts_without_exposing_tool_path(
@@ -73,6 +86,9 @@ def test_vcs_probe_execute_captures_artifacts_without_exposing_tool_path(
     assert any(path.endswith("vcs_sim.stdout.log") for path in result.output_artifact_hashes)
     assert result.manifest_path is not None
     assert Path(result.manifest_path).exists()
+    package = _load_probe_package(result)
+    assert "vcs_sim.stdout.log" in package.report_files
+    assert package.evidence_ids == [result.parsed_reports[0].report_id]
 
 
 def test_vcs_probe_execute_skips_missing_tool(
@@ -109,6 +125,10 @@ def test_dc_probe_dry_run_prepares_script_without_executing(
     assert len(result.input_artifact_hashes) == 2
     assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
     assert (work_dir / "probe_result.json").exists()
+    package = _load_probe_package(result)
+    assert package.rtl_files == [DC_PROBE_RTL]
+    assert package.script_files == [DC_PROBE_SCRIPT]
+    assert package.report_files == ["probe_result.json"]
 
 
 def test_dc_probe_execute_skips_when_synthesis_library_is_missing(
@@ -165,6 +185,11 @@ def test_dc_probe_execute_captures_reports_without_exposing_tool_path(
     assert "/pdk/slow.db" not in result.model_dump_json()
     assert result.manifest_path is not None
     assert Path(result.manifest_path).exists()
+    package = _load_probe_package(result)
+    assert "dc_area.rpt" in package.report_files
+    assert "dc_timing.rpt" in package.report_files
+    assert "dc_probe_synth.v" in package.rtl_files
+    assert result.parsed_reports[0].report_id in package.evidence_ids
 
 
 def test_formality_probe_dry_run_prepares_script(
@@ -308,3 +333,13 @@ def test_primetime_probe_execute_captures_timing_report_without_leaking_config(
     assert any(path.endswith("pt_timing.rpt") for path in result.output_artifact_hashes)
     assert "/eda/" not in result.model_dump_json()
     assert "/pdk/slow.db" not in result.model_dump_json()
+    package = _load_probe_package(result)
+    assert package.script_files == [PT_PROBE_SCRIPT]
+    assert "pt_timing.rpt" in package.report_files
+
+
+def _load_probe_package(result: EdaProbeResultIR) -> RunPackageManifestIR:
+    assert result.run_package_manifest_path is not None
+    package_path = Path(result.run_package_manifest_path)
+    assert package_path.exists()
+    return RunPackageManifestIR.model_validate_json(package_path.read_text(encoding="utf-8"))
