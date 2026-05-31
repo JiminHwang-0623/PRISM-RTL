@@ -18,16 +18,22 @@ class OpenAIProvider:
     def call_structured(self, prompt: StructuredPromptIR, schema: type[T]) -> ModelCallResultIR[T]:
         from openai import OpenAI
 
-        client = OpenAI()
+        client: Any = OpenAI()
         started = time.perf_counter()
-        response: Any = client.responses.parse(
-            model=self.model,
-            input=[
+        request: dict[str, object] = {
+            "model": self.model,
+            "input": [
                 {"role": "system", "content": prompt.system},
                 {"role": "user", "content": prompt.user},
             ],
-            text_format=schema,
-        )
+            "text_format": schema,
+        }
+        if prompt.prompt_cache_key is not None:
+            request["prompt_cache_key"] = prompt.prompt_cache_key
+        metadata = _string_metadata(prompt.metadata)
+        if metadata:
+            request["metadata"] = metadata
+        response: Any = client.responses.parse(**request)
         parsed = _extract_openai_parsed(response, schema)
         return ModelCallResultIR[T](
             provider=self.provider,
@@ -36,6 +42,9 @@ class OpenAIProvider:
             schema_name=prompt.schema_name,
             latency_ms=int((time.perf_counter() - started) * 1000),
             request_id=getattr(response, "id", None),
+            prompt_cache_key=prompt.prompt_cache_key,
+            cache_control=prompt.cache_control,
+            prompt_metadata=prompt.metadata,
             usage=_usage_from_openai(response),
             parsed=parsed,
             raw_summary="responses.parse",
@@ -91,3 +100,15 @@ def _first_int(*values: object) -> int | None:
         if isinstance(value, int):
             return value
     return None
+
+
+def _string_metadata(metadata: dict[str, Any]) -> dict[str, str]:
+    compact: dict[str, str] = {}
+    for key, value in metadata.items():
+        if value is None or key == "fake_json":
+            continue
+        if isinstance(value, str):
+            compact[key] = value[:512]
+        else:
+            compact[key] = str(value)[:512]
+    return compact

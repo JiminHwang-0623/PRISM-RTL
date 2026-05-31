@@ -43,6 +43,11 @@ class PromptProfileIR(PrismBaseModel):
     structured_output_strategy: str
     tool_schema_strategy: str
     cache_strategy: str
+    state_strategy: str = ""
+    context_layout: list[str] = Field(default_factory=list)
+    tool_policy: list[str] = Field(default_factory=list)
+    cache_telemetry_fields: list[str] = Field(default_factory=list)
+    official_doc_refs: list[str] = Field(default_factory=list)
     known_failure_modes: list[str] = Field(default_factory=list)
 
 

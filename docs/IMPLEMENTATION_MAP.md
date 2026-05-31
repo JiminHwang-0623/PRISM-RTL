@@ -35,7 +35,11 @@ src/prism_rtl/
     common event stream. The current slice includes request renderers for
     OpenAI Responses, Anthropic Messages, local OpenAI-compatible chat
     completions, and the deterministic fake provider. ProviderRouter can execute
-    the run default route or a concrete `RoleRoutingDecisionIR`.
+    the run default route or a concrete `RoleRoutingDecisionIR`. Structured
+    model calls now carry provider-specific prompt profile metadata, cache
+    policy, official-doc provenance, and sanitized prompt metadata into
+    telemetry so TeamLeader dispatch traces reveal how OpenAI, Anthropic, local,
+    and fake calls were shaped.
 
   agents/
     Role definitions, team-leader logic, prompt profile selection, and
@@ -45,7 +49,13 @@ src/prism_rtl/
   prompts/
     Provider-neutral prompt blocks and provider-specific prompt profile
     renderers. The same PRISM semantics are rendered differently for OpenAI,
-    Anthropic, and local OpenAI-compatible endpoints.
+    Anthropic, and local OpenAI-compatible endpoints. Prompt profiles encode
+    role authority, context ordering, tool policy, state handling,
+    cache strategy, structured-output strategy, and provider documentation
+    provenance without copying third-party prompt text. Prompt layout audits
+    check that stable provider policy and tool catalogs remain cache-friendly
+    while dynamic RunBoard, work-order, evidence, and user-request content stays
+    in the suffix.
 
   tools/
     Generic coding-agent tools: files, search, shell, long tasks, subagents,
@@ -342,6 +352,20 @@ transitions; subagents own bounded work orders.
     with repair disabled. Matrix rows, claim-readiness checks, audit artifacts,
     and first-experiment comparison reports now surface those ablation results
     next to the full PRISM and generic-agent baselines.
+25. Done: harden provider-specific prompt profiles for structured agent calls.
+    OpenAI profiles now record Responses-oriented structured outputs,
+    `prompt_cache_key`, previous-response state handling, and tool-search
+    policy. Anthropic profiles now record Messages-oriented tools/system/
+    messages ordering, `cache_control`, client-tool execution boundaries, and
+    cache token telemetry. Local profiles remain compact and validation-first.
+    TeamLeader role profiles explicitly name dynamic role assignment,
+    WorkOrderIR creation, stage transitions, and the rule that the harness owns
+    mutation and tool execution.
+26. Done: add prompt-layout audit for cache-friendly agent calls. The audit
+    checks that stable prefix blocks are stable and cacheable, tool catalogs are
+    represented by a stable context slice, dynamic work-order content stays out
+    of the prefix, and provider-native OpenAI or Anthropic cache markers are
+    present when supported.
 
 ## 9. Test Map
 

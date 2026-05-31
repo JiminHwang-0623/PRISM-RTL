@@ -113,45 +113,80 @@ class ContextBuilder:
 def prompt_profile_for(*, provider: ProviderName, role: AgentRole) -> PromptProfileIR:
     if provider == "openai":
         return PromptProfileIR(
-            profile_id=f"openai:{role.value}:v1",
+            profile_id=f"openai:{role.value}:v2",
             provider=provider,
             model_family="openai",
             rendering_style="stable developer/system prefix plus dynamic input suffix",
             structured_output_strategy="responses-api-structured-output",
             tool_schema_strategy="deterministic function tools and tool search",
             cache_strategy="stable prefix with prompt_cache_key",
-            known_failure_modes=["dropped previous_response_id", "schema drift"],
+            state_strategy=(
+                "Use previous_response_id when a stateful Responses loop is available; "
+                "otherwise reconstruct from RunBoard context slices."
+            ),
+            context_layout=[
+                "stable profile/role/tool prefix",
+                "dynamic RunBoard/work-order/evidence suffix",
+            ],
+            tool_policy=[
+                "Put tool-specific usage, side effects, retry safety, and inputs in ToolSpecIR.",
+                "Use tool search or role-scoped tool subsets for large catalogs.",
+            ],
+            cache_telemetry_fields=["cached_tokens"],
+            official_doc_refs=[
+                "https://developers.openai.com/api/docs/guides/latest-model#using-reasoning-models",
+                "https://developers.openai.com/api/docs/guides/tools",
+            ],
+            known_failure_modes=["dropped previous_response_id", "schema drift", "cache busting"],
         )
     if provider == "anthropic":
         return PromptProfileIR(
-            profile_id=f"anthropic:{role.value}:v1",
+            profile_id=f"anthropic:{role.value}:v2",
             provider=provider,
             model_family="anthropic",
             rendering_style="tools and system blocks before messages",
             structured_output_strategy="runtime schema validation",
             tool_schema_strategy="cache-aware tool ordering",
             cache_strategy="cache_control on stable blocks where supported",
-            known_failure_modes=["cache busting from mutated tool blocks"],
+            state_strategy=(
+                "Reconstruct Messages turns from RunBoard state and preserve tool_use/tool_result "
+                "IDs when a multi-turn loop is wired."
+            ),
+            context_layout=["tools", "stable system blocks", "dynamic messages"],
+            tool_policy=[
+                "Client tools execute inside PRISM after schema and permission validation.",
+                "Treat tool_result blocks as observations that still require RunBoard commits.",
+            ],
+            cache_telemetry_fields=["cache_creation_input_tokens", "cache_read_input_tokens"],
+            official_doc_refs=[
+                "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
+                "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
+            ],
+            known_failure_modes=["cache busting from mutated tool blocks", "tool schema drift"],
         )
     if provider == "local":
         return PromptProfileIR(
-            profile_id=f"local:{role.value}:v1",
+            profile_id=f"local:{role.value}:v2",
             provider=provider,
             model_family="openai-compatible",
             rendering_style="compact prompt with strict external validation",
             structured_output_strategy="json repair and retry outside the model",
             tool_schema_strategy="small role-scoped tool sets",
             cache_strategy="best effort endpoint support",
+            state_strategy="No provider state; every call is reconstructed from PRISM artifacts.",
+            context_layout=["compact role contract", "small tool subset", "RunBoard slice"],
+            tool_policy=["Expose fewer tools at once and validate every result outside the model."],
             known_failure_modes=["weak tool reliability", "small context windows"],
         )
     return PromptProfileIR(
-        profile_id=f"fake:{role.value}:v1",
+        profile_id=f"fake:{role.value}:v2",
         provider="fake",
         model_family="fake",
         rendering_style="deterministic test profile",
         structured_output_strategy="preloaded response objects",
         tool_schema_strategy="in-process fake tools",
         cache_strategy="stable hash only",
+        state_strategy="Deterministic tests do not rely on provider state.",
     )
 
 

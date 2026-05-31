@@ -32,6 +32,8 @@ class StructuredPromptIR(PrismBaseModel):
     user: str
     schema_name: str
     prompt_profile_version: str
+    prompt_cache_key: str | None = None
+    cache_control: dict[str, str] | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -42,6 +44,9 @@ class ModelCallResultIR(PrismBaseModel, Generic[T]):
     schema_name: str
     latency_ms: int
     request_id: str | None = None
+    prompt_cache_key: str | None = None
+    cache_control: dict[str, str] | None = None
+    prompt_metadata: dict[str, Any] = Field(default_factory=dict)
     usage: TokenUsageIR = Field(default_factory=TokenUsageIR)
     parsed: T
     raw_summary: str = ""
@@ -54,5 +59,12 @@ class ModelCallResultIR(PrismBaseModel, Generic[T]):
             "schema_name": self.schema_name,
             "latency_ms": self.latency_ms,
             "request_id": self.request_id,
+            "prompt_cache_key": self.prompt_cache_key,
+            "cache_control": self.cache_control,
+            "prompt_metadata": _telemetry_metadata(self.prompt_metadata),
             "usage": self.usage.model_dump(mode="json"),
         }
+
+
+def _telemetry_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in metadata.items() if key != "fake_json"}

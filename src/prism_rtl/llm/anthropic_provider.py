@@ -18,12 +18,23 @@ class AnthropicProvider:
     def call_structured(self, prompt: StructuredPromptIR, schema: type[T]) -> ModelCallResultIR[T]:
         from anthropic import Anthropic
 
-        client = Anthropic()
+        client: Any = Anthropic()
         started = time.perf_counter()
+        system: str | list[dict[str, object]]
+        if prompt.cache_control is None:
+            system = prompt.system
+        else:
+            system = [
+                {
+                    "type": "text",
+                    "text": prompt.system,
+                    "cache_control": prompt.cache_control,
+                }
+            ]
         response: Any = client.messages.parse(
             model=self.model,
             max_tokens=4096,
-            system=prompt.system,
+            system=system,
             messages=[{"role": "user", "content": prompt.user}],
             output_format=schema,
         )
@@ -37,6 +48,9 @@ class AnthropicProvider:
             schema_name=prompt.schema_name,
             latency_ms=int((time.perf_counter() - started) * 1000),
             request_id=getattr(response, "id", None),
+            prompt_cache_key=prompt.prompt_cache_key,
+            cache_control=prompt.cache_control,
+            prompt_metadata=prompt.metadata,
             usage=_usage_from_anthropic(response),
             parsed=schema.model_validate(parsed),
             raw_summary="messages.parse",

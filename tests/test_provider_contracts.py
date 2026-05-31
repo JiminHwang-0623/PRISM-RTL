@@ -48,8 +48,51 @@ def test_provider_router_uses_role_specific_provider_without_calling_default() -
 
     assert result.provider == "fake"
     assert result.model == "deterministic-role"
-    assert result.prompt_profile_version == "fake-deterministic-v1"
+    assert result.prompt_profile_version == "fake-deterministic-v2"
     assert result.parsed == expected
+    telemetry = result.telemetry_payload()
+    prompt_metadata = telemetry["prompt_metadata"]
+    assert isinstance(prompt_metadata, dict)
+    assert prompt_metadata["prompt_cache_key"]
+    assert "fake_json" not in prompt_metadata
+
+
+def test_provider_router_builds_cache_aware_openai_prompt_without_calling_api() -> None:
+    router = ProviderRouter(RunConfig(provider="openai", model="gpt-5.5"))
+
+    selection, prompt = router.build_structured_prompt(
+        role="team_leader",
+        user_payload={"request": "plan next stage"},
+        schema=HealthIR,
+    )
+
+    assert selection.provider == "openai"
+    assert prompt.prompt_profile_version == "openai-responses-stage-agent-v2"
+    assert prompt.prompt_cache_key is not None
+    assert prompt.cache_control is None
+    assert "prompt_cache_key" in prompt.system
+    assert "previous_response_id" in prompt.system
+    assert "dynamic role assignment" in prompt.system
+    profile = prompt.metadata["profile"]
+    assert isinstance(profile, dict)
+    assert profile["official_doc_refs"]
+
+
+def test_provider_router_builds_cache_control_anthropic_prompt_without_calling_api() -> None:
+    router = ProviderRouter(RunConfig(provider="anthropic", model="claude-opus-4.8"))
+
+    selection, prompt = router.build_structured_prompt(
+        role="team_leader",
+        user_payload={"request": "plan next stage"},
+        schema=HealthIR,
+    )
+
+    assert selection.provider == "anthropic"
+    assert prompt.prompt_profile_version == "anthropic-messages-stage-agent-v2"
+    assert prompt.prompt_cache_key is None
+    assert prompt.cache_control == {"type": "ephemeral"}
+    assert "cache_control" in prompt.system
+    assert "tools, then system, then messages" in prompt.system
 
 
 def test_provider_router_executes_team_leader_routing_decision() -> None:
