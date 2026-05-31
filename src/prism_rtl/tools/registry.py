@@ -70,6 +70,7 @@ class ToolRegistry:
 
 
 def build_default_registry() -> ToolRegistry:
+    from prism_rtl.tools.artifacts import ArtifactRegisterTool
     from prism_rtl.tools.files import ListDirTool, ReadFileTool, WriteFileTool
     from prism_rtl.tools.search import GlobTool, RgSearchTool
     from prism_rtl.tools.shell import RunShellTool
@@ -79,6 +80,7 @@ def build_default_registry() -> ToolRegistry:
 
     return ToolRegistry(
         [
+            ArtifactRegisterTool(),
             ReadFileTool(),
             WriteFileTool(),
             ListDirTool(),

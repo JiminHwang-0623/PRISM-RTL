@@ -14,6 +14,7 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
     specs = registry.specs()
 
     assert [spec.name for spec in specs] == [
+        "artifact_register",
         "glob",
         "list_dir",
         "read_file",
@@ -177,6 +178,50 @@ def test_tool_search_discovers_registry_without_full_schema_noise(tmp_path: Path
     assert result.metrics["catalog_size"] == len(build_default_registry().specs())
     assert "input_schema" not in payload["matches"][0]
     assert "required" in payload["matches"][0]
+
+
+def test_artifact_register_hashes_file_and_records_runboard_event(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    artifact_path = workspace / "rtl" / "top.sv"
+    artifact_path.parent.mkdir()
+    artifact_path.write_text("module top; endmodule\n", encoding="utf-8")
+    context = ToolRuntimeContext(
+        run_id="run-artifacts",
+        cwd=workspace,
+        artifact_dir=workspace / ".prism" / "artifacts",
+    )
+    runboard = RunBoardIR(run_id="run-artifacts")
+    executor = ToolExecutor(build_default_registry())
+
+    result = executor.execute(
+        ToolCallIR(
+            tool_call_id="artifact-register",
+            tool_name="artifact_register",
+            arguments={
+                "path": "rtl/top.sv",
+                "kind": "rtl",
+                "producer": "rtl_generator",
+                "stage": "rtl_generation",
+                "semantic_anchor": "candidate:a:rtl",
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+
+    assert result.ok is True
+    assert result.artifact_ids == ["rtl/top.sv"]
+    assert result.metadata["kind"] == "rtl"
+    assert runboard.artifact_ids == ["rtl/top.sv"]
+    assert runboard.artifacts[0].path == "rtl/top.sv"
+    assert runboard.artifacts[0].anchor is not None
+    assert runboard.artifacts[0].anchor.semantic_anchor == "candidate:a:rtl"
+    assert [event.event_type for event in runboard.events] == [
+        "artifact_registered",
+        "tool_result",
+    ]
 
 
 def test_task_handle_tools_start_poll_output_and_cancel(tmp_path: Path) -> None:

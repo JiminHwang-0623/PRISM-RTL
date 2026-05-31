@@ -24,7 +24,7 @@ def test_openai_adapter_renders_responses_request_with_cache_key_and_tools() -> 
     assert request.body["metadata"] == call.provider_request_metadata()
     tools = request.body["tools"]
     assert isinstance(tools, list)
-    assert [tool["name"] for tool in tools][:2] == ["glob", "list_dir"]
+    assert [tool["name"] for tool in tools][:2] == ["artifact_register", "glob"]
     assert tools[0]["type"] == "function"
     assert "input" in request.body
 

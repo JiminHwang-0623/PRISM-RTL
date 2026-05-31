@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from prism_rtl.ir.agent_call import AgentCallIR
+from prism_rtl.ir.artifacts import ArtifactReferenceIR
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash, utc_now
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.stages import RunStage
@@ -67,6 +68,7 @@ class RunBoardIR(PrismBaseModel):
     tool_results: list[ToolResultIR] = Field(default_factory=list)
     evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
     failures: list[FailureCardIR] = Field(default_factory=list)
+    artifacts: list[ArtifactReferenceIR] = Field(default_factory=list)
     artifact_ids: list[str] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
     failure_ids: list[str] = Field(default_factory=list)
@@ -151,6 +153,20 @@ class RunBoardIR(PrismBaseModel):
                 event_type="failure_registered",
                 summary=failure.summary,
                 payload=failure.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_artifact(self, artifact: ArtifactReferenceIR) -> None:
+        self.artifacts.append(artifact)
+        if artifact.path not in self.artifact_ids:
+            self.artifact_ids.append(artifact.path)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="artifact_registered",
+                summary=f"{artifact.kind}:{artifact.path}",
+                payload=artifact.model_dump(mode="json"),
             )
         )
         self.updated_at = utc_now()

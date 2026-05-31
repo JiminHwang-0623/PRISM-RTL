@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from prism_rtl.ir.artifacts import ArtifactReferenceIR
 from prism_rtl.ir.runboard import RunBoardIR
 from prism_rtl.ir.tool import ToolCallIR, ToolResultIR
 from prism_rtl.tools.registry import ToolRegistry, ToolRuntimeContext
@@ -50,6 +51,7 @@ class ToolExecutor:
                         error_kind=exc.__class__.__name__,
                     )
         if runboard is not None:
+            _record_artifact_reference(runboard, result)
             _record_work_order_status(runboard, result)
             runboard.record_tool_result(result)
         return result
@@ -121,3 +123,12 @@ def _record_work_order_status(runboard: RunBoardIR, result: ToolResultIR) -> Non
         ]
         if raw_status == "completed" and raw_work_order_id not in runboard.completed_work_orders:
             runboard.completed_work_orders.append(raw_work_order_id)
+
+
+def _record_artifact_reference(runboard: RunBoardIR, result: ToolResultIR) -> None:
+    if result.tool_name != "artifact_register" or not result.ok:
+        return
+    raw_artifact = result.metadata.get("artifact")
+    if not isinstance(raw_artifact, dict):
+        return
+    runboard.record_artifact(ArtifactReferenceIR.model_validate(raw_artifact))
