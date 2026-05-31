@@ -6,6 +6,7 @@ from pathlib import Path
 
 from prism_rtl.ir.runboard import RunBoardIR
 from prism_rtl.ir.tool import ToolCallIR
+from prism_rtl.runtime.mcp import MCPResourceIR, MCPResourceRegistry
 from prism_rtl.runtime.permissions import PermissionPolicy
 from prism_rtl.tools import ToolExecutor, ToolRuntimeContext, build_default_registry
 
@@ -18,6 +19,8 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
         "artifact_register",
         "glob",
         "list_dir",
+        "mcp_list_resources",
+        "mcp_read_resource",
         "permission_request",
         "read_file",
         "rg_search",
@@ -209,6 +212,56 @@ def test_permission_request_reports_policy_decision_without_execution(tmp_path: 
     assert payload["tool_name"] == "run_shell"
     assert payload["allowed"] is True
     assert payload["reason"] == "tool explicitly allowed"
+
+
+def test_mcp_tools_list_and_read_registered_resources(tmp_path: Path) -> None:
+    registry = MCPResourceRegistry(
+        [
+            MCPResourceIR(
+                server="eda-notes",
+                uri="mcp://eda/vcs-minimal",
+                name="VCS minimal probe notes",
+                description="Observed smoke probe shape.",
+                mime_type="text/markdown",
+                content="# VCS\ncompile logs and simv artifacts",
+                metadata={"tool_family": "vcs"},
+            )
+        ]
+    )
+    context = ToolRuntimeContext(
+        run_id="run-mcp",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+        mcp_registry=registry,
+    )
+    executor = ToolExecutor(build_default_registry())
+
+    listed = executor.execute(
+        ToolCallIR(
+            tool_call_id="mcp-list",
+            tool_name="mcp_list_resources",
+            arguments={"server": "eda-notes"},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+    read = executor.execute(
+        ToolCallIR(
+            tool_call_id="mcp-read",
+            tool_name="mcp_read_resource",
+            arguments={"server": "eda-notes", "uri": "mcp://eda/vcs-minimal"},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+    payload = json.loads(listed.content or "{}")
+
+    assert listed.ok is True
+    assert payload["resources"][0]["uri"] == "mcp://eda/vcs-minimal"
+    assert payload["resources"][0]["has_content"] is True
+    assert read.ok is True
+    assert read.content == "# VCS\ncompile logs and simv artifacts"
+    assert read.metadata["mime_type"] == "text/markdown"
 
 
 def test_tool_search_discovers_registry_without_full_schema_noise(tmp_path: Path) -> None:

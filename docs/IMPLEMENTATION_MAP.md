@@ -48,6 +48,7 @@ src/prism_rtl/
     catalog injection and cache-friendly tool summaries. The artifact slice
     adds explicit file registration with hashes, anchors, and RunBoard events.
     The permission slice adds policy decisions before side-effect execution.
+    The MCP slice adds typed local resource list/read surfaces.
 
   eda/
     Tool discovery, EDA trajectory records, artifact scanning, report parsers,
@@ -229,8 +230,8 @@ transitions; subagents own bounded work orders.
 1. Done: scaffold package entry point alias, clean IR schemas, prompt-cache
    aware context builder, RunBoard persistence, provider adapter protocol, fake
    provider, and tests.
-2. Done: implement generic file/search/shell/task-output/tool-search/artifact
-   and permission tools behind `ToolSpecIR` and `ToolResultIR`.
+2. Done: implement generic file/search/shell/task-output/tool-search/artifact,
+   permission, and MCP list/read tools behind `ToolSpecIR` and `ToolResultIR`.
 3. Done: add subagent dispatch and long-running task handles. Long-running
    task start/status/output/cancel handles are implemented, and subagent
    dispatch/status/wait tools now consume typed `WorkOrderIR` scopes.
