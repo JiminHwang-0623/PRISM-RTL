@@ -32,6 +32,8 @@ class RunConfig(PrismBaseModel):
     provider: ProviderName = "fake"
     model: str = "deterministic"
     base_url: str | None = None
+    role_provider_overrides: dict[str, ProviderName] = Field(default_factory=dict)
+    role_model_overrides: dict[str, str] = Field(default_factory=dict)
     tool_flow: ToolFlowName = "fake"
     run_root: str = "runs"
     dry_run: bool = False
@@ -53,6 +55,8 @@ class RunConfig(PrismBaseModel):
         provider: str | None = None,
         model: str | None = None,
         base_url: str | None = None,
+        role_provider_overrides: Mapping[str, str] | None = None,
+        role_model_overrides: Mapping[str, str] | None = None,
         tool_flow: ToolFlowName = "fake",
         run_root: str | None = None,
         dry_run: bool = False,
@@ -74,10 +78,14 @@ class RunConfig(PrismBaseModel):
         selected_run_root = (
             run_root if run_root is not None else _env_value("PRISM_RUN_ROOT") or "runs"
         )
+        selected_role_providers = _role_provider_overrides(role_provider_overrides)
+        selected_role_models = _role_model_overrides(role_model_overrides)
         return cls(
             provider=selected_provider,
             model=selected_model,
             base_url=base_url or _env_value("PRISM_LOCAL_BASE_URL"),
+            role_provider_overrides=selected_role_providers,
+            role_model_overrides=selected_role_models,
             tool_flow=tool_flow,
             run_root=selected_run_root,
             dry_run=dry_run,
@@ -108,6 +116,35 @@ class RunConfig(PrismBaseModel):
             return Path(self.memory_db)
         return self.run_root_path / "prism_memory.sqlite"
 
+    def provider_for_role(self, role: str) -> ProviderName:
+        if self.dry_run:
+            return "fake"
+        return self.role_provider_overrides.get(role, self.provider)
+
+    def model_for_role(self, role: str) -> str:
+        if role in self.role_model_overrides:
+            return self.role_model_overrides[role]
+        provider = self.provider_for_role(role)
+        if provider == self.provider:
+            return self.model
+        return _default_model(provider)
+
+    def selection_for_role(self, role: str) -> ProviderSelectionIR:
+        provider = self.provider_for_role(role)
+        return ProviderSelectionIR(
+            role=role,
+            provider=provider,
+            model=self.model_for_role(role),
+            base_url=self.base_url if provider == "local" else None,
+        )
+
+
+class ProviderSelectionIR(PrismBaseModel):
+    role: str
+    provider: ProviderName
+    model: str
+    base_url: str | None = None
+
 
 def _default_model(provider: str) -> str:
     if provider == "openai":
@@ -127,6 +164,47 @@ def normalize_provider(provider: str | None) -> ProviderName:
         allowed = ", ".join(PROVIDER_INPUT_CHOICES)
         raise ValueError(f"unknown provider {provider!r}; expected one of: {allowed}")
     return PROVIDER_ALIASES[key]
+
+
+def _role_provider_overrides(explicit: Mapping[str, str] | None) -> dict[str, ProviderName]:
+    merged = _key_value_map_from_env("PRISM_ROLE_PROVIDERS")
+    if explicit is not None:
+        merged.update(_clean_key_value_map(explicit, source="role_provider_overrides"))
+    return {role: normalize_provider(provider) for role, provider in merged.items()}
+
+
+def _role_model_overrides(explicit: Mapping[str, str] | None) -> dict[str, str]:
+    merged = _key_value_map_from_env("PRISM_ROLE_MODELS")
+    if explicit is not None:
+        merged.update(_clean_key_value_map(explicit, source="role_model_overrides"))
+    return merged
+
+
+def _key_value_map_from_env(name: str) -> dict[str, str]:
+    raw = _env_value(name)
+    if raw is None:
+        return {}
+    entries: dict[str, str] = {}
+    for item in raw.replace("\n", ",").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        if "=" not in item:
+            raise ValueError(f"{name} entries must use role=value syntax: {item!r}")
+        key, value = item.split("=", 1)
+        entries.update(_clean_key_value_map({key: value}, source=name))
+    return entries
+
+
+def _clean_key_value_map(values: Mapping[str, str], *, source: str) -> dict[str, str]:
+    cleaned: dict[str, str] = {}
+    for key, value in values.items():
+        clean_key = key.strip()
+        clean_value = value.strip()
+        if not clean_key or not clean_value:
+            raise ValueError(f"{source} entries must include non-empty role and value")
+        cleaned[clean_key] = clean_value
+    return cleaned
 
 
 def _memory_version_from_env() -> int | None:

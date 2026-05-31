@@ -27,6 +27,30 @@ def test_fake_provider_returns_validated_schema() -> None:
     assert result.usage.total_tokens == 0
 
 
+def test_provider_router_uses_role_specific_provider_without_calling_default() -> None:
+    expected = HealthIR(ok=True, message="role-ready")
+    router = ProviderRouter(
+        RunConfig(
+            provider="openai",
+            model="gpt-default",
+            role_provider_overrides={"health": "fake"},
+            role_model_overrides={"health": "deterministic-role"},
+        )
+    )
+
+    result = router.call_structured(
+        role="health",
+        user_payload={"request": "health"},
+        schema=HealthIR,
+        fake_value=expected,
+    )
+
+    assert result.provider == "fake"
+    assert result.model == "deterministic-role"
+    assert result.prompt_profile_version == "fake-deterministic-v1"
+    assert result.parsed == expected
+
+
 def test_program_analysis_model_output_round_trips_canonical_source_hashes() -> None:
     canonical = ProgramAnalysisIR(
         task_id="gcd",

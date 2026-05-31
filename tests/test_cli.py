@@ -50,6 +50,21 @@ def test_cli_command_groups_print_scoped_help(
     assert "PRISM-RTL program-to-RTL harness" not in captured.out
 
 
+def test_cli_models_reports_provider_alias_and_role_override_hints(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    result = main(["models"])
+
+    payload = json.loads(capsys.readouterr().out)
+
+    assert result == 0
+    assert payload["providers"]["openai"]["aliases"] == ["chatgpt"]
+    assert payload["providers"]["anthropic"]["aliases"] == ["claude"]
+    assert "local-llm" in payload["providers"]["local"]["aliases"]
+    assert payload["role_overrides"]["provider_env"] == "PRISM_ROLE_PROVIDERS"
+    assert payload["role_overrides"]["cli_provider"] == "--role-provider role=provider"
+
+
 @pytest.mark.parametrize(
     "argv",
     [

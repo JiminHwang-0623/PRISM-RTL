@@ -172,6 +172,19 @@ uv run prism run examples/gcd/task.yaml \
   --model Qwen/Qwen3-32B
 ```
 
+Roles can use different model routes while the run keeps one canonical trace:
+
+```bash
+uv run prism run examples/gcd/task.yaml \
+  --provider chatgpt \
+  --model "$PRISM_OPENAI_MODEL" \
+  --role-provider microarchitecture_planner=claude \
+  --role-model microarchitecture_planner="$PRISM_ANTHROPIC_MODEL"
+```
+
+The same overrides can be supplied through `PRISM_ROLE_PROVIDERS` and
+`PRISM_ROLE_MODELS` as comma-separated `role=value` pairs.
+
 Check provider readiness without making a model call:
 
 ```bash

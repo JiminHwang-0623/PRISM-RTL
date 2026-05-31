@@ -97,6 +97,8 @@ class TeamLeader:
                 "task_id": task.task_id,
                 "provider": self.config.provider,
                 "model": self.config.model,
+                "role_provider_overrides": self.config.role_provider_overrides,
+                "role_model_override_roles": sorted(self.config.role_model_overrides),
                 "tool_flow": self.config.tool_flow,
                 "dry_run": self.config.dry_run,
                 "mode": self.config.mode,
@@ -693,13 +695,14 @@ def _call_structured_with_gate(
     schema: type[T],
     fake_value: T | None = None,
 ) -> ModelCallResultIR[T]:
-    profile = profile_for(provider_router.config.provider, role)
+    selection = provider_router.selection_for_role(role)
+    profile = profile_for(selection.provider, role)
     input_hash = stable_json_hash(user_payload)
     key = dispatch_gate.model_call_key(
         role=role,
         intent=intent,
-        provider=provider_router.config.provider,
-        model=provider_router.config.model,
+        provider=selection.provider,
+        model=selection.model,
         prompt_profile_version=profile.version,
         schema_name=schema.__name__,
         input_hashes={"payload": input_hash},
@@ -713,6 +716,8 @@ def _call_structured_with_gate(
                 "intent": intent,
                 "schema_name": schema.__name__,
                 "prompt_profile_version": profile.version,
+                "provider": selection.provider,
+                "model": selection.model,
             },
         )
         raise RuntimeError(f"Duplicate model call dispatch for {role}:{intent}")
@@ -724,6 +729,8 @@ def _call_structured_with_gate(
             "intent": intent,
             "schema_name": schema.__name__,
             "prompt_profile_version": profile.version,
+            "provider": selection.provider,
+            "model": selection.model,
             "input_hash": input_hash,
         },
     )

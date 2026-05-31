@@ -146,6 +146,19 @@ export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
 ```
 
+역할별로 다른 provider/model도 지정할 수 있습니다.
+
+```bash
+uv run prism run examples/gcd/task.yaml \
+  --provider chatgpt \
+  --model "$PRISM_OPENAI_MODEL" \
+  --role-provider microarchitecture_planner=claude \
+  --role-model microarchitecture_planner="$PRISM_ANTHROPIC_MODEL"
+```
+
+같은 override는 `PRISM_ROLE_PROVIDERS`, `PRISM_ROLE_MODELS`에 comma-separated
+`role=value` 형식으로 넣을 수도 있습니다.
+
 모델 호출 없이 provider 설정 readiness를 먼저 확인할 수 있습니다.
 
 ```bash

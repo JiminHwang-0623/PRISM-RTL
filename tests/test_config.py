@@ -67,6 +67,33 @@ def test_run_config_normalizes_provider_aliases(monkeypatch: pytest.MonkeyPatch)
     assert local_config.model == "local-alias-test"
 
 
+def test_run_config_selects_role_specific_provider_and_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRISM_ROLE_PROVIDERS", "program_analyzer=claude")
+    monkeypatch.setenv("PRISM_ROLE_MODELS", "program_analyzer=claude-role-model")
+    monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-default")
+
+    config = RunConfig.from_env(
+        provider="chatgpt",
+        role_provider_overrides={"rtl_generator": "local-llm"},
+        role_model_overrides={"rtl_generator": "local-role-model"},
+        base_url="http://127.0.0.1:8000/v1",
+    )
+
+    analysis = config.selection_for_role("program_analyzer")
+    rtl = config.selection_for_role("rtl_generator")
+    verifier = config.selection_for_role("verification_planner")
+
+    assert analysis.provider == "anthropic"
+    assert analysis.model == "claude-role-model"
+    assert rtl.provider == "local"
+    assert rtl.model == "local-role-model"
+    assert rtl.base_url == "http://127.0.0.1:8000/v1"
+    assert verifier.provider == "openai"
+    assert verifier.model == "gpt-default"
+
+
 def test_run_config_reads_synthesis_settings_from_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

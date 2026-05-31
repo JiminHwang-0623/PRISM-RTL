@@ -46,7 +46,16 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
 
 def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) -> None:
     task = load_task("examples/gcd/task.yaml")
-    config = RunConfig(provider="fake", model="deterministic", dry_run=True, run_root=str(tmp_path))
+    config = RunConfig(
+        provider="fake",
+        model="deterministic",
+        dry_run=True,
+        run_root=str(tmp_path),
+        role_model_overrides={
+            "program_analyzer": "fake-analysis",
+            "microarchitecture_planner": "fake-plan",
+        },
+    )
 
     result = TeamLeader(config).run(task)
     telemetry_text = (Path(result.run_dir) / "telemetry.jsonl").read_text(encoding="utf-8")
@@ -61,9 +70,11 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
         "MicroarchitecturePlanSetIR",
     ]
     assert {call["payload"]["provider"] for call in model_calls} == {"fake"}
+    assert [call["payload"]["model"] for call in model_calls] == ["fake-analysis", "fake-plan"]
     assert any(
         reservation["kind"] == "model_call"
         and reservation["schema_name"] == "ProgramAnalysisModelOutputIR"
+        and reservation["model"] == "fake-analysis"
         for reservation in dispatch_reservations
     )
     assert any(reservation["kind"] == "tool_run" for reservation in dispatch_reservations)

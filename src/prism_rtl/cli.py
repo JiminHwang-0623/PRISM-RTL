@@ -116,6 +116,16 @@ def _build_parser() -> argparse.ArgumentParser:
     dry_p.add_argument("--provider", choices=PROVIDER_INPUT_CHOICES, default="fake")
     dry_p.add_argument("--model")
     dry_p.add_argument("--base-url")
+    dry_p.add_argument(
+        "--role-provider",
+        action="append",
+        help="Override a role provider, for example program_analyzer=claude",
+    )
+    dry_p.add_argument(
+        "--role-model",
+        action="append",
+        help="Override a role model, for example program_analyzer=claude-opus-4-6",
+    )
     dry_p.set_defaults(handler=_cmd_dry_call)
 
     tools_p = sub.add_parser("tools", help="Tool-flow utilities", description="Tool-flow utilities")
@@ -233,6 +243,16 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
     parser.add_argument("--provider", choices=PROVIDER_INPUT_CHOICES, default=None)
     parser.add_argument("--model")
     parser.add_argument("--base-url")
+    parser.add_argument(
+        "--role-provider",
+        action="append",
+        help="Override a role provider, for example program_analyzer=claude",
+    )
+    parser.add_argument(
+        "--role-model",
+        action="append",
+        help="Override a role model, for example program_analyzer=claude-opus-4-6",
+    )
     parser.add_argument("--tool-flow", choices=["fake", "commercial", "open"], default="fake")
     parser.add_argument("--run-root")
     parser.add_argument("--dry-run", action="store_true")
@@ -253,6 +273,8 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         provider=args.provider,
         model=args.model,
         base_url=args.base_url,
+        role_provider_overrides=_parse_key_value_options(args.role_provider, "--role-provider"),
+        role_model_overrides=_parse_key_value_options(args.role_model, "--role-model"),
         tool_flow=args.tool_flow,
         run_root=args.run_root,
         dry_run=args.dry_run,
@@ -330,7 +352,13 @@ def _cmd_models(args: argparse.Namespace) -> int:
                         "model_env": "PRISM_LOCAL_MODEL",
                     },
                     "fake": {"model": "deterministic"},
-                }
+                },
+                "role_overrides": {
+                    "provider_env": "PRISM_ROLE_PROVIDERS",
+                    "model_env": "PRISM_ROLE_MODELS",
+                    "cli_provider": "--role-provider role=provider",
+                    "cli_model": "--role-model role=model",
+                },
             },
             indent=2,
             sort_keys=True,
@@ -351,6 +379,8 @@ def _cmd_dry_call(args: argparse.Namespace) -> int:
         provider=args.provider,
         model=args.model,
         base_url=args.base_url,
+        role_provider_overrides=_parse_key_value_options(args.role_provider, "--role-provider"),
+        role_model_overrides=_parse_key_value_options(args.role_model, "--role-model"),
         dry_run=args.provider == "fake",
     )
     fake = DryCallResponseIR(ok=True, message="provider contract is wired")
@@ -362,6 +392,22 @@ def _cmd_dry_call(args: argparse.Namespace) -> int:
     )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
+
+
+def _parse_key_value_options(values: list[str] | None, option_name: str) -> dict[str, str] | None:
+    if not values:
+        return None
+    parsed: dict[str, str] = {}
+    for value in values:
+        if "=" not in value:
+            raise ValueError(f"{option_name} expects role=value, got {value!r}")
+        key, raw = value.split("=", 1)
+        key = key.strip()
+        raw = raw.strip()
+        if not key or not raw:
+            raise ValueError(f"{option_name} expects non-empty role and value")
+        parsed[key] = raw
+    return parsed
 
 
 def _cmd_tools_doctor(args: argparse.Namespace) -> int:

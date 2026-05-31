@@ -13,7 +13,9 @@ src/prism_rtl/
   config.py
     Loads project, provider, model, tool, EDA, and benchmark configuration.
     User-facing provider aliases such as `chatgpt`, `claude`, and `local-llm`
-    are normalized here before they enter durable run state.
+    are normalized here before they enter durable run state. Role-specific
+    provider/model overrides are also resolved here so provider routing remains
+    auditable from `RunConfig`.
 
   ir/
     Pydantic schemas for all durable state and artifacts.
@@ -30,7 +32,9 @@ src/prism_rtl/
     AgentCallIR to provider-native requests and provider responses back to a
     common event stream. The current slice includes request renderers for
     OpenAI Responses, Anthropic Messages, local OpenAI-compatible chat
-    completions, and the deterministic fake provider.
+    completions, and the deterministic fake provider. ProviderRouter resolves
+    the run default or role-specific provider/model before every structured
+    call.
 
   agents/
     Role definitions, team-leader logic, prompt profile selection, and

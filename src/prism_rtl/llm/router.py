@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import TypeVar
 
-from prism_rtl.config import RunConfig
+from prism_rtl.config import ProviderSelectionIR, RunConfig
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.llm.anthropic_provider import AnthropicProvider
 from prism_rtl.llm.openai_compatible_provider import OpenAICompatibleProvider
@@ -34,10 +34,19 @@ class FakeStructuredProvider:
         )
 
 
+ProviderClient = (
+    FakeStructuredProvider | OpenAIProvider | AnthropicProvider | OpenAICompatibleProvider
+)
+
+
 class ProviderRouter:
     def __init__(self, config: RunConfig) -> None:
         self.config = config
-        self.provider = self._make_provider()
+        self._providers: dict[tuple[str, str, str | None], ProviderClient] = {}
+        self.provider = self._provider_for(config.selection_for_role(""))
+
+    def selection_for_role(self, role: str) -> ProviderSelectionIR:
+        return self.config.selection_for_role(role)
 
     def call_structured(
         self,
@@ -47,7 +56,8 @@ class ProviderRouter:
         schema: type[T],
         fake_value: T | None = None,
     ) -> ModelCallResultIR[T]:
-        profile = profile_for(self.config.provider, role)
+        selection = self.selection_for_role(role)
+        profile = profile_for(selection.provider, role)
         fake_json = fake_value.model_dump_json() if fake_value is not None else "{}"
         prompt = StructuredPromptIR(
             role=role,
@@ -57,17 +67,21 @@ class ProviderRouter:
             prompt_profile_version=profile.version,
             metadata={"fake_json": fake_json},
         )
-        return self.provider.call_structured(prompt, schema)
+        return self._provider_for(selection).call_structured(prompt, schema)
 
-    def _make_provider(
-        self,
-    ) -> FakeStructuredProvider | OpenAIProvider | AnthropicProvider | OpenAICompatibleProvider:
-        if self.config.provider == "openai":
-            return OpenAIProvider(self.config.model)
-        if self.config.provider == "anthropic":
-            return AnthropicProvider(self.config.model)
-        if self.config.provider == "local":
-            if self.config.base_url is None:
+    def _provider_for(self, selection: ProviderSelectionIR) -> ProviderClient:
+        key = (selection.provider, selection.model, selection.base_url)
+        if key not in self._providers:
+            self._providers[key] = self._make_provider(selection)
+        return self._providers[key]
+
+    def _make_provider(self, selection: ProviderSelectionIR) -> ProviderClient:
+        if selection.provider == "openai":
+            return OpenAIProvider(selection.model)
+        if selection.provider == "anthropic":
+            return AnthropicProvider(selection.model)
+        if selection.provider == "local":
+            if selection.base_url is None:
                 raise ValueError("local provider requires --base-url or PRISM_LOCAL_BASE_URL")
-            return OpenAICompatibleProvider(self.config.model, self.config.base_url)
-        return FakeStructuredProvider(self.config.model)
+            return OpenAICompatibleProvider(selection.model, selection.base_url)
+        return FakeStructuredProvider(selection.model)
