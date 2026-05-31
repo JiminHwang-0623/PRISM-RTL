@@ -22,6 +22,7 @@ from prism_rtl.eda.tool_runner import tool_config_hash as compute_tool_config_ha
 from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.harness.anchors import file_anchor, ir_anchor
 from prism_rtl.harness.dispatch_gate import DispatchGate
+from prism_rtl.harness.routing import TeamLeaderRoutingPolicy
 from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager, TransactionRejected
@@ -84,6 +85,7 @@ class TeamLeader:
         tx = TransactionManager(run_state)
         dispatch_gate = DispatchGate(workspace.run_id)
         provider_router = ProviderRouter(self.config)
+        routing_policy = TeamLeaderRoutingPolicy()
         memory_snapshot: MemorySnapshotIR | None = None
         memory_snapshot_path: Path | None = None
         memory_promotions_path: Path | None = None
@@ -131,6 +133,8 @@ class TeamLeader:
         model_analysis = ProgramAnalysisModelOutputIR.from_program_analysis(deterministic_analysis)
         analysis_call = _call_structured_with_gate(
             provider_router,
+            routing_policy,
+            run_state,
             dispatch_gate,
             telemetry,
             role="program_analyzer",
@@ -186,6 +190,8 @@ class TeamLeader:
         )
         plan_call = _call_structured_with_gate(
             provider_router,
+            routing_policy,
+            run_state,
             dispatch_gate,
             telemetry,
             role="microarchitecture_planner",
@@ -686,6 +692,8 @@ def _write_memory_promotions(
 
 def _call_structured_with_gate(
     provider_router: ProviderRouter,
+    routing_policy: TeamLeaderRoutingPolicy,
+    run_state: RunState,
     dispatch_gate: DispatchGate,
     telemetry: TelemetrySink,
     *,
@@ -695,7 +703,11 @@ def _call_structured_with_gate(
     schema: type[T],
     fake_value: T | None = None,
 ) -> ModelCallResultIR[T]:
-    selection = provider_router.selection_for_role(role)
+    decision = routing_policy.decide(run_state, role=role, intent=intent)
+    run_state.state.routing_decisions.append(decision)
+    run_state.touch()
+    telemetry.record("role_routing_decision", decision.model_dump(mode="json"))
+    selection = provider_router.selection_for_role(role, decision)
     profile = profile_for(selection.provider, role)
     input_hash = stable_json_hash(user_payload)
     key = dispatch_gate.model_call_key(
@@ -718,6 +730,7 @@ def _call_structured_with_gate(
                 "prompt_profile_version": profile.version,
                 "provider": selection.provider,
                 "model": selection.model,
+                "routing_decision_id": decision.decision_id,
             },
         )
         raise RuntimeError(f"Duplicate model call dispatch for {role}:{intent}")
@@ -731,6 +744,7 @@ def _call_structured_with_gate(
             "prompt_profile_version": profile.version,
             "provider": selection.provider,
             "model": selection.model,
+            "routing_decision_id": decision.decision_id,
             "input_hash": input_hash,
         },
     )
@@ -740,6 +754,7 @@ def _call_structured_with_gate(
             user_payload=user_payload,
             schema=schema,
             fake_value=fake_value,
+            routing_decision=decision,
         )
     except Exception:
         dispatch_gate.release(key)
@@ -752,6 +767,7 @@ def _call_structured_with_gate(
             "role": role,
             "intent": intent,
             "schema_name": schema.__name__,
+            "routing_decision_id": decision.decision_id,
         },
     )
     return result

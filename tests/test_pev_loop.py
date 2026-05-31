@@ -61,10 +61,24 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     telemetry_text = (Path(result.run_dir) / "telemetry.jsonl").read_text(encoding="utf-8")
     telemetry_lines = [json.loads(line) for line in telemetry_text.splitlines()]
     model_calls = [line for line in telemetry_lines if line["event"] == "model_call"]
+    routing_decisions = [
+        line["payload"] for line in telemetry_lines if line["event"] == "role_routing_decision"
+    ]
     dispatch_reservations = [
         line["payload"] for line in telemetry_lines if line["event"] == "dispatch_reserved"
     ]
+    state = json.loads((Path(result.run_dir) / "state.json").read_text(encoding="utf-8"))
 
+    assert [decision["role"] for decision in routing_decisions] == [
+        "program_analyzer",
+        "microarchitecture_planner",
+    ]
+    assert routing_decisions[0]["source"] == "team_leader_policy"
+    assert "dry_run_forces_fake_provider" in routing_decisions[0]["constraints"]
+    assert routing_decisions[1]["state_summary"]["accepted_analysis"] is True
+    assert [decision["decision_id"] for decision in state["routing_decisions"]] == [
+        decision["decision_id"] for decision in routing_decisions
+    ]
     assert [call["payload"]["schema_name"] for call in model_calls] == [
         "ProgramAnalysisModelOutputIR",
         "MicroarchitecturePlanSetIR",
@@ -75,6 +89,7 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
         reservation["kind"] == "model_call"
         and reservation["schema_name"] == "ProgramAnalysisModelOutputIR"
         and reservation["model"] == "fake-analysis"
+        and reservation["routing_decision_id"] == routing_decisions[0]["decision_id"]
         for reservation in dispatch_reservations
     )
     assert any(reservation["kind"] == "tool_run" for reservation in dispatch_reservations)

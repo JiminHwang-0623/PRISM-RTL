@@ -172,7 +172,9 @@ uv run prism run examples/gcd/task.yaml \
   --model Qwen/Qwen3-32B
 ```
 
-Roles can use different model routes while the run keeps one canonical trace:
+TeamLeader records a routing decision before each structured model call. CLI
+role overrides are treated as constraints for those decisions, so roles can use
+different model routes while the run keeps one canonical trace:
 
 ```bash
 uv run prism run examples/gcd/task.yaml \

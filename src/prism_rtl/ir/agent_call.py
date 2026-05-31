@@ -23,6 +23,7 @@ PromptBlockKind = Literal[
     "conversation",
     "user_request",
 ]
+ContextSliceKind = Literal["stable_prefix", "dynamic_suffix", "tool_catalog", "runboard"]
 
 
 class PromptBlockIR(PrismBaseModel):
@@ -43,6 +44,25 @@ class PromptProfileIR(PrismBaseModel):
     tool_schema_strategy: str
     cache_strategy: str
     known_failure_modes: list[str] = Field(default_factory=list)
+
+
+class ContextSliceIR(PrismBaseModel):
+    slice_id: str
+    kind: ContextSliceKind
+    block_ids: list[str] = Field(default_factory=list)
+    stable: bool
+    cacheable: bool
+    content_hash: str
+    token_estimate: int = Field(default=0, ge=0)
+    metadata: dict[str, str] = Field(default_factory=dict)
+
+
+class PromptCachePlanIR(PrismBaseModel):
+    stable_slice_id: str
+    dynamic_slice_id: str
+    prompt_cache_key: str | None = None
+    cache_control_slice_ids: list[str] = Field(default_factory=list)
+    cache_strategy: str
 
 
 class ProviderCapabilityIR(PrismBaseModel):
@@ -67,6 +87,8 @@ class AgentCallIR(PrismBaseModel):
     capabilities: ProviderCapabilityIR
     stable_prefix: list[PromptBlockIR]
     dynamic_suffix: list[PromptBlockIR]
+    context_slices: list[ContextSliceIR] = Field(default_factory=list)
+    cache_plan: PromptCachePlanIR | None = None
     tool_names: list[str] = Field(default_factory=list)
     output_schema: str
     prompt_cache_key: str | None = None
@@ -81,6 +103,10 @@ class AgentCallIR(PrismBaseModel):
     def dynamic_suffix_hash(self) -> str:
         return stable_json_hash([block.model_dump(mode="json") for block in self.dynamic_suffix])
 
+    @property
+    def context_slice_ids(self) -> list[str]:
+        return [slice_.slice_id for slice_ in self.context_slices]
+
     def provider_request_metadata(self) -> dict[str, str]:
         metadata = {
             "call_id": self.call_id,
@@ -90,6 +116,12 @@ class AgentCallIR(PrismBaseModel):
             "stable_prefix_hash": self.stable_prefix_hash,
             "dynamic_suffix_hash": self.dynamic_suffix_hash,
         }
+        if self.context_slices:
+            metadata["context_slice_ids"] = ",".join(self.context_slice_ids)
+        if self.cache_plan is not None:
+            metadata["stable_context_slice_id"] = self.cache_plan.stable_slice_id
+            metadata["dynamic_context_slice_id"] = self.cache_plan.dynamic_slice_id
+            metadata["cache_strategy"] = self.cache_plan.cache_strategy
         if self.prompt_cache_key is not None:
             metadata["prompt_cache_key"] = self.prompt_cache_key
         if self.previous_response_id is not None:

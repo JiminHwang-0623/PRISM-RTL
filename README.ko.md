@@ -146,7 +146,9 @@ export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
 ```
 
-역할별로 다른 provider/model도 지정할 수 있습니다.
+TeamLeader는 structured model call 전마다 routing decision을 기록합니다. CLI role
+override는 그 decision에 적용되는 constraint로 취급되며, 역할별로 다른 provider/model을
+지정할 수 있습니다.
 
 ```bash
 uv run prism run examples/gcd/task.yaml \

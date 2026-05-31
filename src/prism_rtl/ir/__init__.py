@@ -1,4 +1,10 @@
-from prism_rtl.ir.agent_call import AgentCallIR, PromptBlockIR, PromptProfileIR
+from prism_rtl.ir.agent_call import (
+    AgentCallIR,
+    ContextSliceIR,
+    PromptBlockIR,
+    PromptCachePlanIR,
+    PromptProfileIR,
+)
 from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.artifacts import ArtifactReferenceIR, RTLArtifactIR
 from prism_rtl.ir.eda import EdaParsedReportIR, EdaReportMessageIR, EdaTrajectoryIR, ShellCommandIR
@@ -9,6 +15,7 @@ from prism_rtl.ir.package import RunPackageManifestIR
 from prism_rtl.ir.program import ProgramAnalysisIR
 from prism_rtl.ir.reasoning import ReasoningArtifactIR
 from prism_rtl.ir.repair import RepairAttemptIR
+from prism_rtl.ir.routing import RoleRoutingDecisionIR
 from prism_rtl.ir.runboard import RunBoardIR, RunBoardTransactionIR, WorkItemIR
 from prism_rtl.ir.stages import AgentMode, AgentRole, RunStage
 from prism_rtl.ir.task import HardwareContractIR, ProgramTaskIR, ReferenceProgramIR
@@ -22,6 +29,7 @@ __all__ = [
     "AgentRole",
     "ArtifactAnchorIR",
     "ArtifactReferenceIR",
+    "ContextSliceIR",
     "EdaParsedReportIR",
     "EdaReportMessageIR",
     "EdaTrajectoryIR",
@@ -34,12 +42,14 @@ __all__ = [
     "ProgramAnalysisIR",
     "ProgramTaskIR",
     "PromptBlockIR",
+    "PromptCachePlanIR",
     "PromptProfileIR",
     "ProposalEnvelopeIR",
     "RTLArtifactIR",
     "ReasoningArtifactIR",
     "ReferenceProgramIR",
     "RepairAttemptIR",
+    "RoleRoutingDecisionIR",
     "RunBoardIR",
     "RunBoardTransactionIR",
     "RunPackageManifestIR",

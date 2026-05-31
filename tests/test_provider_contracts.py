@@ -3,6 +3,7 @@ from __future__ import annotations
 from prism_rtl.config import RunConfig
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.program import ProgramAnalysisIR
+from prism_rtl.ir.routing import RoleRoutingDecisionIR
 from prism_rtl.llm.model_outputs import ProgramAnalysisModelOutputIR
 from prism_rtl.llm.router import ProviderRouter
 
@@ -48,6 +49,34 @@ def test_provider_router_uses_role_specific_provider_without_calling_default() -
     assert result.provider == "fake"
     assert result.model == "deterministic-role"
     assert result.prompt_profile_version == "fake-deterministic-v1"
+    assert result.parsed == expected
+
+
+def test_provider_router_executes_team_leader_routing_decision() -> None:
+    expected = HealthIR(ok=True, message="decision-ready")
+    router = ProviderRouter(RunConfig(provider="openai", model="gpt-default"))
+    decision = RoleRoutingDecisionIR.create(
+        run_id="run-router",
+        role="health",
+        intent="health-check",
+        provider="fake",
+        model="deterministic-decision",
+        base_url_configured=False,
+        reason="TeamLeader selected deterministic provider for smoke routing.",
+        constraints=["unit_test"],
+        state_summary={"failure_count": 0, "dry_run": False},
+    )
+
+    result = router.call_structured(
+        role="health",
+        user_payload={"request": "health"},
+        schema=HealthIR,
+        fake_value=expected,
+        routing_decision=decision,
+    )
+
+    assert result.provider == "fake"
+    assert result.model == "deterministic-decision"
     assert result.parsed == expected
 
 

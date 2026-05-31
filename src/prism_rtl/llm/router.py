@@ -5,6 +5,7 @@ from typing import TypeVar
 
 from prism_rtl.config import ProviderSelectionIR, RunConfig
 from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.ir.routing import RoleRoutingDecisionIR
 from prism_rtl.llm.anthropic_provider import AnthropicProvider
 from prism_rtl.llm.openai_compatible_provider import OpenAICompatibleProvider
 from prism_rtl.llm.openai_provider import OpenAIProvider
@@ -45,8 +46,17 @@ class ProviderRouter:
         self._providers: dict[tuple[str, str, str | None], ProviderClient] = {}
         self.provider = self._provider_for(config.selection_for_role(""))
 
-    def selection_for_role(self, role: str) -> ProviderSelectionIR:
-        return self.config.selection_for_role(role)
+    def selection_for_role(
+        self, role: str, decision: RoleRoutingDecisionIR | None = None
+    ) -> ProviderSelectionIR:
+        if decision is None:
+            return self.config.selection_for_role(role)
+        return ProviderSelectionIR(
+            role=role,
+            provider=decision.provider,
+            model=decision.model,
+            base_url=self.config.base_url if decision.provider == "local" else None,
+        )
 
     def call_structured(
         self,
@@ -55,8 +65,9 @@ class ProviderRouter:
         user_payload: dict[str, object],
         schema: type[T],
         fake_value: T | None = None,
+        routing_decision: RoleRoutingDecisionIR | None = None,
     ) -> ModelCallResultIR[T]:
-        selection = self.selection_for_role(role)
+        selection = self.selection_for_role(role, routing_decision)
         profile = profile_for(selection.provider, role)
         fake_json = fake_value.model_dump_json() if fake_value is not None else "{}"
         prompt = StructuredPromptIR(

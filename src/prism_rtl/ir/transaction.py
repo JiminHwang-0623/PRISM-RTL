@@ -11,6 +11,7 @@ from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR
 from prism_rtl.ir.program import ProgramAnalysisIR
 from prism_rtl.ir.repair import RepairAttemptIR
+from prism_rtl.ir.routing import RoleRoutingDecisionIR
 
 AgentRole = Literal[
     "team_leader",
@@ -120,6 +121,7 @@ class HarnessStateIR(PrismBaseModel):
     anchors: list[ArtifactAnchorIR] = Field(default_factory=list)
     accepted_proposals: list[str] = Field(default_factory=list)
     conflicts: list[ConflictCardIR] = Field(default_factory=list)
+    routing_decisions: list[RoleRoutingDecisionIR] = Field(default_factory=list)
 
     @property
     def state_hash(self) -> str:

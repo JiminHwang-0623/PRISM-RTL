@@ -14,11 +14,13 @@ src/prism_rtl/
     Loads project, provider, model, tool, EDA, and benchmark configuration.
     User-facing provider aliases such as `chatgpt`, `claude`, and `local-llm`
     are normalized here before they enter durable run state. Role-specific
-    provider/model overrides are also resolved here so provider routing remains
-    auditable from `RunConfig`.
+    provider/model overrides are treated as user constraints that TeamLeader
+    routing decisions may apply.
 
   ir/
-    Pydantic schemas for all durable state and artifacts.
+    Pydantic schemas for all durable state and artifacts. `RoleRoutingDecisionIR`
+    records which provider/model a TeamLeader policy chose for a role, why, and
+    which runtime-state summary informed the decision.
 
   runtime/
     The execution kernel: run loop, sessions, context assembly, permissions,
@@ -32,13 +34,13 @@ src/prism_rtl/
     AgentCallIR to provider-native requests and provider responses back to a
     common event stream. The current slice includes request renderers for
     OpenAI Responses, Anthropic Messages, local OpenAI-compatible chat
-    completions, and the deterministic fake provider. ProviderRouter resolves
-    the run default or role-specific provider/model before every structured
-    call.
+    completions, and the deterministic fake provider. ProviderRouter can execute
+    the run default route or a concrete `RoleRoutingDecisionIR`.
 
   agents/
     Role definitions, team-leader logic, prompt profile selection, and
-    WorkOrderIR construction.
+    WorkOrderIR construction. The current TeamLeader slice records dynamic
+    role-routing decisions before structured model calls.
 
   prompts/
     Provider-neutral prompt blocks and provider-specific prompt profile
@@ -210,6 +212,9 @@ Dynamic suffix:
 The context builder owns this layout. Provider adapters translate it into
 OpenAI prompt-cache keys, Anthropic cache controls, or local-compatible request
 metadata as supported.
+`ContextSliceIR` and `PromptCachePlanIR` make stable-prefix, dynamic-suffix,
+tool-catalog, and RunBoard slices explicit so routing and cache behavior can be
+audited independently of raw prompt text.
 
 Prompt profiles must be authored from official provider guidance and internal
 PRISM requirements. Third-party prompt collections may inform architecture
@@ -259,6 +264,8 @@ transitions; subagents own bounded work orders.
 14. Done: add subagent dispatch and long-running task handles. Generic
     long-running task handles and typed subagent dispatch/status/wait surfaces
     are implemented.
+15. Done: add TeamLeader role-routing decisions and cache/context slice
+    manifests for structured model calls.
 
 ## 9. Test Map
 

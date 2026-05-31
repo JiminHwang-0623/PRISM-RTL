@@ -69,7 +69,20 @@ def test_context_builder_keeps_stable_prefix_and_dynamic_suffix_separate() -> No
         "tool:run_shell",
     ]
     assert [block.block_id for block in call.dynamic_suffix] == ["work-order"]
-    assert call.provider_request_metadata()["stable_prefix_hash"] == call.stable_prefix_hash
+    assert [slice_.kind for slice_ in call.context_slices] == [
+        "stable_prefix",
+        "dynamic_suffix",
+        "tool_catalog",
+        "runboard",
+    ]
+    assert call.cache_plan is not None
+    assert call.cache_plan.stable_slice_id == call.context_slices[0].slice_id
+    assert call.cache_plan.prompt_cache_key == call.prompt_cache_key
+    metadata = call.provider_request_metadata()
+    assert metadata["stable_prefix_hash"] == call.stable_prefix_hash
+    assert metadata["stable_context_slice_id"] == call.context_slices[0].slice_id
+    assert metadata["dynamic_context_slice_id"] == call.context_slices[1].slice_id
+    assert call.context_slices[2].metadata["tool_count"] == "2"
 
 
 def test_runboard_persists_agent_calls_and_tool_results(tmp_path: Path) -> None:
