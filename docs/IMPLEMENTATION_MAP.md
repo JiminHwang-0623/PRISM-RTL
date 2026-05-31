@@ -65,10 +65,10 @@ src/prism_rtl/
     `trajectory.py`, which turns generic shell results into replayable
     `EdaTrajectoryIR` records, plus `fake_backend.py` for license-free CI and
     example trajectories. It also includes `eda/parsers/` interfaces for VCS,
-    Design Compiler, Formality, and PrimeTime report normalization, plus an
-    `evidence_bridge.py` path that converts parsed trajectories into RunBoard
-    evidence and failure cards. Probe manifests can also be promoted into
-    evidence bundles. The current probe slice adds opt-in VCS,
+    Design Compiler, Formality, PrimeTime, and memory compiler report
+    normalization, plus an `evidence_bridge.py` path that converts parsed
+    trajectories into RunBoard evidence and failure cards. Probe manifests can
+    also be promoted into evidence bundles. The current probe slice adds opt-in VCS,
     Design Compiler, Formality, and PrimeTime minimal smoke workspaces under
     `/tmp`, each with a durable `probe_result.json` manifest.
 
@@ -250,7 +250,7 @@ transitions; subagents own bounded work orders.
    provider-native request bodies.
 7. Done: add fake EDA backend through the new trajectory path.
 8. Done: add MachSuite AES preparation metadata and RunBoard input hashes.
-9. Done: add VCS/DC/Formality/PrimeTime parser interfaces.
+9. Done: add VCS/DC/Formality/PrimeTime/memory compiler parser interfaces.
 10. Done: add parser-backed RunBoard evidence cards.
 11. Done: add opt-in `/tmp` commercial-tool smoke probes for VCS, Design
     Compiler, Formality, and PrimeTime minimal flows.

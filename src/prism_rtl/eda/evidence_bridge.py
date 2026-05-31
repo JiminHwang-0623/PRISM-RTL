@@ -230,6 +230,8 @@ def _tool_name(trajectory: EdaTrajectoryIR) -> str:
         return "fm_shell"
     if trajectory.tool_family == "primetime":
         return "pt_shell"
+    if trajectory.tool_family == "memory_compiler":
+        return "memory_compiler"
     return trajectory.tool_family
 
 
@@ -250,6 +252,8 @@ def _gate_level(
         return "equiv"
     if tool_family == "primetime":
         return "timing"
+    if tool_family == "memory_compiler":
+        return "synth"
     if tool_name in {"iverilog", "verilator"}:
         return "compile"
     if tool_name == "vvp":

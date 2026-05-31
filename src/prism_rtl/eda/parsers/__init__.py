@@ -5,6 +5,7 @@ from collections.abc import Callable, Mapping
 from prism_rtl.eda.parsers.base import build_report, extract_standard_messages
 from prism_rtl.eda.parsers.dc import parse_dc_report
 from prism_rtl.eda.parsers.formality import parse_formality_report
+from prism_rtl.eda.parsers.memory_compiler import parse_memory_compiler_report
 from prism_rtl.eda.parsers.primetime import parse_primetime_report
 from prism_rtl.eda.parsers.vcs import parse_vcs_report
 from prism_rtl.ir.eda import (
@@ -21,6 +22,7 @@ _PARSERS: dict[EdaToolFamily, ReportParser] = {
     "vcs": parse_vcs_report,
     "design_compiler": parse_dc_report,
     "formality": parse_formality_report,
+    "memory_compiler": parse_memory_compiler_report,
     "primetime": parse_primetime_report,
 }
 
@@ -95,6 +97,8 @@ def _default_report_kind(tool_family: EdaToolFamily) -> EdaReportKind:
         return "equivalence_report"
     if tool_family == "primetime":
         return "timing_report"
+    if tool_family == "memory_compiler":
+        return "area_report"
     return "unknown"
 
 
@@ -126,6 +130,7 @@ __all__ = [
     "parse_dc_report",
     "parse_eda_report",
     "parse_formality_report",
+    "parse_memory_compiler_report",
     "parse_primetime_report",
     "parse_reports_for_trajectory",
     "parse_vcs_report",

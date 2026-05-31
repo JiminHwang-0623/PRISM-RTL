@@ -109,6 +109,52 @@ def test_passing_fake_vcs_report_creates_fake_only_sim_evidence() -> None:
     assert evidence.log_digest
 
 
+def test_memory_compiler_report_creates_synthesis_level_evidence() -> None:
+    trajectory = EdaTrajectoryIR(
+        trajectory_id="eda-memory",
+        run_id="run-memory",
+        tool_family="memory_compiler",
+        shell_command=ShellCommandIR(
+            command_id="tool-memory",
+            command=["memory_compiler", "-macro", "SRAM_1024x32"],
+            cwd="/tmp/prism-rtl",
+            timeout_seconds=60,
+            return_code=0,
+        ),
+        output_artifacts=["macros/SRAM_1024x32.lib", "reports/sram.rpt"],
+        verdict="unknown",
+    )
+    trajectory, reports = parse_reports_for_trajectory(
+        trajectory,
+        {
+            "reports/sram.rpt": (
+                "Macro name: SRAM_1024x32\nDepth: 1024\nWidth: 32\n"
+                "Generation completed successfully\n"
+            )
+        },
+    )
+
+    evidence = evidence_from_trajectory(
+        trajectory,
+        candidate_id="cand-memory",
+        tool_flow="commercial",
+        parsed_reports=reports,
+        artifact_hashes={
+            "macros/SRAM_1024x32.lib": "hash-lib",
+            "reports/sram.rpt": "hash-report",
+        },
+    )
+
+    assert evidence.tool_name == "memory_compiler"
+    assert evidence.gate_level == "synth"
+    assert evidence.verdict == "pass"
+    assert evidence.metrics["capacity_bits"] == 32768
+    assert evidence.output_artifact_hashes == {
+        "macros/SRAM_1024x32.lib": "hash-lib",
+        "reports/sram.rpt": "hash-report",
+    }
+
+
 def test_unknown_trajectory_verdict_is_preserved_for_agent_triage() -> None:
     trajectory = EdaTrajectoryIR(
         trajectory_id="eda-unknown",
