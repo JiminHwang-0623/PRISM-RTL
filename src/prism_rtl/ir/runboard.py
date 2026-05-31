@@ -7,6 +7,7 @@ from pydantic import Field
 
 from prism_rtl.ir.agent_call import AgentCallIR
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash, utc_now
+from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.stages import RunStage
 from prism_rtl.ir.tool import ToolResultIR
 
@@ -48,6 +49,8 @@ class RunBoardIR(PrismBaseModel):
     prompt_cache_keys: dict[str, str] = Field(default_factory=dict)
     agent_calls: list[AgentCallIR] = Field(default_factory=list)
     tool_results: list[ToolResultIR] = Field(default_factory=list)
+    evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
+    failures: list[FailureCardIR] = Field(default_factory=list)
     artifact_ids: list[str] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
     failure_ids: list[str] = Field(default_factory=list)
@@ -100,6 +103,35 @@ class RunBoardIR(PrismBaseModel):
                 event_type="tool_result",
                 summary=result.summary,
                 payload=result.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_evidence(self, evidence: ToolRunEvidenceIR) -> None:
+        evidence_id = evidence.log_digest
+        self.evidence.append(evidence)
+        if evidence_id not in self.evidence_ids:
+            self.evidence_ids.append(evidence_id)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="evidence_registered",
+                summary=f"{evidence.tool_name}:{evidence.gate_level}:{evidence.verdict}",
+                payload=evidence.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_failure(self, failure: FailureCardIR) -> None:
+        self.failures.append(failure)
+        if failure.failure_id not in self.failure_ids:
+            self.failure_ids.append(failure.failure_id)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="failure_registered",
+                summary=failure.summary,
+                payload=failure.model_dump(mode="json"),
             )
         )
         self.updated_at = utc_now()

@@ -19,7 +19,7 @@ GateLevel = Literal[
     "ppa_target",
 ]
 EvidenceStatus = Literal["current", "stale", "skipped", "fake-only", "paper-claimable"]
-EvidenceVerdict = Literal["pass", "fail", "skip"]
+EvidenceVerdict = Literal["pass", "fail", "skip", "unknown"]
 
 
 class ToolRunEvidenceIR(PrismBaseModel):

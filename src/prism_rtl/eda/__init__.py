@@ -1,3 +1,8 @@
+from prism_rtl.eda.evidence_bridge import (
+    EdaEvidenceBundleIR,
+    evidence_bundle_from_trajectory,
+    evidence_from_trajectory,
+)
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.fake_backend import FakeEdaBackend
 from prism_rtl.eda.parsers import (
@@ -26,6 +31,7 @@ __all__ = [
     "CommercialToolAdapter",
     "DetectOnlyToolAdapter",
     "EDAToolSpecIR",
+    "EdaEvidenceBundleIR",
     "EdaTrajectoryRecorder",
     "FailureNormalizer",
     "FakeEdaBackend",
@@ -35,6 +41,8 @@ __all__ = [
     "adapter_for",
     "classify_eda_tool",
     "commercial_tool_specs",
+    "evidence_bundle_from_trajectory",
+    "evidence_from_trajectory",
     "open_tool_specs",
     "parse_dc_report",
     "parse_eda_report",
