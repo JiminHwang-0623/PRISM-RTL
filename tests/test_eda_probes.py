@@ -31,6 +31,8 @@ def test_vcs_probe_dry_run_prepares_tmp_workspace(
     assert (work_dir / VCS_PROBE_TESTBENCH).exists()
     assert result.commands[0].command[0] == "vcs"
     assert len(result.input_artifact_hashes) == 2
+    assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
+    assert (work_dir / "probe_result.json").exists()
 
 
 def test_vcs_probe_execute_captures_artifacts_without_exposing_tool_path(
@@ -65,6 +67,8 @@ def test_vcs_probe_execute_captures_artifacts_without_exposing_tool_path(
     assert "TEST PASSED" in result.commands[1].stdout_excerpt
     assert "/eda/" not in result.model_dump_json()
     assert any(path.endswith("vcs_sim.stdout.log") for path in result.output_artifact_hashes)
+    assert result.manifest_path is not None
+    assert Path(result.manifest_path).exists()
 
 
 def test_vcs_probe_execute_skips_missing_tool(
@@ -79,6 +83,8 @@ def test_vcs_probe_execute_skips_missing_tool(
     assert result.available is False
     assert result.commands[0].ok is False
     assert result.notes == ["vcs executable was not found on PATH."]
+    assert result.manifest_path is not None
+    assert Path(result.manifest_path).exists()
 
 
 def test_dc_probe_dry_run_prepares_script_without_executing(
@@ -97,6 +103,8 @@ def test_dc_probe_dry_run_prepares_script_without_executing(
     assert (work_dir / DC_PROBE_SCRIPT).exists()
     assert result.commands[0].command == ["dc_shell", "-f", DC_PROBE_SCRIPT]
     assert len(result.input_artifact_hashes) == 2
+    assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
+    assert (work_dir / "probe_result.json").exists()
 
 
 def test_dc_probe_execute_skips_when_synthesis_library_is_missing(
@@ -112,6 +120,8 @@ def test_dc_probe_execute_skips_when_synthesis_library_is_missing(
     assert result.commands[0].ok is False
     assert "requires PRISM_SYNTH_TARGET_LIBRARY" in result.notes[0]
     assert "/eda/" not in result.model_dump_json()
+    assert result.manifest_path is not None
+    assert Path(result.manifest_path).exists()
 
 
 def test_dc_probe_execute_captures_reports_without_exposing_tool_path(
@@ -149,3 +159,5 @@ def test_dc_probe_execute_captures_reports_without_exposing_tool_path(
     assert any(path.endswith("dc_probe_synth.v") for path in result.output_artifact_hashes)
     assert "/eda/" not in result.model_dump_json()
     assert "/pdk/slow.db" not in result.model_dump_json()
+    assert result.manifest_path is not None
+    assert Path(result.manifest_path).exists()

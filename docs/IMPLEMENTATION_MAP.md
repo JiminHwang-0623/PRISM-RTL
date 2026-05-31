@@ -53,7 +53,8 @@ src/prism_rtl/
     Design Compiler, Formality, and PrimeTime report normalization, plus an
     `evidence_bridge.py` path that converts parsed trajectories into RunBoard
     evidence and failure cards. The current probe slice adds opt-in VCS and
-    Design Compiler minimal smoke workspaces under `/tmp`.
+    Design Compiler minimal smoke workspaces under `/tmp`, each with a durable
+    `probe_result.json` manifest.
 
   benchmarks/
     Benchmark acquisition and preparation, starting with MachSuite AES. The

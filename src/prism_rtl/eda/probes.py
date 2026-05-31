@@ -31,6 +31,7 @@ class EdaProbeResultIR(PrismBaseModel):
     phase: Literal["vcs_minimal", "dc_minimal"]
     tool_name: str
     work_dir: str
+    manifest_path: str | None = None
     execute: bool
     available: bool
     status: ProbeStatus
@@ -69,30 +70,34 @@ def run_vcs_minimal_probe(
         tb_path.as_posix(): sha256_file(tb_path),
     }
     if not execute:
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="vcs_minimal",
-            tool_name="vcs",
-            work_dir=work_dir.as_posix(),
-            execute=False,
-            available=tool_path is not None,
-            status="planned",
-            commands=[EdaProbeCommandIR(command=compile_command)],
-            input_artifact_hashes=input_hashes,
-            notes=["Probe files were prepared; pass --execute to invoke VCS."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="vcs_minimal",
+                tool_name="vcs",
+                work_dir=work_dir.as_posix(),
+                execute=False,
+                available=tool_path is not None,
+                status="planned",
+                commands=[EdaProbeCommandIR(command=compile_command)],
+                input_artifact_hashes=input_hashes,
+                notes=["Probe files were prepared; pass --execute to invoke VCS."],
+            )
         )
     if tool_path is None:
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="vcs_minimal",
-            tool_name="vcs",
-            work_dir=work_dir.as_posix(),
-            execute=True,
-            available=False,
-            status="skipped",
-            commands=[EdaProbeCommandIR(command=compile_command, ok=False)],
-            input_artifact_hashes=input_hashes,
-            notes=["vcs executable was not found on PATH."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="vcs_minimal",
+                tool_name="vcs",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=False,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=compile_command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=["vcs executable was not found on PATH."],
+            )
         )
 
     commands: list[EdaProbeCommandIR] = []
@@ -119,35 +124,39 @@ def run_vcs_minimal_probe(
                 report_kind="compile_log",
             )
         )
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="vcs_minimal",
-            tool_name="vcs",
-            work_dir=work_dir.as_posix(),
-            execute=True,
-            available=True,
-            status="fail",
-            commands=commands,
-            input_artifact_hashes=input_hashes,
-            output_artifact_hashes=output_hashes,
-            parsed_reports=parsed_reports,
-            notes=["VCS compile failed."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="vcs_minimal",
+                tool_name="vcs",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="fail",
+                commands=commands,
+                input_artifact_hashes=input_hashes,
+                output_artifact_hashes=output_hashes,
+                parsed_reports=parsed_reports,
+                notes=["VCS compile failed."],
+            )
         )
 
     simv_path = work_dir / "simv"
     if not simv_path.exists():
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="vcs_minimal",
-            tool_name="vcs",
-            work_dir=work_dir.as_posix(),
-            execute=True,
-            available=True,
-            status="fail",
-            commands=commands,
-            input_artifact_hashes=input_hashes,
-            output_artifact_hashes=output_hashes,
-            notes=["VCS compile returned success, but simv was not produced."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="vcs_minimal",
+                tool_name="vcs",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="fail",
+                commands=commands,
+                input_artifact_hashes=input_hashes,
+                output_artifact_hashes=output_hashes,
+                notes=["VCS compile returned success, but simv was not produced."],
+            )
         )
 
     output_hashes[simv_path.as_posix()] = sha256_file(simv_path)
@@ -170,18 +179,20 @@ def run_vcs_minimal_probe(
     status: ProbeStatus = (
         "pass" if sim_result.ok and parsed_reports[-1].verdict != "fail" else "fail"
     )
-    return EdaProbeResultIR(
-        probe_id=_probe_id(work_dir),
-        phase="vcs_minimal",
-        tool_name="vcs",
-        work_dir=work_dir.as_posix(),
-        execute=True,
-        available=True,
-        status=status,
-        commands=commands,
-        input_artifact_hashes=input_hashes,
-        output_artifact_hashes=output_hashes,
-        parsed_reports=parsed_reports,
+    return _finalize_probe_result(
+        EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="vcs_minimal",
+            tool_name="vcs",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=True,
+            status=status,
+            commands=commands,
+            input_artifact_hashes=input_hashes,
+            output_artifact_hashes=output_hashes,
+            parsed_reports=parsed_reports,
+        )
     )
 
 
@@ -222,46 +233,52 @@ def run_dc_minimal_probe(
         script_path.as_posix(): sha256_file(script_path),
     }
     if not execute:
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="dc_minimal",
-            tool_name="dc_shell",
-            work_dir=work_dir.as_posix(),
-            execute=False,
-            available=tool_path is not None,
-            status="planned",
-            commands=[EdaProbeCommandIR(command=command)],
-            input_artifact_hashes=input_hashes,
-            notes=["Probe files were prepared; pass --execute to invoke Design Compiler."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="dc_minimal",
+                tool_name="dc_shell",
+                work_dir=work_dir.as_posix(),
+                execute=False,
+                available=tool_path is not None,
+                status="planned",
+                commands=[EdaProbeCommandIR(command=command)],
+                input_artifact_hashes=input_hashes,
+                notes=["Probe files were prepared; pass --execute to invoke Design Compiler."],
+            )
         )
     if tool_path is None:
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="dc_minimal",
-            tool_name="dc_shell",
-            work_dir=work_dir.as_posix(),
-            execute=True,
-            available=False,
-            status="skipped",
-            commands=[EdaProbeCommandIR(command=command, ok=False)],
-            input_artifact_hashes=input_hashes,
-            notes=["dc_shell executable was not found on PATH."],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="dc_minimal",
+                tool_name="dc_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=False,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=["dc_shell executable was not found on PATH."],
+            )
         )
     if not target_library:
-        return EdaProbeResultIR(
-            probe_id=_probe_id(work_dir),
-            phase="dc_minimal",
-            tool_name="dc_shell",
-            work_dir=work_dir.as_posix(),
-            execute=True,
-            available=True,
-            status="skipped",
-            commands=[EdaProbeCommandIR(command=command, ok=False)],
-            input_artifact_hashes=input_hashes,
-            notes=[
-                "Design Compiler probe requires PRISM_SYNTH_TARGET_LIBRARY or "
-                "--synthesis-target-library."
-            ],
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="dc_minimal",
+                tool_name="dc_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=[
+                    "Design Compiler probe requires PRISM_SYNTH_TARGET_LIBRARY or "
+                    "--synthesis-target-library."
+                ],
+            )
         )
 
     output_hashes: dict[str, str] = {}
@@ -296,18 +313,20 @@ def run_dc_minimal_probe(
         if result.ok and all(report.verdict != "fail" for report in parsed_reports)
         else "fail"
     )
-    return EdaProbeResultIR(
-        probe_id=_probe_id(work_dir),
-        phase="dc_minimal",
-        tool_name="dc_shell",
-        work_dir=work_dir.as_posix(),
-        execute=True,
-        available=True,
-        status=status,
-        commands=[result],
-        input_artifact_hashes=input_hashes,
-        output_artifact_hashes=output_hashes,
-        parsed_reports=parsed_reports,
+    return _finalize_probe_result(
+        EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="dc_minimal",
+            tool_name="dc_shell",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=True,
+            status=status,
+            commands=[result],
+            input_artifact_hashes=input_hashes,
+            output_artifact_hashes=output_hashes,
+            parsed_reports=parsed_reports,
+        )
     )
 
 
@@ -354,6 +373,13 @@ def _run_command(
 def _write_probe_log(path: Path, content: str, output_hashes: dict[str, str]) -> None:
     path.write_text(content, encoding="utf-8")
     output_hashes[path.as_posix()] = sha256_file(path)
+
+
+def _finalize_probe_result(result: EdaProbeResultIR) -> EdaProbeResultIR:
+    manifest_path = Path(result.work_dir) / "probe_result.json"
+    finalized = result.model_copy(update={"manifest_path": manifest_path.as_posix()})
+    manifest_path.write_text(finalized.model_dump_json(indent=2), encoding="utf-8")
+    return finalized
 
 
 def _excerpt(value: str | bytes | None, *, limit: int = 1200) -> str:

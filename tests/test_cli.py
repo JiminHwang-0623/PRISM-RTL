@@ -1451,6 +1451,7 @@ def test_cli_tools_probe_prepares_vcs_workspace(
     assert payload["execute"] is False
     assert payload["commands"][0]["command"][0] == "vcs"
     assert Path(payload["work_dir"]).name == "vcs_minimal"
+    assert Path(payload["manifest_path"]).name == "probe_result.json"
     assert (tmp_path / "vcs_minimal" / "prism_vcs_probe_top.sv").exists()
 
 
@@ -1480,6 +1481,7 @@ def test_cli_tools_probe_prepares_dc_workspace_without_leaking_config(
     assert payload["status"] == "planned"
     assert payload["commands"][0]["command"] == ["dc_shell", "-f", "prism_dc_probe.tcl"]
     assert Path(payload["work_dir"]).name == "dc_minimal"
+    assert Path(payload["manifest_path"]).name == "probe_result.json"
     assert "/pdk/slow.db" not in captured
     assert "/eda/" not in captured
 
