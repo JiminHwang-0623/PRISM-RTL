@@ -6,6 +6,7 @@ from typing import Any
 import yaml
 from pydantic import Field
 
+from prism_rtl.benchmarks.input import PreparedProgramInputIR, prepare_program_input
 from prism_rtl.datasets.manifest import BenchmarkSourcesIR
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.ir.base import PrismBaseModel, sha256_file, stable_json_hash
@@ -47,6 +48,7 @@ class MachSuiteAesPreparationIR(PrismBaseModel):
     task_hash: str | None = None
     reference_runner: str | None = None
     hardware_top_module: str | None = None
+    program_input: PreparedProgramInputIR | None = None
     source_hashes: dict[str, str] = Field(default_factory=dict)
     data_hashes: dict[str, str] = Field(default_factory=dict)
     notes: list[str] = Field(default_factory=list)
@@ -89,6 +91,15 @@ def prepare_machsuite_aes(
     data_hashes: dict[str, str] = {}
     task: ProgramTaskIR | None = None
     task_hash: str | None = None
+    program_input = prepare_program_input(
+        run_id=run_id,
+        case_id=MACHSUITE_AES_CASE,
+        task_path=task_path,
+        benchmark_suite=MACHSUITE_SOURCE,
+        external_case=MACHSUITE_AES_CASE,
+        data_root=kernel_path,
+        data_files=MACHSUITE_AES_DATA_FILES,
+    )
 
     if not checkout_path.exists():
         notes.append("MachSuite checkout is missing; run benchmark fetch first.")
@@ -131,6 +142,7 @@ def prepare_machsuite_aes(
 
     ready = bool(
         task is not None
+        and program_input.ready
         and kernel_path.exists()
         and all(
             f"{MACHSUITE_AES_CASE}/{name}" in source_hashes
@@ -154,6 +166,7 @@ def prepare_machsuite_aes(
         task_hash=task_hash,
         reference_runner=task.reference.runner if task is not None else None,
         hardware_top_module=task.hardware_contract.top_module if task is not None else None,
+        program_input=program_input,
         source_hashes=source_hashes,
         data_hashes=data_hashes,
         notes=notes,
@@ -164,6 +177,9 @@ def prepare_machsuite_aes(
 
 
 def _record_on_runboard(runboard: RunBoardIR, result: MachSuiteAesPreparationIR) -> None:
+    if result.program_input is not None:
+        for key, value in result.program_input.runboard_input_hashes().items():
+            runboard.record_input_hash(key, value)
     for key, value in result.runboard_input_hashes().items():
         runboard.record_input_hash(key, value)
     if result.ready:

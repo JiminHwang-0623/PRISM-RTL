@@ -2,9 +2,74 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from prism_rtl.benchmarks.input import prepare_program_input
 from prism_rtl.benchmarks.machsuite import MACHSUITE_AES_CASE, prepare_machsuite_aes
 from prism_rtl.ir.runboard import RunBoardIR
 from prism_rtl.ir.stages import RunStage
+
+
+def test_prepare_program_input_records_generic_task_files_and_data(tmp_path: Path) -> None:
+    kernel = tmp_path / "toy"
+    kernel.mkdir()
+    (kernel / "kernel.c").write_text("int toy(int x) { return x + 1; }\n", encoding="utf-8")
+    (kernel / "input.data").write_text("1\n", encoding="utf-8")
+    task_path = tmp_path / "task.yaml"
+    task_path.write_text(
+        "\n".join(
+            [
+                "task_id: toy_program",
+                "name: Toy generic program",
+                "language: c",
+                "sources:",
+                "  - toy/kernel.c",
+                "reference:",
+                "  path: toy/kernel.c",
+                '  runner: "cc kernel.c && ./a.out"',
+                "  determinism: external",
+                "hardware_contract:",
+                "  top_module: prism_toy_program",
+                "  interface_protocol: start_done",
+                "  input_ports:",
+                "    - {name: in_value, width: 8, direction: input}",
+                "  output_ports:",
+                "    - {name: out_value, width: 8, direction: output}",
+                "  latency:",
+                "    kind: fixed",
+                "    cycles: 1",
+                "  throughput:",
+                "    initiation_interval: 1",
+                "  test_vectors:",
+                "    - {in_value: 1, out_value: 2}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    runboard = RunBoardIR(run_id="run-generic-input")
+
+    result = prepare_program_input(
+        run_id="run-generic-input",
+        case_id="toybench/toy",
+        task_path=task_path,
+        benchmark_suite="toybench",
+        external_case="toybench/toy",
+        data_root=kernel,
+        data_files=["input.data"],
+        runboard=runboard,
+    )
+
+    assert result.ready is True
+    assert result.task_id == "toy_program"
+    assert result.language == "c"
+    assert result.reference_runner == "cc kernel.c && ./a.out"
+    assert result.hardware_top_module == "prism_toy_program"
+    assert result.contract_hash is not None
+    assert result.source_hashes().keys() == {"toy/kernel.c"}
+    assert result.data_hashes().keys() == {"input.data"}
+    assert "Program input toybench/toy is ready for PRISM." in result.notes
+    assert runboard.current_stage == RunStage.BENCHMARK_PREPARED
+    assert "program_input:toybench/toy:source:toy/kernel.c" in runboard.input_hashes
+    assert "program_input:toybench/toy:data:input.data" in runboard.input_hashes
 
 
 def test_prepare_machsuite_aes_records_hashes_and_runboard_inputs(tmp_path: Path) -> None:
@@ -25,6 +90,11 @@ def test_prepare_machsuite_aes_records_hashes_and_runboard_inputs(tmp_path: Path
     assert result.task_id == "machsuite_aes256_ecb"
     assert result.reference_runner == "make run"
     assert result.hardware_top_module == "prism_machsuite_aes256_ecb"
+    assert result.program_input is not None
+    assert result.program_input.ready is True
+    assert result.program_input.case_id == MACHSUITE_AES_CASE
+    assert result.program_input.benchmark_suite == "machsuite"
+    assert result.program_input.data_hashes().keys() == {"input.data", "check.data"}
     assert f"{MACHSUITE_AES_CASE}/aes.c" in result.source_hashes
     assert f"{MACHSUITE_AES_CASE}/input.data" in result.data_hashes
     assert result.task_hash is not None
@@ -35,6 +105,8 @@ def test_prepare_machsuite_aes_records_hashes_and_runboard_inputs(tmp_path: Path
     assert (
         f"benchmark:{MACHSUITE_AES_CASE}:source:{MACHSUITE_AES_CASE}/aes.c" in runboard.input_hashes
     )
+    assert f"program_input:{MACHSUITE_AES_CASE}:task" in runboard.input_hashes
+    assert f"program_input:{MACHSUITE_AES_CASE}:data:input.data" in runboard.input_hashes
     assert any(event.event_type == "input_registered" for event in runboard.events)
 
 

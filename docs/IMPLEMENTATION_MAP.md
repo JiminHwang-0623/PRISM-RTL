@@ -75,9 +75,11 @@ src/prism_rtl/
     `/tmp`, each with a durable `probe_result.json` manifest.
 
   benchmarks/
-    Benchmark acquisition and preparation, starting with MachSuite AES. The
-    current slice records MachSuite AES task/source/data hashes into
-    `MachSuiteAesPreparationIR`, RunBoard input hashes, and not-ready notes.
+    Benchmark acquisition and preparation, starting with MachSuite AES.
+    `PreparedProgramInputIR` is the generic input-preparation surface for
+    task manifests, source files, reference programs, and data files.
+    `MachSuiteAesPreparationIR` wraps that generic surface with AES-specific
+    source/data checks and RunBoard input hashes.
 
   package/
     RunPackage manifest generation and export.
@@ -268,6 +270,10 @@ transitions; subagents own bounded work orders.
     `ToolExecutionIR` plus a RunBoard transaction for each recorded tool call,
     and the default tool registry includes workspace-scoped `edit_file` and
     `apply_patch` tools.
+17. Done: add a generic benchmark input-preparation interface. MachSuite AES
+    now exposes `PreparedProgramInputIR` while preserving AES-specific
+    readiness checks, so later program tracks can reuse the same task/source/
+    reference/data hash surface.
 
 ## 9. Test Map
 
