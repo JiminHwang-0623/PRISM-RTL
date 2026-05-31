@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from typing import Any
 
 from prism_rtl.ir.artifacts import ArtifactReferenceIR
+from prism_rtl.ir.base import stable_json_hash, utc_now
 from prism_rtl.ir.runboard import RunBoardIR, WorkItemIR
-from prism_rtl.ir.tool import ToolCallIR, ToolResultIR
+from prism_rtl.ir.tool import (
+    ToolCallIR,
+    ToolExecutionIR,
+    ToolExecutionStatus,
+    ToolResultIR,
+    ToolSpecIR,
+)
+from prism_rtl.runtime.runboard_transactions import RunBoardTransactionManager
 from prism_rtl.tools.registry import ToolRegistry, ToolRuntimeContext
 
 
@@ -19,8 +28,10 @@ class ToolExecutor:
         context: ToolRuntimeContext,
         runboard: RunBoardIR | None = None,
     ) -> ToolResultIR:
+        started_at = utc_now()
         context = _with_tool_catalog(context, self.registry)
         handler = self.registry.resolve(call.tool_name)
+        spec = handler.spec if handler is not None else None
         if handler is None:
             result = ToolResultIR(
                 tool_call_id=call.tool_call_id,
@@ -63,10 +74,32 @@ class ToolExecutor:
                         )
                     result = _attach_permission_decision(result, decision)
         if runboard is not None:
-            _record_artifact_reference(runboard, result)
-            _record_work_order_status(runboard, result)
-            _record_work_item_update(runboard, result)
-            runboard.record_tool_result(result)
+            transaction_id = f"tool-{call.tool_call_id}"
+            execution = _execution_record(
+                call=call,
+                context=context,
+                spec=spec,
+                result=result,
+                transaction_id=transaction_id,
+                started_at=started_at,
+            )
+            result = result.model_copy(
+                update={
+                    "metadata": result.metadata
+                    | {
+                        "execution_id": execution.execution_id,
+                        "runboard_transaction_id": transaction_id,
+                    }
+                }
+            )
+            execution = execution.model_copy(
+                update={"result_hash": stable_json_hash(result.model_dump(mode="json"))}
+            )
+            RunBoardTransactionManager(runboard).commit(
+                transaction_id=transaction_id,
+                summary=f"Record tool execution {call.tool_call_id}:{result.tool_name}",
+                apply=lambda board: _record_tool_result(board, execution, result),
+            )
         return result
 
 
@@ -89,6 +122,55 @@ def _attach_permission_decision(result: ToolResultIR, decision: object) -> ToolR
     return result.model_copy(
         update={"metadata": result.metadata | {"permission_decision": decision_payload}}
     )
+
+
+def _execution_record(
+    *,
+    call: ToolCallIR,
+    context: ToolRuntimeContext,
+    spec: ToolSpecIR | None,
+    result: ToolResultIR,
+    transaction_id: str,
+    started_at: datetime,
+) -> ToolExecutionIR:
+    permission_decision = result.metadata.get("permission_decision")
+    return ToolExecutionIR(
+        execution_id=f"exec-{call.tool_call_id}",
+        run_id=context.run_id,
+        tool_call_id=call.tool_call_id,
+        requested_tool_name=call.tool_name,
+        resolved_tool_name=spec.name if spec is not None else None,
+        status=_execution_status(result),
+        ok=result.ok,
+        input_hash=stable_json_hash(call.model_dump(mode="json")),
+        result_hash=None,
+        summary=result.summary,
+        side_effects=[str(effect) for effect in spec.side_effects] if spec is not None else [],
+        concurrency=str(spec.concurrency) if spec is not None else None,
+        read_only=spec.read_only if spec is not None else False,
+        destructive=spec.destructive if spec is not None else False,
+        open_world=spec.open_world if spec is not None else False,
+        requires_permission=spec.requires_permission if spec is not None else False,
+        permission_decision=permission_decision if isinstance(permission_decision, dict) else None,
+        artifact_policy=spec.artifact_policy if spec is not None else None,
+        artifact_ids=result.artifact_ids,
+        error_kind=result.error_kind,
+        runboard_transaction_id=transaction_id,
+        started_at=started_at,
+        completed_at=utc_now(),
+    )
+
+
+def _execution_status(result: ToolResultIR) -> ToolExecutionStatus:
+    if result.ok:
+        return "succeeded"
+    if result.error_kind == "permission_denied":
+        return "denied"
+    if result.error_kind == "invalid_arguments":
+        return "invalid"
+    if result.error_kind == "unknown_tool":
+        return "unknown_tool"
+    return "failed"
 
 
 def _validate_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
@@ -169,3 +251,15 @@ def _record_work_item_update(runboard: RunBoardIR, result: ToolResultIR) -> None
     if not isinstance(raw_work_item, dict):
         return
     runboard.record_work_item(WorkItemIR.model_validate(raw_work_item))
+
+
+def _record_tool_result(
+    runboard: RunBoardIR,
+    execution: ToolExecutionIR,
+    result: ToolResultIR,
+) -> None:
+    _record_artifact_reference(runboard, result)
+    _record_work_order_status(runboard, result)
+    _record_work_item_update(runboard, result)
+    runboard.record_tool_execution(execution)
+    runboard.record_tool_result(result)

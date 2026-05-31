@@ -75,7 +75,13 @@ class ToolRegistry:
 
 def build_default_registry() -> ToolRegistry:
     from prism_rtl.tools.artifacts import ArtifactRegisterTool
-    from prism_rtl.tools.files import ListDirTool, ReadFileTool, WriteFileTool
+    from prism_rtl.tools.files import (
+        ApplyPatchTool,
+        EditFileTool,
+        ListDirTool,
+        ReadFileTool,
+        WriteFileTool,
+    )
     from prism_rtl.tools.mcp import McpListResourcesTool, McpReadResourceTool
     from prism_rtl.tools.permissions import PermissionRequestTool
     from prism_rtl.tools.search import GlobTool, RgSearchTool
@@ -88,6 +94,8 @@ def build_default_registry() -> ToolRegistry:
     return ToolRegistry(
         [
             ArtifactRegisterTool(),
+            ApplyPatchTool(),
+            EditFileTool(),
             ReadFileTool(),
             WriteFileTool(),
             ListDirTool(),

@@ -19,7 +19,7 @@ from prism_rtl.ir.routing import RoleRoutingDecisionIR
 from prism_rtl.ir.runboard import RunBoardIR, RunBoardTransactionIR, WorkItemIR
 from prism_rtl.ir.stages import AgentMode, AgentRole, RunStage
 from prism_rtl.ir.task import HardwareContractIR, ProgramTaskIR, ReferenceProgramIR
-from prism_rtl.ir.tool import ToolCallIR, ToolResultIR, ToolSpecIR
+from prism_rtl.ir.tool import ToolCallIR, ToolExecutionIR, ToolResultIR, ToolSpecIR
 from prism_rtl.ir.transaction import HarnessStateIR, ProposalEnvelopeIR, WorkOrderIR
 from prism_rtl.ir.verification import VerificationPlanIR
 
@@ -56,6 +56,7 @@ __all__ = [
     "RunStage",
     "ShellCommandIR",
     "ToolCallIR",
+    "ToolExecutionIR",
     "ToolResultIR",
     "ToolRunEvidenceIR",
     "ToolSpecIR",

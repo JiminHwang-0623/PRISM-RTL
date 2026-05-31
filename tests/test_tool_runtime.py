@@ -16,7 +16,9 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
     specs = registry.specs()
 
     assert [spec.name for spec in specs] == [
+        "apply_patch",
         "artifact_register",
+        "edit_file",
         "glob",
         "list_dir",
         "mcp_list_resources",
@@ -38,6 +40,8 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
     ]
     assert registry.resolve("grep") is registry.resolve("rg_search")
     assert registry.resolve("bash") is registry.resolve("run_shell")
+    assert registry.resolve("file_edit") is registry.resolve("edit_file")
+    assert registry.resolve("patch_file") is registry.resolve("apply_patch")
     assert registry.resolve("todo_update") is registry.resolve("work_item_update")
     assert registry.resolve("read_file") is not None
     assert registry.resolve("run_vcs") is None
@@ -109,6 +113,93 @@ def test_file_search_shell_tools_record_results_on_runboard(tmp_path: Path) -> N
         "read_file",
         "rg_search",
         "run_shell",
+    ]
+    assert [execution.status for execution in runboard.tool_executions] == [
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+    ]
+    assert [transaction.status for transaction in runboard.transactions] == [
+        "committed",
+        "committed",
+        "committed",
+        "committed",
+    ]
+    assert runboard.tool_results[0].metadata["execution_id"] == "exec-tool-1"
+    assert runboard.tool_executions[0].runboard_transaction_id == "tool-tool-1"
+
+
+def test_edit_and_patch_tools_apply_workspace_scoped_replacements(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    source = workspace / "rtl" / "top.sv"
+    source.parent.mkdir()
+    source.write_text(
+        "module top;\n  assign y = a;\nendmodule\n",
+        encoding="utf-8",
+    )
+    context = ToolRuntimeContext(
+        run_id="run-edit",
+        cwd=workspace,
+        artifact_dir=workspace / ".prism" / "artifacts",
+    )
+    runboard = RunBoardIR(run_id="run-edit")
+    executor = ToolExecutor(build_default_registry())
+
+    edit = executor.execute(
+        ToolCallIR(
+            tool_call_id="edit-1",
+            tool_name="file_edit",
+            arguments={
+                "path": "rtl/top.sv",
+                "old": "assign y = a;",
+                "new": "assign y = a & b;",
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+    patch = executor.execute(
+        ToolCallIR(
+            tool_call_id="patch-1",
+            tool_name="apply_patch",
+            arguments={
+                "edits": [
+                    {
+                        "path": "rtl/top.sv",
+                        "old": "module top;",
+                        "new": "module top(input logic a, b, output logic y);",
+                    },
+                    {
+                        "path": "rtl/top.sv",
+                        "old": "endmodule",
+                        "new": "endmodule // top",
+                    },
+                ]
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+
+    assert edit.ok is True
+    assert edit.tool_name == "edit_file"
+    assert edit.metrics["replacements"] == 1
+    assert patch.ok is True
+    assert patch.artifact_ids == ["rtl/top.sv"]
+    assert source.read_text(encoding="utf-8") == (
+        "module top(input logic a, b, output logic y);\n  assign y = a & b;\nendmodule // top\n"
+    )
+    assert [execution.resolved_tool_name for execution in runboard.tool_executions] == [
+        "edit_file",
+        "apply_patch",
+    ]
+    assert [transaction.status for transaction in runboard.transactions] == [
+        "committed",
+        "committed",
     ]
 
 
@@ -184,6 +275,7 @@ def test_permission_policy_blocks_side_effect_tool_before_execution(tmp_path: Pa
     assert denied.error_kind == "permission_denied"
     assert not (tmp_path / "rtl" / "top.sv").exists()
     assert denied.metadata["permission_decision"]["allowed"] is False
+    assert runboard.tool_executions[0].status == "denied"
     assert runboard.tool_results[0].error_kind == "permission_denied"
 
 
@@ -335,7 +427,9 @@ def test_artifact_register_hashes_file_and_records_runboard_event(tmp_path: Path
     assert runboard.artifacts[0].anchor.semantic_anchor == "candidate:a:rtl"
     assert [event.event_type for event in runboard.events] == [
         "artifact_registered",
+        "tool_execution",
         "tool_result",
+        "transaction_committed",
     ]
 
 
@@ -396,9 +490,13 @@ def test_work_item_update_records_typed_runboard_item(tmp_path: Path) -> None:
     assert runboard.work_items[0].model_dump(mode="json")["status"] == "completed"
     assert [event.event_type for event in runboard.events] == [
         "work_item_updated",
+        "tool_execution",
         "tool_result",
+        "transaction_committed",
         "work_item_updated",
+        "tool_execution",
         "tool_result",
+        "transaction_committed",
     ]
 
 

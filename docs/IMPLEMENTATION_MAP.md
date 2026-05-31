@@ -151,14 +151,12 @@ ToolCallIR
   -> resolve ToolSpecIR by name or alias
   -> validate JSON schema
   -> run tool-specific semantic validation
-  -> run pre-tool hooks
   -> evaluate permissions
   -> execute tool
   -> stream progress
   -> persist large output or generated artifacts
-  -> normalize ToolResultIR
-  -> run post-tool hooks
-  -> create RunBoard transaction
+  -> normalize ToolResultIR and ToolExecutionIR
+  -> create RunBoard transaction with tool execution/result events
   -> return provider-native tool result
 ```
 
@@ -266,6 +264,10 @@ transitions; subagents own bounded work orders.
     are implemented.
 15. Done: add TeamLeader role-routing decisions and cache/context slice
     manifests for structured model calls.
+16. Done: harden generic tool execution traces. `ToolExecutor` now records
+    `ToolExecutionIR` plus a RunBoard transaction for each recorded tool call,
+    and the default tool registry includes workspace-scoped `edit_file` and
+    `apply_patch` tools.
 
 ## 9. Test Map
 

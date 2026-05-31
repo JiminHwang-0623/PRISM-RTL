@@ -10,7 +10,7 @@ from prism_rtl.ir.artifacts import ArtifactReferenceIR
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash, utc_now
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.stages import RunStage
-from prism_rtl.ir.tool import ToolResultIR
+from prism_rtl.ir.tool import ToolExecutionIR, ToolResultIR
 
 WorkItemStatus = Literal["pending", "in_progress", "completed", "blocked", "cancelled"]
 
@@ -38,6 +38,7 @@ class RunBoardEventIR(PrismBaseModel):
     event_type: Literal[
         "stage_transition",
         "agent_call",
+        "tool_execution",
         "tool_result",
         "work_item_updated",
         "artifact_registered",
@@ -80,6 +81,7 @@ class RunBoardIR(PrismBaseModel):
     work_items: list[WorkItemIR] = Field(default_factory=list)
     prompt_cache_keys: dict[str, str] = Field(default_factory=dict)
     agent_calls: list[AgentCallIR] = Field(default_factory=list)
+    tool_executions: list[ToolExecutionIR] = Field(default_factory=list)
     tool_results: list[ToolResultIR] = Field(default_factory=list)
     evidence: list[ToolRunEvidenceIR] = Field(default_factory=list)
     failures: list[FailureCardIR] = Field(default_factory=list)
@@ -163,6 +165,19 @@ class RunBoardIR(PrismBaseModel):
                 event_type="tool_result",
                 summary=result.summary,
                 payload=result.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_tool_execution(self, execution: ToolExecutionIR) -> None:
+        self.tool_executions.append(execution)
+        tool_name = execution.resolved_tool_name or execution.requested_tool_name
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="tool_execution",
+                summary=f"{tool_name}:{execution.status}",
+                payload=execution.model_dump(mode="json"),
             )
         )
         self.updated_at = utc_now()

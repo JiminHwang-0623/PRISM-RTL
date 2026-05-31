@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import ConfigDict, Field
 
-from prism_rtl.ir.base import PrismBaseModel, PrismStrEnum
+from prism_rtl.ir.base import PrismBaseModel, PrismStrEnum, utc_now
 
 
 class ToolSideEffect(PrismStrEnum):
@@ -52,6 +53,41 @@ class ToolCallIR(PrismBaseModel):
     arguments: dict[str, Any]
     requested_by_call_id: str
     reason: str = ""
+
+
+ToolExecutionStatus = Literal[
+    "succeeded",
+    "failed",
+    "denied",
+    "invalid",
+    "unknown_tool",
+]
+
+
+class ToolExecutionIR(PrismBaseModel):
+    execution_id: str
+    run_id: str
+    tool_call_id: str
+    requested_tool_name: str
+    resolved_tool_name: str | None = None
+    status: ToolExecutionStatus
+    ok: bool
+    input_hash: str
+    result_hash: str | None = None
+    summary: str
+    side_effects: list[str] = Field(default_factory=list)
+    concurrency: str | None = None
+    read_only: bool = False
+    destructive: bool = False
+    open_world: bool = False
+    requires_permission: bool = False
+    permission_decision: dict[str, Any] | None = None
+    artifact_policy: str | None = None
+    artifact_ids: list[str] = Field(default_factory=list)
+    error_kind: str | None = None
+    runboard_transaction_id: str | None = None
+    started_at: datetime = Field(default_factory=utc_now)
+    completed_at: datetime = Field(default_factory=utc_now)
 
 
 class ToolResultIR(PrismBaseModel):
