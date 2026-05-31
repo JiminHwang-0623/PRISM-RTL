@@ -41,6 +41,11 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert {item["status"] for item in matrix["rows"][0]["generic_agent_baselines"]} == {
         "not_attempted"
     }
+    assert [item["ablation"] for item in matrix["rows"][0]["prism_ablations"]] == [
+        "prism-without-plan",
+        "prism-without-repair",
+    ]
+    assert {item["status"] for item in matrix["rows"][0]["prism_ablations"]} == {"not_attempted"}
     assert matrix["rows"][0]["prism_result"]["status"] == "weak_success"
     assert matrix["rows"][0]["prism_result"]["max_gate"] == "sim_gold"
     assert matrix["rows"][0]["prism_result"]["model_telemetry"]["call_count"] == 2
@@ -55,6 +60,7 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["claim_readiness"]["weak_success_cases"] == 1
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 0
     assert matrix["claim_readiness"]["generic_agent_baseline_attempted_cases"] == 0
+    assert matrix["claim_readiness"]["prism_ablation_attempted_cases"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]
     assert "## Success Matrix" in report
     assert "## Prepared Inputs" in report
@@ -63,6 +69,7 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert "PRISM evidence" in report
     assert "## Direct Baseline Telemetry" in report
     assert "## Generic Coding-Agent Baselines" in report
+    assert "## PRISM Ablations" in report
     assert "## Model Telemetry" in report
     assert "## Claim Readiness" in report
     assert "## Case Artifacts" in report
@@ -94,6 +101,7 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     report = Path(result.report_path).read_text(encoding="utf-8")
     direct = matrix["rows"][0]["direct_baseline"]
     generic = matrix["rows"][0]["generic_agent_baselines"]
+    ablations = matrix["rows"][0]["prism_ablations"]
     direct_report_relative = (
         Path(direct["report_path"]).relative_to(Path(result.run_dir)).as_posix()
     )
@@ -108,6 +116,13 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     assert [item["baseline"] for item in generic] == ["codex", "claude-code"]
     assert all(item["status"] == "not_attempted" for item in generic)
     assert all(Path(item["report_path"]).exists() for item in generic)
+    assert [item["ablation"] for item in ablations] == [
+        "prism-without-plan",
+        "prism-without-repair",
+    ]
+    assert {item["status"] for item in ablations} == {"weak_success"}
+    assert {item["model_telemetry"]["call_count"] for item in ablations} == {1, 2}
+    assert all(Path(item["report_path"]).exists() for item in ablations)
     assert direct["max_gate"] == "sim_gold"
     assert direct["run_id"] is not None
     assert Path(direct["report_path"]).exists()
@@ -116,9 +131,11 @@ def test_benchmark_manifest_run_records_direct_baseline_artifacts(tmp_path: Path
     assert direct["model_telemetry"]["schema_names"] == ["DirectRTLModelOutputIR"]
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 1
     assert matrix["claim_readiness"]["generic_agent_baseline_attempted_cases"] == 0
+    assert matrix["claim_readiness"]["prism_ablation_attempted_cases"] == 2
     assert "| `gcd` | `1` | `fake` | `deterministic` |" in report
     assert f"Direct report: `{direct_report_relative}`" in report
     assert f"PRISM report: `{prism_report_relative}`" in report
+    assert "PRISM ablation reports:" in report
     assert tmp_path.as_posix() not in report
 
 

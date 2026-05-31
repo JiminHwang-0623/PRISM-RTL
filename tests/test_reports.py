@@ -4,12 +4,14 @@ from pathlib import Path
 from typing import Literal
 
 from prism_rtl.config import RunConfig
+from prism_rtl.experiments.ablations import PrismAblationResultIR
 from prism_rtl.experiments.baselines import BaselineResultIR
 from prism_rtl.experiments.generic_agents import GenericAgentBaselineResultIR
 from prism_rtl.experiments.reports import (
     GenericAgentBaselineOutcomeIR,
     MatrixOutcomeIR,
     ModelTelemetrySummaryIR,
+    PrismAblationOutcomeIR,
     SuccessMatrixRowIR,
     benchmark_claim_readiness,
     model_telemetry_from_events,
@@ -280,6 +282,7 @@ def test_success_matrix_treats_paper_backend_with_supporting_current_evidence_as
             _generic_agent_result("codex", status="failure", exit_code=1),
             _generic_agent_result("claude-code", status="weak_success", exit_code=0),
         ],
+        prism_ablations=_ablation_results(),
         prism_run={"verdict": "pass", "run_id": "prism-run"},
         episode={
             "candidates": [
@@ -337,6 +340,7 @@ def test_benchmark_claim_readiness_blocks_paper_confidence_below_backend_gate() 
                 exit_code=0,
             ),
         ],
+        prism_ablations=_ablation_outcomes(),
         prism_result=MatrixOutcomeIR(
             status="success",
             max_gate="sim_gold",
@@ -383,6 +387,7 @@ def test_benchmark_claim_readiness_blocks_fake_direct_baseline_for_paper_claims(
                 exit_code=0,
             ),
         ],
+        prism_ablations=_ablation_outcomes(),
         prism_result=MatrixOutcomeIR(
             status="success",
             max_gate="timing",
@@ -457,3 +462,55 @@ def _generic_agent_result(
         exit_code=exit_code,
         notes=f"{baseline} attempted",
     )
+
+
+def _ablation_results() -> list[PrismAblationResultIR]:
+    return [
+        PrismAblationResultIR(
+            case_id="gcd",
+            ablation="prism-without-plan",
+            status="weak_success",
+            max_gate="synth",
+            evidence_confidence="weak",
+            run_id="without-plan-run",
+            report_path="/tmp/without-plan/report.md",
+            model_call_count=1,
+            model_providers=["openai"],
+            models=["gpt-test"],
+        ),
+        PrismAblationResultIR(
+            case_id="gcd",
+            ablation="prism-without-repair",
+            status="success",
+            max_gate="synth",
+            evidence_confidence="paper-claimable",
+            run_id="without-repair-run",
+            report_path="/tmp/without-repair/report.md",
+            model_call_count=2,
+            model_providers=["openai"],
+            models=["gpt-test"],
+        ),
+    ]
+
+
+def _ablation_outcomes() -> list[PrismAblationOutcomeIR]:
+    return [
+        PrismAblationOutcomeIR(
+            ablation="prism-without-plan",
+            status="weak_success",
+            max_gate="synth",
+            evidence_confidence="weak",
+            run_id="without-plan-run",
+            report_path="/tmp/without-plan/report.md",
+            model_telemetry=ModelTelemetrySummaryIR(call_count=1, providers=["openai"]),
+        ),
+        PrismAblationOutcomeIR(
+            ablation="prism-without-repair",
+            status="success",
+            max_gate="synth",
+            evidence_confidence="paper-claimable",
+            run_id="without-repair-run",
+            report_path="/tmp/without-repair/report.md",
+            model_telemetry=ModelTelemetrySummaryIR(call_count=2, providers=["openai"]),
+        ),
+    ]

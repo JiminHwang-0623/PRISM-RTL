@@ -10,6 +10,7 @@ import yaml
 from prism_rtl.benchmarks.input import PreparedProgramInputIR, prepare_program_input
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.splits import BenchmarkSplitCaseIR, BenchmarkSplitRunIR, SplitName
+from prism_rtl.experiments.ablations import run_prism_ablation_baselines
 from prism_rtl.experiments.baselines import run_direct_baseline
 from prism_rtl.experiments.generic_agents import run_generic_agent_baselines
 from prism_rtl.experiments.reports import (
@@ -268,6 +269,7 @@ def _run_case(
         case_config,
         task_path=case_path,
     )
+    prism_ablations = run_prism_ablation_baselines(task, case_config)
     prism_result = TeamLeader(case_config).run(task)
     episode = json.loads((Path(prism_result.run_dir) / "episode.json").read_text(encoding="utf-8"))
     telemetry_events = _load_jsonl(Path(prism_result.run_dir) / "telemetry.jsonl")
@@ -276,6 +278,7 @@ def _run_case(
         task=task,
         direct_baseline=direct_baseline,
         generic_agent_baselines=generic_agent_baselines,
+        prism_ablations=prism_ablations,
         prism_run=prism_result.__dict__,
         episode=episode,
         prior=prior

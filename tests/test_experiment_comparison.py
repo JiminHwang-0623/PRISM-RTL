@@ -12,6 +12,7 @@ from prism_rtl.experiments.reports import (
     GenericAgentBaselineOutcomeIR,
     MatrixOutcomeIR,
     ModelTelemetrySummaryIR,
+    PrismAblationOutcomeIR,
     SuccessMatrixRowIR,
 )
 from prism_rtl.experiments.telemetry import (
@@ -36,6 +37,7 @@ def test_first_experiment_comparison_combines_required_axes_and_usage(
     case = result.cases[0]
     first_axes = {axis.axis: axis for axis in case.first_experiment_axes}
     direct_axes = {axis.axis: axis for axis in case.direct_ablation_axes}
+    prism_ablation_axes = {axis.axis: axis for axis in case.prism_ablation_axes}
     report = Path(result.report_path or "").read_text(encoding="utf-8")
 
     assert result.ready_for_first_experiment_claim is True
@@ -43,6 +45,12 @@ def test_first_experiment_comparison_combines_required_axes_and_usage(
     assert result.blockers == []
     assert set(first_axes) == {"codex", "claude-code", "prism-openai", "prism-anthropic"}
     assert set(direct_axes) == {"direct-openai", "direct-anthropic"}
+    assert set(prism_ablation_axes) == {
+        "prism-without-plan-openai",
+        "prism-without-plan-anthropic",
+        "prism-without-repair-openai",
+        "prism-without-repair-anthropic",
+    }
     assert first_axes["prism-openai"].usage_summary is not None
     assert first_axes["prism-openai"].usage_summary.runtime_display == "1m 4s"
     assert first_axes["prism-openai"].usage_summary.estimated_api_cost_usd == "0.123456"
@@ -50,6 +58,7 @@ def test_first_experiment_comparison_combines_required_axes_and_usage(
     assert Path(result.comparison_path or "").exists()
     assert Path(result.report_html_path or "").exists()
     assert "`prism-openai`" in report
+    assert "`prism-without-plan-openai`" in report
     assert "`0.123456`" in report
     assert "`prism-local`" in report
 
@@ -66,6 +75,7 @@ def test_first_experiment_comparison_blocks_missing_provider_axis(
     assert result.paper_claimable_prism_axes is False
     assert "missing first-experiment axis prism-anthropic" in blockers
     assert "missing direct model ablation axis direct-anthropic" in blockers
+    assert "missing PRISM ablation axis prism-without-plan-anthropic" in blockers
 
 
 def test_cli_bench_compare_writes_first_experiment_artifacts(
@@ -138,6 +148,7 @@ def _write_benchmark_run(tmp_path: Path, *, provider: str, include_generic: bool
             call_count=1,
         ),
         generic_agent_baselines=_generic_baselines(run_dir) if include_generic else [],
+        prism_ablations=_prism_ablations(provider, prism_dir),
         prism_result=_matrix_outcome(
             provider=provider,
             run_id=f"prism-{provider}-run",
@@ -201,5 +212,42 @@ def _generic_baselines(run_dir: Path) -> list[GenericAgentBaselineOutcomeIR]:
             report_path=(run_dir / "claude-code-report.md").as_posix(),
             command_configured=True,
             runtime_seconds=4.5,
+        ),
+    ]
+
+
+def _prism_ablations(provider: str, prism_dir: Path) -> list[PrismAblationOutcomeIR]:
+    return [
+        PrismAblationOutcomeIR(
+            ablation="prism-without-plan",
+            status="weak_success",
+            max_gate="synth",
+            evidence_confidence="weak",
+            run_id=f"without-plan-{provider}-run",
+            report_path=(prism_dir / "without-plan-report.md").as_posix(),
+            usage_summary_path=(prism_dir / "usage_summary.json").as_posix(),
+            runtime_seconds=8.5,
+            runtime_display="8s",
+            model_telemetry=ModelTelemetrySummaryIR(
+                call_count=1,
+                providers=[provider],
+                models=[f"{provider}-model"],
+            ),
+        ),
+        PrismAblationOutcomeIR(
+            ablation="prism-without-repair",
+            status="success",
+            max_gate="synth",
+            evidence_confidence="paper-claimable",
+            run_id=f"without-repair-{provider}-run",
+            report_path=(prism_dir / "without-repair-report.md").as_posix(),
+            usage_summary_path=(prism_dir / "usage_summary.json").as_posix(),
+            runtime_seconds=12.0,
+            runtime_display="12s",
+            model_telemetry=ModelTelemetrySummaryIR(
+                call_count=2,
+                providers=[provider],
+                models=[f"{provider}-model"],
+            ),
         ),
     ]

@@ -77,6 +77,12 @@ def test_cli_models_reports_provider_alias_and_role_override_hints(
         "PRISM_CLAUDE_CODE_BASELINE_COMMAND"
     )
     assert payload["usage_tracking"]["run_artifact"] == "usage_summary.json"
+    assert payload["prism_ablations"]["default"] == [
+        "prism-without-plan",
+        "prism-without-repair",
+    ]
+    assert payload["prism_ablations"]["selection_env"] == "PRISM_ABLATIONS"
+    assert payload["prism_ablations"]["disable"] == "--ablation none"
     assert payload["role_overrides"]["provider_env"] == "PRISM_ROLE_PROVIDERS"
     assert payload["role_overrides"]["cli_provider"] == "--role-provider role=provider"
 

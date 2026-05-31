@@ -14,6 +14,7 @@ ProviderName = Literal["openai", "anthropic", "local", "fake"]
 ToolFlowName = Literal["fake", "commercial", "open"]
 RunMode = Literal["inference", "train"]
 GenericAgentBaselineName = Literal["codex", "claude-code"]
+PrismAblationName = Literal["prism-without-plan", "prism-without-repair"]
 
 PROVIDER_ALIASES: Mapping[str, ProviderName] = {
     "openai": "openai",
@@ -35,6 +36,17 @@ GENERIC_AGENT_BASELINE_ALIASES: Mapping[str, GenericAgentBaselineName] = {
     "claude_code": "claude-code",
 }
 GENERIC_AGENT_BASELINE_INPUT_CHOICES = tuple(GENERIC_AGENT_BASELINE_ALIASES)
+PRISM_ABLATION_ALIASES: Mapping[str, PrismAblationName] = {
+    "prism-without-plan": "prism-without-plan",
+    "prism_without_plan": "prism-without-plan",
+    "without-plan": "prism-without-plan",
+    "no-plan": "prism-without-plan",
+    "prism-without-repair": "prism-without-repair",
+    "prism_without_repair": "prism-without-repair",
+    "without-repair": "prism-without-repair",
+    "no-repair": "prism-without-repair",
+}
+PRISM_ABLATION_INPUT_CHOICES = tuple(PRISM_ABLATION_ALIASES)
 
 
 class RunConfig(PrismBaseModel):
@@ -62,6 +74,9 @@ class RunConfig(PrismBaseModel):
     )
     codex_baseline_command: str | None = None
     claude_code_baseline_command: str | None = None
+    prism_ablations: list[PrismAblationName] = Field(
+        default_factory=lambda: _default_prism_ablations()
+    )
 
     @classmethod
     def from_env(
@@ -89,6 +104,7 @@ class RunConfig(PrismBaseModel):
         generic_agent_baselines: list[str] | None = None,
         codex_baseline_command: str | None = None,
         claude_code_baseline_command: str | None = None,
+        prism_ablations: list[str] | None = None,
     ) -> RunConfig:
         selected_provider = normalize_provider(provider or _env_value("PRISM_DEFAULT_PROVIDER"))
         if dry_run:
@@ -129,6 +145,7 @@ class RunConfig(PrismBaseModel):
             or _env_value("PRISM_CODEX_BASELINE_COMMAND"),
             claude_code_baseline_command=claude_code_baseline_command
             or _env_value("PRISM_CLAUDE_CODE_BASELINE_COMMAND"),
+            prism_ablations=_prism_ablations(prism_ablations),
         )
 
     @property
@@ -227,6 +244,14 @@ def normalize_generic_agent_baseline(value: str) -> GenericAgentBaselineName:
     return GENERIC_AGENT_BASELINE_ALIASES[key]
 
 
+def normalize_prism_ablation(value: str) -> PrismAblationName:
+    key = value.strip().lower()
+    if key not in PRISM_ABLATION_ALIASES:
+        allowed = ", ".join(PRISM_ABLATION_INPUT_CHOICES)
+        raise ValueError(f"unknown PRISM ablation {value!r}; expected one of: {allowed}")
+    return PRISM_ABLATION_ALIASES[key]
+
+
 def _role_provider_overrides(explicit: Mapping[str, str] | None) -> dict[str, ProviderName]:
     merged = _key_value_map_from_env("PRISM_ROLE_PROVIDERS")
     if explicit is not None:
@@ -262,6 +287,29 @@ def _generic_agent_baselines(
 
 def _default_generic_agent_baselines() -> list[GenericAgentBaselineName]:
     return ["codex", "claude-code"]
+
+
+def _prism_ablations(
+    explicit: list[str] | None,
+) -> list[PrismAblationName]:
+    raw_values = explicit
+    if raw_values is None:
+        raw = _env_value("PRISM_ABLATIONS")
+        raw_values = [item.strip() for item in raw.split(",")] if raw is not None else None
+    if raw_values is None:
+        return _default_prism_ablations()
+    normalized: list[PrismAblationName] = []
+    for raw_value in raw_values:
+        if raw_value.strip().lower() == "none":
+            continue
+        ablation = normalize_prism_ablation(raw_value)
+        if ablation not in normalized:
+            normalized.append(ablation)
+    return normalized
+
+
+def _default_prism_ablations() -> list[PrismAblationName]:
+    return ["prism-without-plan", "prism-without-repair"]
 
 
 def _key_value_map_from_env(name: str) -> dict[str, str]:

@@ -14,6 +14,7 @@ from prism_rtl.experiments.reports import (
     MatrixOutcomeIR,
     MatrixStatus,
     ModelTelemetrySummaryIR,
+    PrismAblationOutcomeIR,
     SuccessMatrixRowIR,
 )
 from prism_rtl.experiments.telemetry import RunUsageSummaryIR
@@ -21,8 +22,15 @@ from prism_rtl.ir.base import PrismBaseModel, stable_json_hash
 from prism_rtl.reports.html import render_html
 
 FirstExperimentAxis = Literal["codex", "claude-code", "prism-openai", "prism-anthropic"]
-AblationAxis = Literal["direct-openai", "direct-anthropic"]
-ComparisonAxisKind = Literal["generic_agent", "prism_provider", "direct_model"]
+AblationAxis = Literal[
+    "direct-openai",
+    "direct-anthropic",
+    "prism-without-plan-openai",
+    "prism-without-plan-anthropic",
+    "prism-without-repair-openai",
+    "prism-without-repair-anthropic",
+]
+ComparisonAxisKind = Literal["generic_agent", "prism_provider", "direct_model", "prism_ablation"]
 
 FIRST_EXPERIMENT_AXES: tuple[FirstExperimentAxis, ...] = (
     "codex",
@@ -31,6 +39,12 @@ FIRST_EXPERIMENT_AXES: tuple[FirstExperimentAxis, ...] = (
     "prism-anthropic",
 )
 DIRECT_ABLATION_AXES: tuple[AblationAxis, ...] = ("direct-openai", "direct-anthropic")
+PRISM_ABLATION_AXES: tuple[AblationAxis, ...] = (
+    "prism-without-plan-openai",
+    "prism-without-plan-anthropic",
+    "prism-without-repair-openai",
+    "prism-without-repair-anthropic",
+)
 
 
 class ComparisonAxisOutcomeIR(PrismBaseModel):
@@ -58,8 +72,10 @@ class FirstExperimentCaseComparisonIR(PrismBaseModel):
     task_path: str | None = None
     first_experiment_axes: list[ComparisonAxisOutcomeIR] = Field(default_factory=list)
     direct_ablation_axes: list[ComparisonAxisOutcomeIR] = Field(default_factory=list)
+    prism_ablation_axes: list[ComparisonAxisOutcomeIR] = Field(default_factory=list)
     missing_first_experiment_axes: list[FirstExperimentAxis] = Field(default_factory=list)
     missing_direct_ablation_axes: list[AblationAxis] = Field(default_factory=list)
+    missing_prism_ablation_axes: list[AblationAxis] = Field(default_factory=list)
 
 
 class FirstExperimentComparisonIR(PrismBaseModel):
@@ -68,6 +84,7 @@ class FirstExperimentComparisonIR(PrismBaseModel):
     source_run_dirs: list[str]
     required_first_experiment_axes: list[FirstExperimentAxis]
     required_direct_ablation_axes: list[AblationAxis]
+    required_prism_ablation_axes: list[AblationAxis]
     excluded_tracks: list[str]
     ready_for_first_experiment_claim: bool
     paper_claimable_prism_axes: bool
@@ -131,6 +148,8 @@ def render_first_experiment_comparison_markdown(
         + ", ".join(f"`{axis}`" for axis in comparison.required_first_experiment_axes),
         "- Required direct ablations: "
         + ", ".join(f"`{axis}`" for axis in comparison.required_direct_ablation_axes),
+        "- Required PRISM ablations: "
+        + ", ".join(f"`{axis}`" for axis in comparison.required_prism_ablation_axes),
         "- Excluded tracks: " + ", ".join(f"`{track}`" for track in comparison.excluded_tracks),
         "- Ready for first-experiment claim: "
         f"`{_yes_no(comparison.ready_for_first_experiment_claim)}`",
@@ -157,13 +176,28 @@ def render_first_experiment_comparison_markdown(
     for case in comparison.cases:
         for outcome in case.direct_ablation_axes:
             lines.append(_axis_row(outcome))
+    lines.extend(
+        [
+            "",
+            "## PRISM Ablations",
+            "",
+            "| Case | Axis | Status | Gate | Evidence | Provider | Model | Calls | "
+            "Runtime | Cost |",
+            "| --- | --- | --- | --- | --- | --- | --- | ---: | ---: | --- |",
+        ]
+    )
+    for case in comparison.cases:
+        for outcome in case.prism_ablation_axes:
+            lines.append(_axis_row(outcome))
     lines.extend(["", "## Missing Axes", ""])
     for case in comparison.cases:
         missing_first = ", ".join(f"`{axis}`" for axis in case.missing_first_experiment_axes)
         missing_direct = ", ".join(f"`{axis}`" for axis in case.missing_direct_ablation_axes)
+        missing_prism = ", ".join(f"`{axis}`" for axis in case.missing_prism_ablation_axes)
         lines.append(
             f"- `{case.case_id}`: first={missing_first or '`none`'}, "
-            f"direct={missing_direct or '`none`'}"
+            f"direct={missing_direct or '`none`'}, "
+            f"prism_ablation={missing_prism or '`none`'}"
         )
     lines.extend(["", "## Blockers", ""])
     if comparison.blockers:
@@ -209,20 +243,37 @@ def _build_comparison(
             for direct_axis in DIRECT_ABLATION_AXES
             if outcomes.get(direct_axis)
         ]
+        prism_ablation_axes = [
+            _select_axis_outcome(
+                outcomes[ablation_axis], axis=ablation_axis, case_id=case_id, blockers=blockers
+            )
+            for ablation_axis in PRISM_ABLATION_AXES
+            if outcomes.get(ablation_axis)
+        ]
         missing_first = [
             first_axis for first_axis in FIRST_EXPERIMENT_AXES if not outcomes.get(first_axis)
         ]
         missing_direct = [
             direct_axis for direct_axis in DIRECT_ABLATION_AXES if not outcomes.get(direct_axis)
         ]
+        missing_prism_ablation = [
+            ablation_axis
+            for ablation_axis in PRISM_ABLATION_AXES
+            if not outcomes.get(ablation_axis)
+        ]
         for first_axis in missing_first:
             blockers.append(f"{case_id}: missing first-experiment axis {first_axis}.")
         for direct_axis in missing_direct:
             blockers.append(f"{case_id}: missing direct model ablation axis {direct_axis}.")
+        for ablation_axis in missing_prism_ablation:
+            blockers.append(f"{case_id}: missing PRISM ablation axis {ablation_axis}.")
         for outcome in first_axes:
             if outcome.status == "not_attempted":
                 blockers.append(f"{case_id}: {outcome.axis} was not attempted.")
         for outcome in direct_axes:
+            if outcome.status == "not_attempted":
+                blockers.append(f"{case_id}: {outcome.axis} was not attempted.")
+        for outcome in prism_ablation_axes:
             if outcome.status == "not_attempted":
                 blockers.append(f"{case_id}: {outcome.axis} was not attempted.")
         cases.append(
@@ -231,8 +282,10 @@ def _build_comparison(
                 task_path=task_path,
                 first_experiment_axes=first_axes,
                 direct_ablation_axes=direct_axes,
+                prism_ablation_axes=prism_ablation_axes,
                 missing_first_experiment_axes=missing_first,
                 missing_direct_ablation_axes=missing_direct,
+                missing_prism_ablation_axes=missing_prism_ablation,
             )
         )
 
@@ -255,6 +308,7 @@ def _build_comparison(
         source_run_dirs=[path.as_posix() for path in run_dirs],
         required_first_experiment_axes=list(FIRST_EXPERIMENT_AXES),
         required_direct_ablation_axes=list(DIRECT_ABLATION_AXES),
+        required_prism_ablation_axes=list(PRISM_ABLATION_AXES),
         excluded_tracks=["prism-local"],
         ready_for_first_experiment_claim=ready,
         paper_claimable_prism_axes=paper_claimable_prism_axes,
@@ -304,6 +358,12 @@ def _collect_row_outcomes(
         outcomes[direct_axis].append(
             _outcome_from_matrix(direct_axis, "direct_model", row.direct_baseline, run_dir, report)
         )
+    for ablation in row.prism_ablations:
+        for provider in ablation.model_telemetry.providers:
+            axis = _prism_ablation_axis(ablation.ablation, provider)
+            if axis is None:
+                continue
+            outcomes[axis].append(_outcome_from_prism_ablation(axis, ablation, run_dir, report))
 
 
 def _outcome_from_matrix(
@@ -333,6 +393,36 @@ def _outcome_from_matrix(
         usage_summary=usage_summary,
         runtime_seconds=usage_summary.runtime_seconds if usage_summary is not None else None,
         notes=outcome.notes,
+    )
+
+
+def _outcome_from_prism_ablation(
+    axis: AblationAxis,
+    ablation: PrismAblationOutcomeIR,
+    run_dir: Path,
+    report: BenchmarkReportIR,
+) -> ComparisonAxisOutcomeIR:
+    usage_summary = _load_usage_summary_path(ablation.usage_summary_path)
+    model_telemetry = ablation.model_telemetry
+    provider = _single_or_none(model_telemetry.providers)
+    model = _single_or_none(model_telemetry.models)
+    return ComparisonAxisOutcomeIR(
+        axis=axis,
+        kind="prism_ablation",
+        case_id="",
+        status=ablation.status,
+        max_gate=ablation.max_gate,
+        evidence_confidence=ablation.evidence_confidence,
+        source_run_dir=run_dir.as_posix(),
+        source_run_id=report.run_id,
+        nested_run_id=ablation.run_id,
+        report_path=ablation.report_path,
+        provider=provider,
+        model=model,
+        model_telemetry=model_telemetry,
+        usage_summary=usage_summary,
+        runtime_seconds=ablation.runtime_seconds,
+        notes=ablation.notes,
     )
 
 
@@ -403,6 +493,31 @@ def _load_usage_summary(report_path: str | None) -> RunUsageSummaryIR | None:
     if not usage_path.exists():
         return None
     return RunUsageSummaryIR.model_validate_json(usage_path.read_text(encoding="utf-8"))
+
+
+def _load_usage_summary_path(usage_summary_path: str | None) -> RunUsageSummaryIR | None:
+    if usage_summary_path is None:
+        return None
+    path = Path(usage_summary_path)
+    if not path.exists():
+        return None
+    return RunUsageSummaryIR.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def _prism_ablation_axis(ablation: str, provider: str) -> AblationAxis | None:
+    if provider not in {"openai", "anthropic"}:
+        return None
+    if ablation == "prism-without-plan":
+        return (
+            "prism-without-plan-openai" if provider == "openai" else "prism-without-plan-anthropic"
+        )
+    if ablation == "prism-without-repair":
+        return (
+            "prism-without-repair-openai"
+            if provider == "openai"
+            else "prism-without-repair-anthropic"
+        )
+    return None
 
 
 def _axis_row(outcome: ComparisonAxisOutcomeIR) -> str:

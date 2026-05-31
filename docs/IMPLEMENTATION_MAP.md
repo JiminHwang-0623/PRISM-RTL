@@ -91,7 +91,8 @@ src/prism_rtl/
     Codex, Claude Code, PRISM+OpenAI, and PRISM+Anthropic axes before real API
     or EDA runs are launched. First-experiment comparison then merges completed
     OpenAI and Anthropic benchmark matrices into a single auditable report with
-    direct-model ablations, runtime, token, and cost evidence where available.
+    direct-model ablations, PRISM ablations, runtime, token, and cost evidence
+    where available.
 
   package/
     RunPackage manifest generation and export. The current slice promotes
@@ -333,6 +334,14 @@ transitions; subagents own bounded work orders.
     `first_experiment_comparison.json`, `report.md`, and `report.html` so the
     first paper experiment has a single comparison artifact before manual model
     and API-key selection.
+24. Done: add PRISM ablation baselines for the first experiment. Benchmark
+    runs can now include `prism-without-plan` and `prism-without-repair`
+    ablations, selected through `PRISM_ABLATIONS` or repeated `--ablation`
+    flags. The first ablation preserves a structured PRISM prompt but skips the
+    intermediate microarchitecture plan; the second runs the stage-aware flow
+    with repair disabled. Matrix rows, claim-readiness checks, audit artifacts,
+    and first-experiment comparison reports now surface those ablation results
+    next to the full PRISM and generic-agent baselines.
 
 ## 9. Test Map
 

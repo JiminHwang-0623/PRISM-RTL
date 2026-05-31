@@ -6,7 +6,8 @@ from typing import Any, Literal, cast
 
 from pydantic import Field
 
-from prism_rtl.config import GenericAgentBaselineName
+from prism_rtl.config import GenericAgentBaselineName, PrismAblationName
+from prism_rtl.experiments.ablations import PrismAblationResultIR
 from prism_rtl.experiments.baselines import BaselineResultIR
 from prism_rtl.experiments.generic_agents import GenericAgentBaselineResultIR
 from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
@@ -108,6 +109,22 @@ class GenericAgentBaselineOutcomeIR(PrismBaseModel):
     notes: str = ""
 
 
+class PrismAblationOutcomeIR(PrismBaseModel):
+    ablation: PrismAblationName
+    status: MatrixStatus = "not_attempted"
+    max_gate: str = "none"
+    evidence_confidence: EvidenceConfidence = "none"
+    run_id: str | None = None
+    report_path: str | None = None
+    report_html_path: str | None = None
+    usage_summary_path: str | None = None
+    run_package_manifest_path: str | None = None
+    runtime_seconds: float = Field(default=0.0, ge=0)
+    runtime_display: str = "0s"
+    model_telemetry: ModelTelemetrySummaryIR = Field(default_factory=ModelTelemetrySummaryIR)
+    notes: str = ""
+
+
 class FailureOwnerIR(PrismBaseModel):
     stage: FailureStage = "none"
     reason: str | None = None
@@ -135,6 +152,7 @@ class SuccessMatrixRowIR(PrismBaseModel):
     prior_reproduction: PriorReproductionIR = Field(default_factory=PriorReproductionIR)
     direct_baseline: MatrixOutcomeIR = Field(default_factory=MatrixOutcomeIR)
     generic_agent_baselines: list[GenericAgentBaselineOutcomeIR] = Field(default_factory=list)
+    prism_ablations: list[PrismAblationOutcomeIR] = Field(default_factory=list)
     prism_result: MatrixOutcomeIR = Field(default_factory=MatrixOutcomeIR)
     comparison_class: list[str] = Field(default_factory=list)
     failure_owner: FailureOwnerIR = Field(default_factory=FailureOwnerIR)
@@ -150,6 +168,7 @@ class BenchmarkClaimReadinessIR(PrismBaseModel):
     not_attempted_cases: int = Field(default=0, ge=0)
     direct_baseline_attempted_cases: int = Field(default=0, ge=0)
     generic_agent_baseline_attempted_cases: int = Field(default=0, ge=0)
+    prism_ablation_attempted_cases: int = Field(default=0, ge=0)
     blockers: list[str] = Field(default_factory=list)
 
 
@@ -171,6 +190,7 @@ def success_matrix_row(
     task: ProgramTaskIR,
     direct_baseline: BaselineResultIR,
     generic_agent_baselines: list[GenericAgentBaselineResultIR] | None = None,
+    prism_ablations: list[PrismAblationResultIR] | None = None,
     prism_run: Mapping[str, Any],
     episode: Mapping[str, Any],
     prior: Mapping[str, Any] | None = None,
@@ -197,6 +217,7 @@ def success_matrix_row(
         generic_agent_baselines=[
             _generic_agent_outcome(result) for result in (generic_agent_baselines or [])
         ],
+        prism_ablations=[_prism_ablation_outcome(result) for result in (prism_ablations or [])],
         prism_result=_prism_outcome(prism_run, episode, model_telemetry=model_telemetry),
         prepared_input=prepared_input or PreparedInputSummaryIR(),
     )
@@ -262,9 +283,10 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             "## Success Matrix",
             "",
             "| Case | Split | Memory writes | Prior claim | Direct baseline | "
-            "Direct gate | Direct evidence | Generic agents | PRISM result | PRISM gate | "
+            "Direct gate | Direct evidence | Generic agents | PRISM ablations | "
+            "PRISM result | PRISM gate | "
             "PRISM evidence | Classes |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for row in report.rows:
@@ -276,6 +298,7 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             f"`{row.direct_baseline.status}` | `{row.direct_baseline.max_gate}` | "
             f"`{row.direct_baseline.evidence_confidence}` | "
             f"{_generic_agent_status_display(row.generic_agent_baselines)} | "
+            f"{_prism_ablation_status_display(row.prism_ablations)} | "
             f"`{row.prism_result.status}` | "
             f"`{row.prism_result.max_gate}` | `{row.prism_result.evidence_confidence}` | "
             f"{classes} |"
@@ -355,6 +378,28 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     lines.extend(
         [
             "",
+            "## PRISM Ablations",
+            "",
+            "| Case | Ablation | Status | Gate | Evidence | Calls | Runtime | Report |",
+            "| --- | --- | --- | --- | --- | ---: | ---: | --- |",
+        ]
+    )
+    for row in report.rows:
+        if not row.prism_ablations:
+            lines.append(
+                f"| `{row.case_id}` | `none` | `not_attempted` | `none` | "
+                "`none` | `0` | `0s` | `none` |"
+            )
+        for ablation in row.prism_ablations:
+            lines.append(
+                f"| `{row.case_id}` | `{ablation.ablation}` | `{ablation.status}` | "
+                f"`{ablation.max_gate}` | `{ablation.evidence_confidence}` | "
+                f"`{ablation.model_telemetry.call_count}` | `{ablation.runtime_display}` | "
+                f"`{_path_display(ablation.report_path, root=report.run_dir)}` |"
+            )
+    lines.extend(
+        [
+            "",
             "## Evidence Scope",
             "",
             "Rows marked `weak_success` are not paper-claimable. They indicate "
@@ -373,6 +418,8 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             f"`{report.claim_readiness.direct_baseline_attempted_cases}`",
             "- Generic agent baseline attempted cases: "
             f"`{report.claim_readiness.generic_agent_baseline_attempted_cases}`",
+            "- PRISM ablation attempted cases: "
+            f"`{report.claim_readiness.prism_ablation_attempted_cases}`",
             "",
         ]
     )
@@ -396,6 +443,8 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
                 f"- Case `{row.case_id}`",
                 f"- Direct report: `{direct_report}`",
                 f"- Generic agent reports: {generic_reports}",
+                "- PRISM ablation reports: "
+                f"{_prism_ablation_reports_display(row, root=report.run_dir)}",
                 f"- PRISM report: `{prism_report}`",
                 f"- Failure owner: `{row.failure_owner.stage}`"
                 + (
@@ -455,6 +504,7 @@ def benchmark_claim_readiness(
     not_attempted_cases = 0
     direct_baseline_attempted_cases = 0
     generic_agent_baseline_attempted_cases = 0
+    prism_ablation_attempted_cases = 0
     for row in row_list:
         direct_attempted = (
             row.direct_baseline.run_id is not None
@@ -477,6 +527,21 @@ def benchmark_claim_readiness(
                 blockers.append(
                     f"{row.case_id}: {required_baseline} generic-agent baseline was not attempted."
                 )
+        ablation_by_name = {item.ablation: item for item in row.prism_ablations}
+        for required_ablation in ("prism-without-plan", "prism-without-repair"):
+            ablation = ablation_by_name.get(required_ablation)
+            if ablation is None:
+                blockers.append(f"{row.case_id}: {required_ablation} ablation is missing.")
+                continue
+            ablation_attempted = (
+                ablation.run_id is not None
+                and ablation.status != "not_attempted"
+                and ablation.model_telemetry.call_count > 0
+            )
+            if ablation_attempted:
+                prism_ablation_attempted_cases += 1
+            else:
+                blockers.append(f"{row.case_id}: {required_ablation} ablation was not attempted.")
         if row.prism_result.status == "success":
             if row.prism_result.evidence_confidence == "paper-claimable" and _gate_at_least(
                 row.prism_result.max_gate, "synth"
@@ -526,6 +591,7 @@ def benchmark_claim_readiness(
         not_attempted_cases=not_attempted_cases,
         direct_baseline_attempted_cases=direct_baseline_attempted_cases,
         generic_agent_baseline_attempted_cases=generic_agent_baseline_attempted_cases,
+        prism_ablation_attempted_cases=prism_ablation_attempted_cases,
         blockers=blockers,
     )
 
@@ -602,6 +668,23 @@ def _generic_agent_reports_display(row: SuccessMatrixRowIR, *, root: str | None)
     )
 
 
+def _prism_ablation_status_display(
+    ablations: list[PrismAblationOutcomeIR],
+) -> str:
+    if not ablations:
+        return "`none`"
+    return ", ".join(f"`{item.ablation}:{item.status}`" for item in ablations)
+
+
+def _prism_ablation_reports_display(row: SuccessMatrixRowIR, *, root: str | None) -> str:
+    if not row.prism_ablations:
+        return "`none`"
+    return ", ".join(
+        f"`{item.ablation}={_path_display(item.report_path, root=root)}`"
+        for item in row.prism_ablations
+    )
+
+
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
 
@@ -656,6 +739,40 @@ def _generic_agent_outcome(
         runtime_seconds=result.runtime_seconds,
         exit_code=result.exit_code,
         timed_out=result.timed_out,
+        notes=result.notes,
+    )
+
+
+def _prism_ablation_outcome(
+    result: PrismAblationResultIR,
+) -> PrismAblationOutcomeIR:
+    return PrismAblationOutcomeIR(
+        ablation=result.ablation,
+        status=result.status,
+        max_gate=result.max_gate,
+        evidence_confidence=result.evidence_confidence,
+        run_id=result.run_id,
+        report_path=result.report_path,
+        report_html_path=result.report_html_path,
+        usage_summary_path=result.usage_summary_path,
+        run_package_manifest_path=result.run_package_manifest_path,
+        runtime_seconds=result.runtime_seconds,
+        runtime_display=result.runtime_display,
+        model_telemetry=ModelTelemetrySummaryIR(
+            call_count=result.model_call_count,
+            providers=result.model_providers,
+            models=result.models,
+            prompt_profile_versions=result.prompt_profile_versions,
+            schema_names=result.schema_names,
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            total_tokens=result.total_tokens,
+            cached_tokens=result.cached_tokens,
+            cache_creation_input_tokens=result.cache_creation_input_tokens,
+            cache_read_input_tokens=result.cache_read_input_tokens,
+            reasoning_tokens=result.reasoning_tokens,
+            request_ids_observed=result.request_ids_observed,
+        ),
         notes=result.notes,
     )
 

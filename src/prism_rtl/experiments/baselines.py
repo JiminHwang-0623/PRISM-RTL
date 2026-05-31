@@ -57,7 +57,10 @@ class _BaselineTelemetryFields(TypedDict):
 class BaselineResultIR(PrismBaseModel):
     case_id: str
     baseline: Literal[
-        "direct_prompt", "natural_language_spec", "program_to_hls", "prism_without_plan"
+        "direct_prompt",
+        "natural_language_spec",
+        "program_to_hls",
+        "prism_without_plan",
     ]
     status: Literal["success", "failure", "weak_success", "not_attempted"]
     max_gate: str = "none"
@@ -80,33 +83,35 @@ class BaselineResultIR(PrismBaseModel):
     notes: str = ""
 
 
-def run_direct_baseline(task: ProgramTaskIR, config: RunConfig) -> BaselineResultIR:
+def run_direct_baseline(
+    task: ProgramTaskIR,
+    config: RunConfig,
+    *,
+    baseline: Literal["direct_prompt", "prism_without_plan"] = "direct_prompt",
+) -> BaselineResultIR:
     if config.dry_run:
         return BaselineResultIR(
             case_id=task.task_id,
-            baseline="direct_prompt",
+            baseline=baseline,
             status="weak_success",
             max_gate="sim_gold",
             evidence_confidence="fake-only",
-            notes=(
-                "Dry-run direct baseline records benchmark plumbing only; "
-                "run with a real provider and verifier before making claims."
-            ),
+            notes=_dry_run_notes(baseline),
         )
-    workspace = RunWorkspace.create(config.run_root_path / "baselines")
+    workspace = RunWorkspace.create(config.run_root_path / _baseline_run_subdir(baseline))
     report_path = workspace.path / "report.md"
     provider_router = ProviderRouter(config)
     try:
         model_call = provider_router.call_structured(
-            role="direct_rtl_baseline",
-            user_payload=_task_payload(task),
+            role=_baseline_role(baseline),
+            user_payload=_task_payload(task, baseline=baseline),
             schema=DirectRTLModelOutputIR,
-            fake_value=_fake_direct_output(task),
+            fake_value=_fake_direct_output(task, baseline=baseline),
         )
     except Exception as exc:
         result = BaselineResultIR(
             case_id=task.task_id,
-            baseline="direct_prompt",
+            baseline=baseline,
             status="failure",
             run_id=workspace.run_id,
             report_path=report_path.as_posix(),
@@ -127,7 +132,11 @@ def run_direct_baseline(task: ProgramTaskIR, config: RunConfig) -> BaselineResul
     )
     model_output = model_call.parsed
     workspace.write_json("model_output.json", model_output)
-    plan = _direct_plan(task, _safe_identifier(model_output.candidate_id, "direct_baseline"))
+    plan = _direct_plan(
+        task,
+        _safe_identifier(model_output.candidate_id, _baseline_candidate_fallback(baseline)),
+        baseline=baseline,
+    )
     rtl = _write_direct_rtl(workspace, task, plan.candidate_id, model_output)
     verification = DeterministicVerificationPlanner().plan(task, plan, rtl, workspace)
     evidence = adapter_for(config).run(
@@ -149,14 +158,14 @@ def run_direct_baseline(task: ProgramTaskIR, config: RunConfig) -> BaselineResul
     confidence = _evidence_confidence(evidence)
     result = BaselineResultIR(
         case_id=task.task_id,
-        baseline="direct_prompt",
+        baseline=baseline,
         status=_baseline_status(evidence, confidence),
         max_gate=_max_gate(evidence),
         evidence_confidence=confidence,
         run_id=workspace.run_id,
         report_path=report_path.as_posix(),
         **_model_telemetry_fields(model_call),
-        notes=_baseline_notes(task, model_output, evidence),
+        notes=_baseline_notes(task, model_output, evidence, baseline=baseline),
     )
     workspace.write_json("baseline_result.json", result)
     workspace.write_text(
@@ -171,18 +180,100 @@ def run_direct_baseline(task: ProgramTaskIR, config: RunConfig) -> BaselineResul
     return result
 
 
-def _task_payload(task: ProgramTaskIR) -> dict[str, object]:
+def _baseline_run_subdir(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return "ablations/prism_without_plan"
+    return "baselines"
+
+
+def _baseline_role(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return "prism_without_plan_ablation"
+    return "direct_rtl_baseline"
+
+
+def _baseline_instruction(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    shared = (
+        "Match the hardware contract exactly: top module name, clock/reset names, "
+        "handshake protocol, ports, signedness, latency constraints, and golden-vector "
+        "behavior. Return complete RTL files only; no prose outside the structured fields."
+    )
+    if baseline == "prism_without_plan":
+        return (
+            "Run the PRISM-without-intermediate-plan ablation. Use the task manifest, "
+            "source program, and compact hardware contract, but do not create or consume "
+            "a stage-aware MicroarchitecturePlanIR before RTL emission. " + shared
+        )
+    return (
+        "Generate a direct raw SystemVerilog implementation in a single model call. "
+        "Do not use PRISM program-analysis output, stage-aware microarchitecture "
+        "planning, or repair context. " + shared
+    )
+
+
+def _dry_run_notes(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return (
+            "Dry-run PRISM-without-plan ablation records benchmark plumbing only; "
+            "run with a real provider and verifier before making claims."
+        )
+    return (
+        "Dry-run direct baseline records benchmark plumbing only; run with a real "
+        "provider and verifier before making claims."
+    )
+
+
+def _baseline_candidate_suffix(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    return "without_plan" if baseline == "prism_without_plan" else "direct"
+
+
+def _baseline_candidate_fallback(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    return "prism_without_plan" if baseline == "prism_without_plan" else "direct_baseline"
+
+
+def _baseline_plan_summary(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return (
+            "PRISM ablation generated RTL without the intermediate stage-aware "
+            "microarchitecture planning artifact."
+        )
+    return (
+        "Direct raw RTL baseline generated in one model call, without PRISM "
+        "stage-aware microarchitecture planning."
+    )
+
+
+def _baseline_plan_rationale(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return (
+            "Placeholder plan exists only to reuse PRISM's verifier/tool boundary while "
+            "measuring the missing intermediate-plan ablation."
+        )
+    return "Baseline plan exists only to reuse the same verifier/tool boundary."
+
+
+def _baseline_note_prefix(baseline: Literal["direct_prompt", "prism_without_plan"]) -> str:
+    if baseline == "prism_without_plan":
+        return (
+            "PRISM-without-plan ablation used one structured RTL model call without "
+            "the StageAwareMicroarchitecturePlanIR step, while preserving PRISM's "
+            "verification and tool-evidence boundary."
+        )
+    return (
+        "Direct raw RTL baseline used one structured model call without PRISM "
+        "program-analysis, stage-aware microarchitecture planning, or repair context."
+    )
+
+
+def _task_payload(
+    task: ProgramTaskIR,
+    *,
+    baseline: Literal["direct_prompt", "prism_without_plan"],
+) -> dict[str, object]:
     return {
         "task": task.model_dump(mode="json"),
         "sources": _source_snippets(task),
-        "instruction": (
-            "Generate a direct raw SystemVerilog implementation in a single model call. "
-            "Do not use PRISM program-analysis output, stage-aware microarchitecture "
-            "planning, or repair context. Match the hardware contract exactly: top "
-            "module name, clock/reset names, handshake protocol, ports, signedness, "
-            "latency constraints, and golden-vector behavior. Return complete RTL "
-            "files only; no prose outside the structured fields."
-        ),
+        "instruction": _baseline_instruction(baseline),
     }
 
 
@@ -195,14 +286,21 @@ def _source_snippets(task: ProgramTaskIR) -> dict[str, str]:
     return snippets
 
 
-def _fake_direct_output(task: ProgramTaskIR) -> DirectRTLModelOutputIR:
+def _fake_direct_output(
+    task: ProgramTaskIR,
+    *,
+    baseline: Literal["direct_prompt", "prism_without_plan"],
+) -> DirectRTLModelOutputIR:
     top = task.hardware_contract.top_module
     content = render_contract_stub_rtl(
         task,
         summary="Deterministic fake-provider baseline output for harness testing.",
     )
+    candidate_id = (
+        f"{_safe_identifier(task.task_id, 'task')}_{_baseline_candidate_suffix(baseline)}"
+    )
     return DirectRTLModelOutputIR(
-        candidate_id=f"{_safe_identifier(task.task_id, 'task')}_direct",
+        candidate_id=candidate_id,
         top_module=top,
         files=[
             DirectRTLFileIR(
@@ -214,17 +312,19 @@ def _fake_direct_output(task: ProgramTaskIR) -> DirectRTLModelOutputIR:
     )
 
 
-def _direct_plan(task: ProgramTaskIR, candidate_id: str) -> MicroarchitecturePlanIR:
+def _direct_plan(
+    task: ProgramTaskIR,
+    candidate_id: str,
+    *,
+    baseline: Literal["direct_prompt", "prism_without_plan"],
+) -> MicroarchitecturePlanIR:
     latency = (
         task.hardware_contract.latency.cycles or task.hardware_contract.latency.max_cycles or 1
     )
     return MicroarchitecturePlanIR(
         candidate_id=candidate_id,
         task_id=task.task_id,
-        summary=(
-            "Direct raw RTL baseline generated in one model call, without PRISM "
-            "stage-aware microarchitecture planning."
-        ),
+        summary=_baseline_plan_summary(baseline),
         pipeline_stages=[
             PipelineStageIR(
                 stage_id="direct",
@@ -235,7 +335,7 @@ def _direct_plan(task: ProgramTaskIR, candidate_id: str) -> MicroarchitecturePla
         interface_adapter=task.hardware_contract.interface_protocol,
         expected_latency_cycles=task.hardware_contract.latency.max_cycles,
         expected_initiation_interval=task.hardware_contract.throughput.initiation_interval,
-        rationale="Baseline plan exists only to reuse the same verifier/tool boundary.",
+        rationale=_baseline_plan_rationale(baseline),
     )
 
 
@@ -348,11 +448,10 @@ def _baseline_notes(
     task: ProgramTaskIR,
     model_output: DirectRTLModelOutputIR,
     evidence: list[ToolRunEvidenceIR],
+    *,
+    baseline: Literal["direct_prompt", "prism_without_plan"],
 ) -> str:
-    notes = [
-        "Direct raw RTL baseline used one structured model call without PRISM "
-        "program-analysis, stage-aware microarchitecture planning, or repair context."
-    ]
+    notes = [_baseline_note_prefix(baseline)]
     if model_output.top_module != task.hardware_contract.top_module:
         notes.append(
             "Model reported top module "

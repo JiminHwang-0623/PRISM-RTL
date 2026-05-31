@@ -12,6 +12,7 @@ from prism_rtl import __version__
 from prism_rtl.audit import RunAuditIR, audit_run_directory
 from prism_rtl.config import (
     GENERIC_AGENT_BASELINE_INPUT_CHOICES,
+    PRISM_ABLATION_INPUT_CHOICES,
     PROVIDER_INPUT_CHOICES,
     RunConfig,
     ToolFlowName,
@@ -323,6 +324,15 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
             "Placeholders: {task_path}, {run_dir}, {prompt_path}, {output_dir}, {top_module}."
         ),
     )
+    parser.add_argument(
+        "--ablation",
+        action="append",
+        choices=(*PRISM_ABLATION_INPUT_CHOICES, "none"),
+        help=(
+            "PRISM ablation baseline to include for benchmark runs. May be repeated; "
+            "use none to disable configured PRISM ablations."
+        ),
+    )
     parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
 
 
@@ -350,6 +360,7 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         generic_agent_baselines=args.agent_baseline,
         codex_baseline_command=args.codex_baseline_command,
         claude_code_baseline_command=args.claude_code_baseline_command,
+        prism_ablations=args.ablation,
     )
 
 
@@ -435,6 +446,12 @@ def _cmd_models(args: argparse.Namespace) -> int:
                     "price_table_env": "PRISM_PRICE_TABLE",
                     "price_table_cli": "--price-table",
                     "run_artifact": "usage_summary.json",
+                },
+                "prism_ablations": {
+                    "default": ["prism-without-plan", "prism-without-repair"],
+                    "selection_env": "PRISM_ABLATIONS",
+                    "cli_selection": "--ablation",
+                    "disable": "--ablation none",
                 },
                 "role_overrides": {
                     "provider_env": "PRISM_ROLE_PROVIDERS",
