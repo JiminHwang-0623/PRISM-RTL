@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Protocol
 
 from prism_rtl.ir.tool import ToolCallIR, ToolResultIR, ToolSpecIR
+from prism_rtl.runtime.permissions import PermissionPolicy
 from prism_rtl.runtime.subagents import SubagentDispatchRegistry
 from prism_rtl.runtime.task_handles import TaskHandleRegistry
 
@@ -21,6 +22,7 @@ class ToolRuntimeContext:
     task_registry: TaskHandleRegistry = field(default_factory=TaskHandleRegistry)
     subagent_registry: SubagentDispatchRegistry = field(default_factory=SubagentDispatchRegistry)
     tool_catalog: tuple[ToolSpecIR, ...] = ()
+    permission_policy: PermissionPolicy = field(default_factory=PermissionPolicy)
 
     def resolve_path(self, value: str) -> Path:
         raw = Path(value)
@@ -72,6 +74,7 @@ class ToolRegistry:
 def build_default_registry() -> ToolRegistry:
     from prism_rtl.tools.artifacts import ArtifactRegisterTool
     from prism_rtl.tools.files import ListDirTool, ReadFileTool, WriteFileTool
+    from prism_rtl.tools.permissions import PermissionRequestTool
     from prism_rtl.tools.search import GlobTool, RgSearchTool
     from prism_rtl.tools.shell import RunShellTool
     from prism_rtl.tools.subagents import SubagentDispatchTool, SubagentStatusTool, SubagentWaitTool
@@ -84,6 +87,7 @@ def build_default_registry() -> ToolRegistry:
             ReadFileTool(),
             WriteFileTool(),
             ListDirTool(),
+            PermissionRequestTool(),
             GlobTool(),
             RgSearchTool(),
             RunShellTool(),

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from prism_rtl.ir.runboard import RunBoardIR
 from prism_rtl.ir.tool import ToolCallIR
+from prism_rtl.runtime.permissions import PermissionPolicy
 from prism_rtl.tools import ToolExecutor, ToolRuntimeContext, build_default_registry
 
 
@@ -17,6 +18,7 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
         "artifact_register",
         "glob",
         "list_dir",
+        "permission_request",
         "read_file",
         "rg_search",
         "run_shell",
@@ -149,6 +151,64 @@ def test_tool_executor_rejects_unknown_and_invalid_tool_calls(tmp_path: Path) ->
     assert invalid.error_kind == "invalid_arguments"
     assert escaped.ok is False
     assert escaped.error_kind == "ValueError"
+
+
+def test_permission_policy_blocks_side_effect_tool_before_execution(tmp_path: Path) -> None:
+    context = ToolRuntimeContext(
+        run_id="run-permissions",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+        permission_policy=PermissionPolicy(default_allow=False),
+    )
+    runboard = RunBoardIR(run_id="run-permissions")
+    executor = ToolExecutor(build_default_registry())
+
+    denied = executor.execute(
+        ToolCallIR(
+            tool_call_id="write-denied",
+            tool_name="write_file",
+            arguments={"path": "rtl/top.sv", "content": "module top; endmodule\n"},
+            requested_by_call_id="call-1",
+            reason="attempt file mutation without approval",
+        ),
+        context,
+        runboard,
+    )
+
+    assert denied.ok is False
+    assert denied.error_kind == "permission_denied"
+    assert not (tmp_path / "rtl" / "top.sv").exists()
+    assert denied.metadata["permission_decision"]["allowed"] is False
+    assert runboard.tool_results[0].error_kind == "permission_denied"
+
+
+def test_permission_request_reports_policy_decision_without_execution(tmp_path: Path) -> None:
+    context = ToolRuntimeContext(
+        run_id="run-permissions",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+        permission_policy=PermissionPolicy(
+            default_allow=False,
+            allowed_tools=frozenset({"run_shell"}),
+        ),
+    )
+    executor = ToolExecutor(build_default_registry())
+
+    result = executor.execute(
+        ToolCallIR(
+            tool_call_id="permission-check",
+            tool_name="permission_request",
+            arguments={"tool_name": "run_shell", "reason": "compile simulator"},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+    payload = json.loads(result.content or "{}")
+
+    assert result.ok is True
+    assert payload["tool_name"] == "run_shell"
+    assert payload["allowed"] is True
+    assert payload["reason"] == "tool explicitly allowed"
 
 
 def test_tool_search_discovers_registry_without_full_schema_noise(tmp_path: Path) -> None:

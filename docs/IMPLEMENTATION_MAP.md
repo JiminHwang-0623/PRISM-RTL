@@ -47,6 +47,7 @@ src/prism_rtl/
     typed `WorkOrderIR` objects. The tool-search slice adds deterministic
     catalog injection and cache-friendly tool summaries. The artifact slice
     adds explicit file registration with hashes, anchors, and RunBoard events.
+    The permission slice adds policy decisions before side-effect execution.
 
   eda/
     Tool discovery, EDA trajectory records, artifact scanning, report parsers,
@@ -229,7 +230,7 @@ transitions; subagents own bounded work orders.
    aware context builder, RunBoard persistence, provider adapter protocol, fake
    provider, and tests.
 2. Done: implement generic file/search/shell/task-output/tool-search/artifact
-   tools behind `ToolSpecIR` and `ToolResultIR`.
+   and permission tools behind `ToolSpecIR` and `ToolResultIR`.
 3. Done: add subagent dispatch and long-running task handles. Long-running
    task start/status/output/cancel handles are implemented, and subagent
    dispatch/status/wait tools now consume typed `WorkOrderIR` scopes.

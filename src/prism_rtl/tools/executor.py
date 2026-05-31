@@ -40,16 +40,28 @@ class ToolExecutor:
                     error_kind="invalid_arguments",
                 )
             else:
-                try:
-                    result = handler.run(call, context)
-                except Exception as exc:
+                decision = context.permission_policy.decide(handler.spec, call)
+                if not decision.allowed:
                     result = ToolResultIR(
                         tool_call_id=call.tool_call_id,
                         tool_name=handler.spec.name,
                         ok=False,
-                        summary=str(exc),
-                        error_kind=exc.__class__.__name__,
+                        summary=f"Permission denied for {handler.spec.name}: {decision.reason}",
+                        error_kind="permission_denied",
+                        metadata={"permission_decision": decision.model_dump(mode="json")},
                     )
+                else:
+                    try:
+                        result = handler.run(call, context)
+                    except Exception as exc:
+                        result = ToolResultIR(
+                            tool_call_id=call.tool_call_id,
+                            tool_name=handler.spec.name,
+                            ok=False,
+                            summary=str(exc),
+                            error_kind=exc.__class__.__name__,
+                        )
+                    result = _attach_permission_decision(result, decision)
         if runboard is not None:
             _record_artifact_reference(runboard, result)
             _record_work_order_status(runboard, result)
@@ -61,6 +73,21 @@ def _with_tool_catalog(context: ToolRuntimeContext, registry: ToolRegistry) -> T
     if context.tool_catalog:
         return context
     return replace(context, tool_catalog=tuple(registry.specs()))
+
+
+def _attach_permission_decision(result: ToolResultIR, decision: object) -> ToolResultIR:
+    if not hasattr(decision, "model_dump"):
+        return result
+    decision_payload = decision.model_dump(mode="json")
+    if (
+        not decision_payload["requires_permission"]
+        and not decision_payload["destructive"]
+        and not decision_payload["open_world"]
+    ):
+        return result
+    return result.model_copy(
+        update={"metadata": result.metadata | {"permission_decision": decision_payload}}
+    )
 
 
 def _validate_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:
