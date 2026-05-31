@@ -20,6 +20,7 @@ class ToolRuntimeContext:
     max_result_chars: int = 20_000
     task_registry: TaskHandleRegistry = field(default_factory=TaskHandleRegistry)
     subagent_registry: SubagentDispatchRegistry = field(default_factory=SubagentDispatchRegistry)
+    tool_catalog: tuple[ToolSpecIR, ...] = ()
 
     def resolve_path(self, value: str) -> Path:
         raw = Path(value)
@@ -74,6 +75,7 @@ def build_default_registry() -> ToolRegistry:
     from prism_rtl.tools.shell import RunShellTool
     from prism_rtl.tools.subagents import SubagentDispatchTool, SubagentStatusTool, SubagentWaitTool
     from prism_rtl.tools.tasks import TaskCancelTool, TaskOutputTool, TaskStartTool, TaskStatusTool
+    from prism_rtl.tools.tool_search import ToolSearchTool
 
     return ToolRegistry(
         [
@@ -90,5 +92,6 @@ def build_default_registry() -> ToolRegistry:
             TaskStatusTool(),
             TaskOutputTool(),
             TaskCancelTool(),
+            ToolSearchTool(),
         ]
     )

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from prism_rtl.ir.runboard import RunBoardIR
@@ -17,6 +18,7 @@ class ToolExecutor:
         context: ToolRuntimeContext,
         runboard: RunBoardIR | None = None,
     ) -> ToolResultIR:
+        context = _with_tool_catalog(context, self.registry)
         handler = self.registry.resolve(call.tool_name)
         if handler is None:
             result = ToolResultIR(
@@ -51,6 +53,12 @@ class ToolExecutor:
             _record_work_order_status(runboard, result)
             runboard.record_tool_result(result)
         return result
+
+
+def _with_tool_catalog(context: ToolRuntimeContext, registry: ToolRegistry) -> ToolRuntimeContext:
+    if context.tool_catalog:
+        return context
+    return replace(context, tool_catalog=tuple(registry.specs()))
 
 
 def _validate_arguments(schema: dict[str, Any], arguments: dict[str, Any]) -> str | None:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -25,6 +26,7 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
         "task_output",
         "task_start",
         "task_status",
+        "tool_search",
         "write_file",
     ]
     assert registry.resolve("grep") is registry.resolve("rg_search")
@@ -146,6 +148,35 @@ def test_tool_executor_rejects_unknown_and_invalid_tool_calls(tmp_path: Path) ->
     assert invalid.error_kind == "invalid_arguments"
     assert escaped.ok is False
     assert escaped.error_kind == "ValueError"
+
+
+def test_tool_search_discovers_registry_without_full_schema_noise(tmp_path: Path) -> None:
+    context = ToolRuntimeContext(
+        run_id="run-tools",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+    )
+    executor = ToolExecutor(build_default_registry())
+
+    result = executor.execute(
+        ToolCallIR(
+            tool_call_id="tool-search",
+            tool_name="tool_search",
+            arguments={"query": "EDA shell command", "max_results": 3},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+
+    payload = json.loads(result.content or "{}")
+    match_names = [match["name"] for match in payload["matches"]]
+    assert result.ok is True
+    assert match_names[0] == "run_shell"
+    assert "run_vcs" not in match_names
+    assert result.metadata["matched_tools"][0] == "run_shell"
+    assert result.metrics["catalog_size"] == len(build_default_registry().specs())
+    assert "input_schema" not in payload["matches"][0]
+    assert "required" in payload["matches"][0]
 
 
 def test_task_handle_tools_start_poll_output_and_cancel(tmp_path: Path) -> None:
