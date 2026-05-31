@@ -28,6 +28,10 @@ from prism_rtl.harness.routing import TeamLeaderRoutingPolicy
 from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager, TransactionRejected
+from prism_rtl.harness.work_orders import (
+    complete_team_leader_work_order,
+    issue_team_leader_work_order,
+)
 from prism_rtl.harness.workspace import RunWorkspace
 from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.artifacts import RTLArtifactIR
@@ -261,6 +265,22 @@ class TeamLeader:
                 telemetry.record("dispatch_duplicate_skipped", {"candidate_id": plan.candidate_id})
                 continue
 
+            reasoning_work_order = issue_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                role="reviewer",
+                intent=f"{plan.candidate_id}:reasoning_artifacts",
+                expected_output_schema="ReasoningArtifactIR[]",
+                inputs={
+                    "candidate_id": plan.candidate_id,
+                    "stage": "reasoning",
+                    "plan_id": plan.candidate_id,
+                },
+                read_set=[analysis_anchor, plan_anchor],
+                allowed_tools=["read_file", "rg_search", "artifact_register"],
+                expected_artifacts=["dependence_check", "schedule_check", "memory_binding_check"],
+                merge_policy="readonly",
+            )
             reasoning_artifacts = write_reasoning_artifacts(
                 task=task,
                 analysis=analysis,
@@ -300,7 +320,30 @@ class TeamLeader:
                     ),
                 ),
             )
+            complete_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                work_order=reasoning_work_order,
+                completion_event="reasoning_artifacts_committed",
+                output_refs=[artifact.artifact_id for artifact in reasoning_artifacts],
+            )
 
+            rtl_work_order = issue_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                role="rtl_generator",
+                intent=f"{plan.candidate_id}:rtl_generation",
+                expected_output_schema="RTLArtifactIR",
+                inputs={
+                    "candidate_id": plan.candidate_id,
+                    "stage": "rtl_generation",
+                    "top_module": task.hardware_contract.top_module,
+                },
+                read_set=[analysis_anchor, plan_anchor, *reasoning_anchors],
+                allowed_tools=["read_file", "write_file", "edit_file", "artifact_register"],
+                expected_artifacts=["rtl"],
+                merge_policy="proposal_only",
+            )
             rtl = self.rtl_generator.generate(task, plan, workspace)
             rtl_anchors = [
                 file_anchor(
@@ -329,7 +372,30 @@ class TeamLeader:
                     patch_bundle=PatchBundleIR(generated_artifacts=[rtl.model_dump(mode="json")]),
                 ),
             )
+            complete_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                work_order=rtl_work_order,
+                completion_event="rtl_generation_committed",
+                output_refs=[artifact.path for artifact in rtl.files],
+            )
 
+            verification_work_order = issue_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                role="verification_planner",
+                intent=f"{plan.candidate_id}:verification_plan",
+                expected_output_schema="VerificationPlanIR",
+                inputs={
+                    "candidate_id": plan.candidate_id,
+                    "stage": "verification_plan",
+                    "contract_hash": task.hardware_contract.stable_hash(),
+                },
+                read_set=[analysis_anchor, plan_anchor, *rtl_anchors],
+                allowed_tools=["read_file", "write_file", "edit_file", "artifact_register"],
+                expected_artifacts=["testbench", "assertions", "tool_scripts"],
+                merge_policy="proposal_only",
+            )
             verification = self.verification_planner.plan(task, plan, rtl, workspace)
             verification_anchors = [
                 file_anchor(
@@ -360,6 +426,13 @@ class TeamLeader:
                         generated_artifacts=[verification.model_dump(mode="json")]
                     ),
                 ),
+            )
+            complete_team_leader_work_order(
+                run_state=run_state,
+                telemetry=telemetry,
+                work_order=verification_work_order,
+                completion_event="verification_plan_committed",
+                output_refs=[artifact.path for artifact in verification.testbenches],
             )
 
             evidence: list[ToolRunEvidenceIR] = []
@@ -398,6 +471,36 @@ class TeamLeader:
                         "input_artifact_hash": tool_input_hash,
                         "tool_config_hash": tool_config_hash,
                     },
+                )
+                eda_work_order = issue_team_leader_work_order(
+                    run_state=run_state,
+                    telemetry=telemetry,
+                    role="eda_driver",
+                    intent=f"{plan.candidate_id}:tool_flow:{attempt_index}",
+                    expected_output_schema="ToolRunEvidenceIR[]",
+                    inputs={
+                        "candidate_id": plan.candidate_id,
+                        "stage": "tool_flow",
+                        "attempt_index": attempt_index,
+                        "tool_flow": self.config.tool_flow,
+                        "tool_input_hash": tool_input_hash,
+                        "tool_config_hash": tool_config_hash,
+                    },
+                    read_set=[*rtl_anchors, *verification_anchors, *repair_read_anchors],
+                    allowed_tools=[
+                        "read_file",
+                        "list_dir",
+                        "run_shell",
+                        "task_start",
+                        "task_status",
+                        "task_output",
+                        "task_cancel",
+                        "artifact_register",
+                    ],
+                    expected_artifacts=["eda_trajectory", "tool_logs", "normalized_evidence"],
+                    timeout_seconds=900,
+                    retry_policy={"max_attempts": 1, "timeout_seconds": 900},
+                    merge_policy="proposal_only",
                 )
                 try:
                     latest_evidence = tool_adapter.run(
@@ -454,6 +557,13 @@ class TeamLeader:
                         ),
                         evidence=latest_evidence,
                     ),
+                )
+                complete_team_leader_work_order(
+                    run_state=run_state,
+                    telemetry=telemetry,
+                    work_order=eda_work_order,
+                    completion_event="tool_evidence_committed",
+                    output_refs=[item.log_digest for item in latest_evidence],
                 )
 
                 attempt_failures = [
@@ -526,6 +636,30 @@ class TeamLeader:
                             },
                         )
                         continue
+                    repair_work_order = issue_team_leader_work_order(
+                        run_state=run_state,
+                        telemetry=telemetry,
+                        role="repair_agent",
+                        intent=f"{plan.candidate_id}:repair:{failure.failure_id}",
+                        expected_output_schema="RepairAttemptIR",
+                        inputs={
+                            "candidate_id": plan.candidate_id,
+                            "stage": "repair",
+                            "failure_id": failure.failure_id,
+                            "recurrence_signature": failure.recurrence_signature,
+                            "attempt_index": attempt_index + 1,
+                            "blamed_anchor": _primary_blamed_anchor(failure),
+                        },
+                        read_set=[failure_anchor],
+                        allowed_tools=[
+                            "read_file",
+                            "edit_file",
+                            "apply_patch",
+                            "artifact_register",
+                        ],
+                        expected_artifacts=["repair_proposal"],
+                        merge_policy="proposal_only",
+                    )
                     repair_attempt = self.repair_agent.propose_repair(
                         failure, attempt_index=attempt_index + 1
                     )
@@ -566,6 +700,13 @@ class TeamLeader:
                         "repair_attempt_committed",
                         repair_attempt.model_dump(mode="json"),
                     )
+                    complete_team_leader_work_order(
+                        run_state=run_state,
+                        telemetry=telemetry,
+                        work_order=repair_work_order,
+                        completion_event="repair_attempt_committed",
+                        output_refs=[repair_attempt.attempt_id],
+                    )
                     dispatch_gate.complete(repair_key)
 
             dispatch_gate.complete(key)
@@ -596,6 +737,27 @@ class TeamLeader:
                 "candidate_completed", {"candidate_id": plan.candidate_id, "verdict": verdict}
             )
 
+        package_work_order = issue_team_leader_work_order(
+            run_state=run_state,
+            telemetry=telemetry,
+            role="package_reviewer",
+            intent=f"{task.task_id}:runpackage_finalize",
+            expected_output_schema="RunPackageManifestIR",
+            inputs={
+                "stage": "runpackage_finalized",
+                "candidate_count": len(episodes),
+                "tool_flow": self.config.tool_flow,
+            },
+            allowed_tools=["read_file", "list_dir", "rg_search", "artifact_register"],
+            expected_artifacts=[
+                "episode.json",
+                "artifacts.json",
+                "state.json",
+                "usage_summary.json",
+                "run_package_manifest.json",
+            ],
+            merge_policy="readonly",
+        )
         workspace.write_json(
             "episode.json",
             {"run_id": workspace.run_id, "candidates": [e.stable_dict() for e in episodes]},
@@ -616,6 +778,24 @@ class TeamLeader:
             )
         workspace.write_json(
             "artifacts.json", {"run_id": workspace.run_id, "artifacts": run_state.state.artifacts}
+        )
+        complete_team_leader_work_order(
+            run_state=run_state,
+            telemetry=telemetry,
+            work_order=package_work_order,
+            completion_event="runpackage_inputs_prepared",
+            output_refs=["episode.json", "artifacts.json", "state.json"],
+        )
+        workspace.write_json(
+            "work_orders.json",
+            {
+                "run_id": workspace.run_id,
+                "work_orders": [
+                    work_order.model_dump(mode="json") for work_order in run_state.state.work_orders
+                ],
+                "active_work_orders": run_state.state.active_work_orders,
+                "completed_work_orders": run_state.state.completed_work_orders,
+            },
         )
         workspace.write_json("state.json", run_state.state)
         report = render_run_report(task, run_state.state, episodes)
@@ -799,6 +979,25 @@ def _call_structured_with_gate(
             "input_hash": input_hash,
         },
     )
+    work_order = issue_team_leader_work_order(
+        run_state=run_state,
+        telemetry=telemetry,
+        role=role,
+        intent=intent,
+        expected_output_schema=schema.__name__,
+        inputs={
+            "dispatch_kind": "model_call",
+            "schema_name": schema.__name__,
+            "provider": selection.provider,
+            "model": selection.model,
+            "routing_decision_id": decision.decision_id,
+            "prompt_profile_version": profile.version,
+            "input_hash": input_hash,
+        },
+        allowed_tools=[],
+        expected_artifacts=[schema.__name__],
+        merge_policy="proposal_only",
+    )
     try:
         result = provider_router.call_structured(
             role=role,
@@ -820,6 +1019,13 @@ def _call_structured_with_gate(
             "schema_name": schema.__name__,
             "routing_decision_id": decision.decision_id,
         },
+    )
+    complete_team_leader_work_order(
+        run_state=run_state,
+        telemetry=telemetry,
+        work_order=work_order,
+        completion_event="model_call_completed",
+        output_refs=[schema.__name__],
     )
     return result
 

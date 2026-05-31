@@ -44,7 +44,9 @@ src/prism_rtl/
   agents/
     Role definitions, team-leader logic, prompt profile selection, and
     WorkOrderIR construction. The current TeamLeader slice records dynamic
-    role-routing decisions before structured model calls.
+    role-routing decisions before structured model calls and now issues bounded
+    work orders for model, reasoning, RTL, verification, EDA, repair, and
+    package-review stages.
 
   prompts/
     Provider-neutral prompt blocks and provider-specific prompt profile
@@ -108,7 +110,10 @@ src/prism_rtl/
     RunPackage manifest generation and export. The current slice promotes
     `/tmp` EDA probe results and completed PRISM runs into
     `run_package_manifest.json` files with categorized RTL/testbench/script/
-    report/IR/telemetry/summary artifacts and normalized hashes.
+    report/IR/telemetry/summary artifacts and normalized hashes. Completed
+    runs also persist `work_orders.json` so the RunPackage shows which roles
+    the TeamLeader assigned, their allowed tools, read/write scope, and
+    completion status.
 ```
 
 ## 2. Top-Level Call Order
@@ -366,6 +371,13 @@ transitions; subagents own bounded work orders.
     represented by a stable context slice, dynamic work-order content stays out
     of the prefix, and provider-native OpenAI or Anthropic cache markers are
     present when supported.
+27. Done: persist TeamLeader-issued WorkOrderIR records in completed runs.
+    TeamLeader now records issued and completed work orders for structured
+    model calls, reasoning checks, RTL generation, verification planning, EDA
+    tool-flow execution, bounded repair attempts, and RunPackage preparation.
+    `work_orders.json`, `state.json`, telemetry events, and RunPackage manifests
+    now expose dynamic role assignment, allowed tool scope, expected artifacts,
+    read/write anchors, and completion status.
 
 ## 9. Test Map
 

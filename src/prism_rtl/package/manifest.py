@@ -15,6 +15,7 @@ REPORT_SUFFIXES = {".html", ".json", ".log", ".md", ".rpt", ".txt", ".out"}
 TOP_LEVEL_IR_SNAPSHOTS = (
     "episode.json",
     "artifacts.json",
+    "work_orders.json",
     "state.json",
 )
 TOP_LEVEL_REPORTS = ("report.md", "report.html")

@@ -29,6 +29,7 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert result.report_html_path == (run_dir / "report.html").as_posix()
     assert (run_dir / "episode.json").exists()
     assert (run_dir / "artifacts.json").exists()
+    assert (run_dir / "work_orders.json").exists()
     assert (run_dir / "usage_summary.json").exists()
     assert (run_dir / "run_package_manifest.json").exists()
     assert (run_dir / "telemetry.jsonl").exists()
@@ -49,6 +50,7 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert package_manifest["run_id"] == result.run_id
     assert package_manifest["runboard_hash"] == result.state_hash
     assert "episode.json" in package_manifest["ir_snapshot_files"]
+    assert "work_orders.json" in package_manifest["ir_snapshot_files"]
     assert "state.json" in package_manifest["ir_snapshot_files"]
     assert "usage_summary.json" in package_manifest["summary_files"]
     assert "telemetry.jsonl" in package_manifest["telemetry_files"]
@@ -68,6 +70,21 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert reasoning_checks
     assert {check["ok"] for check in reasoning_checks if "ok" in check} == {True}
     assert any("dependence_check" in check["artifact_id"] for check in reasoning_checks)
+    work_orders = json.loads((run_dir / "work_orders.json").read_text(encoding="utf-8"))
+    work_order_roles = {item["agent_role"] for item in work_orders["work_orders"]}
+    assert {
+        "program_analyzer",
+        "microarchitecture_planner",
+        "reviewer",
+        "rtl_generator",
+        "verification_planner",
+        "eda_driver",
+        "package_reviewer",
+    }.issubset(work_order_roles)
+    assert work_orders["active_work_orders"] == []
+    assert set(work_orders["completed_work_orders"]) == {
+        item["work_order_id"] for item in work_orders["work_orders"]
+    }
 
 
 def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) -> None:
@@ -93,6 +110,16 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     dispatch_reservations = [
         line["payload"] for line in telemetry_lines if line["event"] == "dispatch_reserved"
     ]
+    work_order_issued = [
+        line["payload"]
+        for line in telemetry_lines
+        if line["event"] == "team_leader_work_order_issued"
+    ]
+    work_order_completed = [
+        line["payload"]
+        for line in telemetry_lines
+        if line["event"] == "team_leader_work_order_completed"
+    ]
     state = json.loads((Path(result.run_dir) / "state.json").read_text(encoding="utf-8"))
 
     assert [decision["role"] for decision in routing_decisions] == [
@@ -104,6 +131,22 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     assert routing_decisions[1]["state_summary"]["accepted_analysis"] is True
     assert [decision["decision_id"] for decision in state["routing_decisions"]] == [
         decision["decision_id"] for decision in routing_decisions
+    ]
+    assert state["active_work_orders"] == []
+    assert set(state["completed_work_orders"]) == {
+        item["work_order_id"] for item in state["work_orders"]
+    }
+    assert [item["role"] for item in work_order_issued[:2]] == [
+        "program_analyzer",
+        "microarchitecture_planner",
+    ]
+    assert [item["expected_output_schema"] for item in work_order_issued[:2]] == [
+        "ProgramAnalysisModelOutputIR",
+        "MicroarchitecturePlanSetIR",
+    ]
+    assert [item["completion_event"] for item in work_order_completed[:2]] == [
+        "model_call_completed",
+        "model_call_completed",
     ]
     assert [call["payload"]["schema_name"] for call in model_calls] == [
         "ProgramAnalysisModelOutputIR",
