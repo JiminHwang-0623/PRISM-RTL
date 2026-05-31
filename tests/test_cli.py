@@ -81,6 +81,99 @@ def test_cli_models_reports_provider_alias_and_role_override_hints(
     assert payload["role_overrides"]["cli_provider"] == "--role-provider role=provider"
 
 
+def test_cli_bench_preflight_reports_first_experiment_axes_and_excludes_local(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in (
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+        "PRISM_CODEX_BASELINE_COMMAND",
+        "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
+        "PRISM_GENERIC_AGENT_BASELINES",
+        "PRISM_SYNTH_TARGET_LIBRARY",
+        "PRISM_PRICE_TABLE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:9999/v1")
+
+    result = main(["bench", "preflight", "benchmarks/manifests/professor_seed.yaml"])
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    axes = {axis["axis"]: axis for axis in payload["first_experiment_axes"]}
+    blockers = "\n".join(payload["blockers"])
+
+    assert result == 1
+    assert set(axes) == {"codex", "claude-code", "prism-openai", "prism-anthropic"}
+    assert [track["track"] for track in payload["excluded_tracks"]] == ["prism-local"]
+    assert "127.0.0.1" not in captured
+    assert "PRISM_LOCAL_BASE_URL" not in captured
+    assert axes["codex"]["ready"] is False
+    assert axes["claude-code"]["ready"] is False
+    assert axes["prism-openai"]["ready"] is False
+    assert axes["prism-anthropic"]["ready"] is False
+    assert payload["benchmark"]["manifest_id"] == "professor_seed"
+    assert payload["benchmark"]["machsuite_aes_task_path"] == (
+        "benchmarks/tasks/machsuite/aes/aes/task.yaml"
+    )
+    assert payload["benchmark"]["machsuite_aes_input"]["ready"] is True
+    assert "codex.command" in blockers
+    assert "claude-code.command" in blockers
+    assert "prism-openai.api_key" in blockers
+    assert "prism-anthropic.api_key" in blockers
+    assert "tool_flow.paper_flow" in blockers
+
+
+def test_cli_bench_preflight_can_pass_when_first_experiment_axes_are_configured(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest_path = _write_ready_preflight_manifest(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-anthropic-secret")
+    monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-paper-test")
+    monkeypatch.setenv("PRISM_ANTHROPIC_MODEL", "claude-paper-test")
+    monkeypatch.setenv(
+        "PRISM_CODEX_BASELINE_COMMAND",
+        "codex exec --input {prompt_path} --token baseline-secret",
+    )
+    monkeypatch.setenv(
+        "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
+        "claude -p {prompt_path} --token baseline-secret",
+    )
+    monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:9999/v1")
+    monkeypatch.setattr(
+        "prism_rtl.experiments.preflight.shutil.which",
+        lambda tool: f"/eda/{tool}",
+    )
+
+    result = main(
+        [
+            "bench",
+            "preflight",
+            manifest_path.as_posix(),
+            "--tool-flow",
+            "commercial",
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+
+    assert result == 0
+    assert payload["ready"] is True
+    assert payload["blockers"] == []
+    assert "sk-openai-secret" not in captured
+    assert "sk-anthropic-secret" not in captured
+    assert "baseline-secret" not in captured
+    assert "127.0.0.1" not in captured
+    assert "/pdk/slow.db" not in captured
+    assert all(axis["ready"] for axis in payload["first_experiment_axes"])
+    assert payload["benchmark"]["machsuite_aes_input"]["ready"] is True
+    assert payload["tool_flow"]["requested_tool_flow"] == "commercial"
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -100,6 +193,7 @@ def test_cli_models_reports_provider_alias_and_role_override_hints(
         ["bench", "import", "--help"],
         ["bench", "split", "--help"],
         ["bench", "run", "--help"],
+        ["bench", "preflight", "--help"],
         ["bench", "report", "--help"],
         ["memory", "--help"],
         ["memory", "list", "--help"],
@@ -1678,6 +1772,67 @@ def test_cli_evolve_propose_and_eval_skip_regression(
     assert Path(proposal_path).exists()
     assert evaluated["passed"] is True
     assert evaluated["skipped_regression"] is True
+
+
+def _write_ready_preflight_manifest(tmp_path: Path) -> Path:
+    task_dir = tmp_path / "aes"
+    task_dir.mkdir()
+    for name in ("aes.c", "aes.h", "aes_test.c", "input.data", "check.data"):
+        (task_dir / name).write_text(f"/* {name} */\n", encoding="utf-8")
+    task_path = task_dir / "task.yaml"
+    task_path.write_text(
+        "\n".join(
+            [
+                "task_id: preflight_aes",
+                "name: Preflight AES",
+                "language: c",
+                "sources:",
+                "  - aes.c",
+                "  - aes.h",
+                "  - aes_test.c",
+                "reference:",
+                "  path: aes_test.c",
+                '  runner: "cc aes_test.c"',
+                "  determinism: deterministic",
+                "hardware_contract:",
+                "  top_module: prism_preflight_aes",
+                "  interface_protocol: start_done",
+                "  input_ports:",
+                "    - {name: block_in, width: 128, direction: input}",
+                "  output_ports:",
+                "    - {name: block_out, width: 128, direction: output}",
+                "  latency:",
+                "    kind: target",
+                "    max_cycles: 256",
+                "  throughput:",
+                "    initiation_interval: 257",
+                "  test_vectors:",
+                "    - {block_in: 1, block_out: 1}",
+                "metadata:",
+                "  source: machsuite",
+                "  upstream_case: machsuite/aes/aes",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    manifest_path = tmp_path / "manifest.yaml"
+    manifest_path.write_text(
+        "\n".join(
+            [
+                "manifest_id: preflight_ready",
+                "cases:",
+                f"  - {task_path.as_posix()}",
+                "external_cases:",
+                "  - machsuite/aes/aes",
+                "external_tasks:",
+                f"  machsuite/aes/aes: {task_path.as_posix()}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return manifest_path
 
 
 def _make_source_repo(tmp_path: Path) -> Path:

@@ -32,6 +32,7 @@ from prism_rtl.evolution import (
     propose_harness_evolution,
 )
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
+from prism_rtl.experiments.preflight import first_experiment_preflight
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel, sha256_text
@@ -206,6 +207,16 @@ def _build_parser() -> argparse.ArgumentParser:
     bench_run_p.add_argument("--split", choices=["train", "validation", "holdout"])
     _add_run_options(bench_run_p, include_task=False)
     bench_run_p.set_defaults(handler=_cmd_bench_run)
+
+    preflight_p = bench_sub.add_parser(
+        "preflight",
+        help="Check first-experiment readiness without launching model or EDA runs",
+    )
+    preflight_p.add_argument("manifest")
+    preflight_p.add_argument("--split-manifest")
+    preflight_p.add_argument("--split", choices=["train", "validation", "holdout"])
+    _add_run_options(preflight_p, include_task=False)
+    preflight_p.set_defaults(handler=_cmd_bench_preflight)
 
     report_p = bench_sub.add_parser("report", help="Summarize a benchmark/run directory")
     report_p.add_argument("run_dir")
@@ -732,6 +743,18 @@ def _cmd_bench_run(args: argparse.Namespace) -> int:
     )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
+
+
+def _cmd_bench_preflight(args: argparse.Namespace) -> int:
+    config = _config_from_args(args)
+    result = first_experiment_preflight(
+        args.manifest,
+        config,
+        split_manifest_path=args.split_manifest,
+        split=args.split,
+    )
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0 if result.ready else 1
 
 
 def _cmd_bench_report(args: argparse.Namespace) -> int:
