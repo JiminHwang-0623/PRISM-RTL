@@ -16,6 +16,17 @@ EdaToolFamily = Literal[
     "open_source",
     "unknown",
 ]
+EdaReportKind = Literal[
+    "compile_log",
+    "simulation_log",
+    "synthesis_report",
+    "area_report",
+    "timing_report",
+    "equivalence_report",
+    "unknown",
+]
+EdaReportSeverity = Literal["info", "warning", "error", "fatal"]
+EdaReportVerdict = Literal["pass", "fail", "skip", "unknown"]
 
 
 class ShellCommandIR(PrismBaseModel):
@@ -30,6 +41,27 @@ class ShellCommandIR(PrismBaseModel):
     output_artifacts: list[str] = Field(default_factory=list)
     started_at: datetime = Field(default_factory=utc_now)
     completed_at: datetime = Field(default_factory=utc_now)
+
+
+class EdaReportMessageIR(PrismBaseModel):
+    severity: EdaReportSeverity
+    text: str
+    code: str | None = None
+    line: int | None = Field(default=None, ge=1)
+
+
+class EdaParsedReportIR(PrismBaseModel):
+    report_id: str
+    tool_family: EdaToolFamily
+    report_kind: EdaReportKind
+    source_label: str
+    source_path: str | None = None
+    content_hash: str
+    metrics: dict[str, int | float | str] = Field(default_factory=dict)
+    messages: list[EdaReportMessageIR] = Field(default_factory=list)
+    verdict: EdaReportVerdict
+    failure_hint: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
 
 
 class EdaTrajectoryIR(PrismBaseModel):

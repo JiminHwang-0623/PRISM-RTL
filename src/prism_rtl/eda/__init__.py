@@ -1,5 +1,13 @@
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.fake_backend import FakeEdaBackend
+from prism_rtl.eda.parsers import (
+    parse_dc_report,
+    parse_eda_report,
+    parse_formality_report,
+    parse_primetime_report,
+    parse_reports_for_trajectory,
+    parse_vcs_report,
+)
 from prism_rtl.eda.tool_runner import (
     CommercialToolAdapter,
     DetectOnlyToolAdapter,
@@ -28,5 +36,11 @@ __all__ = [
     "classify_eda_tool",
     "commercial_tool_specs",
     "open_tool_specs",
+    "parse_dc_report",
+    "parse_eda_report",
+    "parse_formality_report",
+    "parse_primetime_report",
+    "parse_reports_for_trajectory",
+    "parse_vcs_report",
     "tool_specs_for_flow",
 ]

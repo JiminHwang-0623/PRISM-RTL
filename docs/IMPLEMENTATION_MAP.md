@@ -49,7 +49,8 @@ src/prism_rtl/
     tools; this package normalizes evidence. The current slice includes
     `trajectory.py`, which turns generic shell results into replayable
     `EdaTrajectoryIR` records, plus `fake_backend.py` for license-free CI and
-    example trajectories.
+    example trajectories. It also includes `eda/parsers/` interfaces for VCS,
+    Design Compiler, Formality, and PrimeTime report normalization.
 
   benchmarks/
     Benchmark acquisition and preparation, starting with MachSuite AES. The
@@ -226,8 +227,9 @@ transitions; subagents own bounded work orders.
    provider-native request bodies.
 7. Done: add fake EDA backend through the new trajectory path.
 8. Done: add MachSuite AES preparation metadata and RunBoard input hashes.
-9. Next: add VCS/DC/Formality/PrimeTime parser interfaces.
-10. Next: add opt-in `/tmp` commercial-tool smoke probes.
+9. Done: add VCS/DC/Formality/PrimeTime parser interfaces.
+10. Next: add parser-backed RunBoard evidence cards.
+11. Next: add opt-in `/tmp` commercial-tool smoke probes.
 
 ## 9. Test Map
 
