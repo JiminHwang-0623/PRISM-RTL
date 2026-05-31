@@ -48,6 +48,7 @@ class ToolExecutor:
                         error_kind=exc.__class__.__name__,
                     )
         if runboard is not None:
+            _record_work_order_status(runboard, result)
             runboard.record_tool_result(result)
         return result
 
@@ -91,3 +92,24 @@ def _matches_json_type(value: object, expected_type: str) -> bool:
     if expected_type == "object":
         return isinstance(value, dict)
     return True
+
+
+def _record_work_order_status(runboard: RunBoardIR, result: ToolResultIR) -> None:
+    if not result.tool_name.startswith("subagent_"):
+        return
+    raw_work_order_id = result.metadata.get("work_order_id")
+    raw_status = result.metadata.get("status")
+    if not isinstance(raw_work_order_id, str) or not isinstance(raw_status, str):
+        return
+    if raw_status == "running":
+        if raw_work_order_id not in runboard.active_work_orders:
+            runboard.active_work_orders.append(raw_work_order_id)
+        return
+    if raw_status in {"completed", "failed", "cancelled"}:
+        runboard.active_work_orders = [
+            work_order_id
+            for work_order_id in runboard.active_work_orders
+            if work_order_id != raw_work_order_id
+        ]
+        if raw_status == "completed" and raw_work_order_id not in runboard.completed_work_orders:
+            runboard.completed_work_orders.append(raw_work_order_id)

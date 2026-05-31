@@ -7,6 +7,7 @@ from prism_rtl.runtime.runboard_transactions import (
     RunBoardTransactionRejected,
     RunBoardTransactionRolledBack,
 )
+from prism_rtl.runtime.subagents import SubagentDispatchRegistry, SubagentSessionIR
 from prism_rtl.runtime.task_handles import TaskHandleIR, TaskHandleRegistry
 
 __all__ = [
@@ -15,6 +16,8 @@ __all__ = [
     "RunBoardTransactionManager",
     "RunBoardTransactionRejected",
     "RunBoardTransactionRolledBack",
+    "SubagentDispatchRegistry",
+    "SubagentSessionIR",
     "TaskHandleIR",
     "TaskHandleRegistry",
 ]

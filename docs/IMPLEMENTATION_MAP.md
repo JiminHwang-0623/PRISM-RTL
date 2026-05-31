@@ -43,7 +43,8 @@ src/prism_rtl/
     Generic coding-agent tools: files, search, shell, long tasks, subagents,
     MCP, tool search, and artifact registration. The current implemented slice
     includes registry/executor plus file, search, shell, task-handle, and
-    task-output tools.
+    task-output tools. The subagent slice adds dispatch/status/wait tools over
+    typed `WorkOrderIR` objects.
 
   eda/
     Tool discovery, EDA trajectory records, artifact scanning, report parsers,
@@ -227,9 +228,9 @@ transitions; subagents own bounded work orders.
    provider, and tests.
 2. Done: implement generic file/search/shell/task-output tools behind
    `ToolSpecIR` and `ToolResultIR`.
-3. Partially done: add subagent dispatch and long-running task handles.
-   Long-running task start/status/output/cancel handles are implemented;
-   subagent dispatch remains.
+3. Done: add subagent dispatch and long-running task handles. Long-running
+   task start/status/output/cancel handles are implemented, and subagent
+   dispatch/status/wait tools now consume typed `WorkOrderIR` scopes.
 4. Done: implement RunBoard transactions beyond simple persistence.
 5. Done: implement first EDA trajectory capture from generic shell results.
 6. Done: add provider adapters that consume `AgentCallIR` directly and render
@@ -242,9 +243,9 @@ transitions; subagents own bounded work orders.
     Compiler, Formality, and PrimeTime minimal flows.
 12. Done: connect probe manifests to parser-backed evidence bundles.
 13. Done: implement RunBoard transactions beyond simple persistence.
-14. Partially done: add subagent dispatch and long-running task handles.
-    Generic long-running task handles are implemented; subagent dispatch
-    remains.
+14. Done: add subagent dispatch and long-running task handles. Generic
+    long-running task handles and typed subagent dispatch/status/wait surfaces
+    are implemented.
 
 ## 9. Test Map
 

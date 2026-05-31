@@ -18,6 +18,9 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
         "read_file",
         "rg_search",
         "run_shell",
+        "subagent_dispatch",
+        "subagent_status",
+        "subagent_wait",
         "task_cancel",
         "task_output",
         "task_start",
@@ -105,6 +108,7 @@ def test_tool_executor_rejects_unknown_and_invalid_tool_calls(tmp_path: Path) ->
         cwd=tmp_path,
         artifact_dir=tmp_path / "artifacts",
     )
+    runboard = RunBoardIR(run_id="run-subagents")
     executor = ToolExecutor(build_default_registry())
 
     unknown = executor.execute(
@@ -115,6 +119,7 @@ def test_tool_executor_rejects_unknown_and_invalid_tool_calls(tmp_path: Path) ->
             requested_by_call_id="call-1",
         ),
         context,
+        runboard,
     )
     invalid = executor.execute(
         ToolCallIR(
@@ -208,3 +213,97 @@ def test_task_handle_tools_start_poll_output_and_cancel(tmp_path: Path) -> None:
     assert cancel.ok is True
     assert cancel.metadata["status"] == "cancelled"
     assert all(path.startswith(".prism/artifacts/tasks/") for path in start.artifact_ids)
+
+
+def test_subagent_tools_dispatch_status_and_wait_on_typed_work_order(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    context = ToolRuntimeContext(
+        run_id="run-subagents",
+        cwd=workspace,
+        artifact_dir=workspace / ".prism" / "artifacts",
+    )
+    runboard = RunBoardIR(run_id="run-subagents")
+    executor = ToolExecutor(build_default_registry())
+    work_order = {
+        "work_order_id": "wo-plan-aes",
+        "run_id": "run-subagents",
+        "agent_role": "microarchitecture_planner",
+        "inputs": {"kernel": "aes", "objective": "propose stage-aware plan"},
+        "expected_output_schema": "MicroarchitecturePlanSetIR",
+        "allowed_tools": ["read_file", "rg_search"],
+        "expected_artifacts": ["microarchitecture_plan_set"],
+        "timeout_seconds": 45,
+        "retry_policy": {"max_attempts": 2},
+        "merge_policy": "proposal_only",
+    }
+
+    dispatch = executor.execute(
+        ToolCallIR(
+            tool_call_id="subagent-dispatch",
+            tool_name="subagent_dispatch",
+            arguments={"work_order": work_order},
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+    session_id = str(dispatch.metadata["session_id"])
+    status = executor.execute(
+        ToolCallIR(
+            tool_call_id="subagent-status",
+            tool_name="subagent_status",
+            arguments={"session_id": session_id},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+    wait = executor.execute(
+        ToolCallIR(
+            tool_call_id="subagent-wait",
+            tool_name="subagent_wait",
+            arguments={"session_id": session_id},
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+
+    assert dispatch.ok is True
+    assert dispatch.metadata["work_order_id"] == "wo-plan-aes"
+    assert dispatch.metadata["status"] == "completed"
+    assert runboard.active_work_orders == []
+    assert runboard.completed_work_orders == ["wo-plan-aes"]
+    assert status.ok is True
+    assert status.metadata["agent_role"] == "microarchitecture_planner"
+    assert wait.ok is True
+    assert wait.metadata["expected_output_schema"] == "MicroarchitecturePlanSetIR"
+    assert "MicroarchitecturePlanSetIR" in (wait.content or "")
+
+
+def test_subagent_dispatch_rejects_invalid_work_order(tmp_path: Path) -> None:
+    context = ToolRuntimeContext(
+        run_id="run-subagents",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+    )
+    executor = ToolExecutor(build_default_registry())
+
+    result = executor.execute(
+        ToolCallIR(
+            tool_call_id="subagent-invalid",
+            tool_name="subagent_dispatch",
+            arguments={
+                "work_order": {
+                    "work_order_id": "wo-invalid",
+                    "run_id": "run-subagents",
+                    "agent_role": "microarchitecture_planner",
+                    "inputs": {},
+                }
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+    )
+
+    assert result.ok is False
+    assert result.error_kind == "ValidationError"

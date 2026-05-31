@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Protocol
 
 from prism_rtl.ir.tool import ToolCallIR, ToolResultIR, ToolSpecIR
+from prism_rtl.runtime.subagents import SubagentDispatchRegistry
 from prism_rtl.runtime.task_handles import TaskHandleRegistry
 
 
@@ -18,6 +19,7 @@ class ToolRuntimeContext:
     default_timeout_seconds: int = 60
     max_result_chars: int = 20_000
     task_registry: TaskHandleRegistry = field(default_factory=TaskHandleRegistry)
+    subagent_registry: SubagentDispatchRegistry = field(default_factory=SubagentDispatchRegistry)
 
     def resolve_path(self, value: str) -> Path:
         raw = Path(value)
@@ -70,6 +72,7 @@ def build_default_registry() -> ToolRegistry:
     from prism_rtl.tools.files import ListDirTool, ReadFileTool, WriteFileTool
     from prism_rtl.tools.search import GlobTool, RgSearchTool
     from prism_rtl.tools.shell import RunShellTool
+    from prism_rtl.tools.subagents import SubagentDispatchTool, SubagentStatusTool, SubagentWaitTool
     from prism_rtl.tools.tasks import TaskCancelTool, TaskOutputTool, TaskStartTool, TaskStatusTool
 
     return ToolRegistry(
@@ -80,6 +83,9 @@ def build_default_registry() -> ToolRegistry:
             GlobTool(),
             RgSearchTool(),
             RunShellTool(),
+            SubagentDispatchTool(),
+            SubagentStatusTool(),
+            SubagentWaitTool(),
             TaskStartTool(),
             TaskStatusTool(),
             TaskOutputTool(),

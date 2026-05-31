@@ -13,13 +13,17 @@ from prism_rtl.ir.program import ProgramAnalysisIR
 from prism_rtl.ir.repair import RepairAttemptIR
 
 AgentRole = Literal[
+    "team_leader",
     "program_analyzer",
+    "contract_resolver",
     "microarchitecture_planner",
     "rtl_generator",
     "verification_planner",
     "eda_driver",
+    "eda_triage",
     "failure_router",
     "repair_agent",
+    "package_reviewer",
     "reviewer",
     "memory_curator",
 ]
@@ -33,6 +37,11 @@ class WorkOrderIR(PrismBaseModel):
     read_set: list[ArtifactAnchorIR] = Field(default_factory=list)
     allowed_write_set: list[ArtifactAnchorIR] = Field(default_factory=list)
     expected_output_schema: str
+    allowed_tools: list[str] = Field(default_factory=list)
+    expected_artifacts: list[str] = Field(default_factory=list)
+    timeout_seconds: int = Field(default=300, ge=1)
+    retry_policy: dict[str, int | float | str] = Field(default_factory=dict)
+    merge_policy: Literal["proposal_only", "apply_patch", "readonly"] = "proposal_only"
     budget: dict[str, int | float | str] = Field(default_factory=dict)
     validators: list[str] = Field(default_factory=lambda: ["schema", "anchor_freshness"])
 
