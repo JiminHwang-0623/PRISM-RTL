@@ -31,6 +31,7 @@ from prism_rtl.evolution import (
     evaluate_harness_evolution_proposal,
     propose_harness_evolution,
 )
+from prism_rtl.experiments.comparison import compare_first_experiment_runs
 from prism_rtl.experiments.manifest_runner import run_benchmark_manifest
 from prism_rtl.experiments.preflight import first_experiment_preflight
 from prism_rtl.harness.task_loader import load_task
@@ -217,6 +218,17 @@ def _build_parser() -> argparse.ArgumentParser:
     preflight_p.add_argument("--split", choices=["train", "validation", "holdout"])
     _add_run_options(preflight_p, include_task=False)
     preflight_p.set_defaults(handler=_cmd_bench_preflight)
+
+    compare_p = bench_sub.add_parser(
+        "compare",
+        help="Combine benchmark runs into the first-experiment comparison report",
+    )
+    compare_p.add_argument("run_dirs", nargs="+")
+    compare_p.add_argument(
+        "--output-dir",
+        help="Optional directory for first_experiment_comparison.json, report.md, and report.html",
+    )
+    compare_p.set_defaults(handler=_cmd_bench_compare)
 
     report_p = bench_sub.add_parser("report", help="Summarize a benchmark/run directory")
     report_p.add_argument("run_dir")
@@ -755,6 +767,12 @@ def _cmd_bench_preflight(args: argparse.Namespace) -> int:
     )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0 if result.ready else 1
+
+
+def _cmd_bench_compare(args: argparse.Namespace) -> int:
+    result = compare_first_experiment_runs(args.run_dirs, output_dir=args.output_dir)
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0 if result.ready_for_first_experiment_claim else 1
 
 
 def _cmd_bench_report(args: argparse.Namespace) -> int:

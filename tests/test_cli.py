@@ -194,6 +194,7 @@ def test_cli_bench_preflight_can_pass_when_first_experiment_axes_are_configured(
         ["bench", "split", "--help"],
         ["bench", "run", "--help"],
         ["bench", "preflight", "--help"],
+        ["bench", "compare", "--help"],
         ["bench", "report", "--help"],
         ["memory", "--help"],
         ["memory", "list", "--help"],

@@ -87,7 +87,11 @@ src/prism_rtl/
     configured. Generic coding-agent baseline slots now capture configured
     external Codex/Claude Code command runs, prompt files, stdout/stderr,
     runtime, exit status, and local reports without treating those outputs as
-    PRISM stage-aware evidence.
+    PRISM stage-aware evidence. First-experiment preflight checks the required
+    Codex, Claude Code, PRISM+OpenAI, and PRISM+Anthropic axes before real API
+    or EDA runs are launched. First-experiment comparison then merges completed
+    OpenAI and Anthropic benchmark matrices into a single auditable report with
+    direct-model ablations, runtime, token, and cost evidence where available.
 
   package/
     RunPackage manifest generation and export. The current slice promotes
@@ -320,6 +324,15 @@ transitions; subagents own bounded work orders.
     snapshots, reports, telemetry, usage summaries, candidate RTL/testbench
     artifacts, and evidence-linked outputs. `prism audit` validates the manifest
     schema, run identity, runboard hash, and every recorded package artifact hash.
+23. Done: add first-experiment preflight and comparison artifacts.
+    `prism bench preflight` checks the Codex, Claude Code, PRISM+OpenAI, and
+    PRISM+Anthropic axes, excludes local OpenAI-compatible models from the first
+    experiment track, verifies MachSuite AES readiness, and confirms commercial
+    tool-flow configuration without leaking secrets. `prism bench compare`
+    combines completed provider-specific benchmark runs into
+    `first_experiment_comparison.json`, `report.md`, and `report.html` so the
+    first paper experiment has a single comparison artifact before manual model
+    and API-key selection.
 
 ## 9. Test Map
 
