@@ -7,12 +7,14 @@ from typing import Any
 
 import yaml
 
+from prism_rtl.benchmarks.input import PreparedProgramInputIR, prepare_program_input
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.splits import BenchmarkSplitCaseIR, BenchmarkSplitRunIR, SplitName
 from prism_rtl.experiments.baselines import run_direct_baseline
 from prism_rtl.experiments.reports import (
     BenchmarkClaimReadinessIR,
     BenchmarkReportIR,
+    PreparedInputSummaryIR,
     SuccessMatrixRowIR,
     benchmark_claim_readiness,
     model_telemetry_from_events,
@@ -23,6 +25,7 @@ from prism_rtl.experiments.reports import (
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.harness.team_leader import TeamLeader
 from prism_rtl.ir.base import PrismBaseModel
+from prism_rtl.ir.task import ProgramTaskIR
 from prism_rtl.reports.html import render_html
 
 
@@ -78,6 +81,7 @@ def run_benchmark_manifest(
             rows.append(
                 _run_case(
                     case_path=str(case_path),
+                    benchmark_run_id=run_id,
                     config=config,
                     case_run_root=case_run_root,
                     prior_rows=prior_rows,
@@ -148,6 +152,7 @@ def run_benchmark_manifest(
             rows.append(
                 _run_case(
                     case_path=split_case.task_path,
+                    benchmark_run_id=run_id,
                     config=config,
                     case_run_root=case_run_root,
                     prior_rows=prior_rows,
@@ -238,6 +243,7 @@ def _prior_for_split_case(
 def _run_case(
     *,
     case_path: str,
+    benchmark_run_id: str,
     config: RunConfig,
     case_run_root: Path,
     prior_rows: dict[str, dict[str, Any]],
@@ -245,6 +251,15 @@ def _run_case(
     prior: dict[str, Any] | None = None,
 ) -> SuccessMatrixRowIR:
     task = load_task(case_path)
+    case_id = split_case.case_id if split_case else task.task_id
+    prepared_input = _prepare_case_input(
+        benchmark_run_id=benchmark_run_id,
+        case_id=case_id,
+        case_path=case_path,
+        task=task,
+        case_run_root=case_run_root,
+        split_case=split_case,
+    )
     case_config = config.model_copy(update={"run_root": case_run_root.as_posix()})
     direct_baseline = run_direct_baseline(task, case_config)
     prism_result = TeamLeader(case_config).run(task)
@@ -263,8 +278,64 @@ def _run_case(
         split=split_case.split if split_case else None,
         memory_writes_allowed=split_case.memory_writes_allowed if split_case else None,
         selection_reason=split_case.selection_reason if split_case else None,
-        case_id=split_case.case_id if split_case else None,
+        case_id=case_id,
+        prepared_input=_prepared_input_summary(prepared_input),
     )
+
+
+def _prepare_case_input(
+    *,
+    benchmark_run_id: str,
+    case_id: str,
+    case_path: str,
+    task: ProgramTaskIR,
+    case_run_root: Path,
+    split_case: BenchmarkSplitCaseIR | None,
+) -> PreparedProgramInputIR:
+    reference_parent = (Path(task.root) / task.reference.path).parent
+    prepared = prepare_program_input(
+        run_id=benchmark_run_id,
+        case_id=case_id,
+        task_path=case_path,
+        benchmark_suite=split_case.source_name
+        if split_case is not None
+        else task.metadata.get("source"),
+        external_case=split_case.external_case
+        if split_case is not None
+        else task.metadata.get("upstream_case"),
+        data_root=reference_parent,
+        data_files=_data_files_for_case(case_id),
+    )
+    output_dir = case_run_root.parent / "prepared_inputs"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output_path = output_dir / f"{_safe_case_id(case_id)}.json"
+    prepared = prepared.model_copy(update={"artifact_path": output_path.as_posix()})
+    output_path.write_text(prepared.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    return prepared
+
+
+def _prepared_input_summary(prepared: PreparedProgramInputIR) -> PreparedInputSummaryIR:
+    missing_required = sum(file.required and not file.exists for file in prepared.files)
+    return PreparedInputSummaryIR(
+        ready=prepared.ready,
+        artifact_path=prepared.artifact_path,
+        task_hash=prepared.task_hash,
+        contract_hash=prepared.contract_hash,
+        source_hash_count=len(prepared.source_hashes()),
+        data_hash_count=len(prepared.data_hashes()),
+        missing_required_count=missing_required,
+        notes=prepared.notes,
+    )
+
+
+def _data_files_for_case(case_id: str) -> list[str]:
+    if case_id.startswith("machsuite/"):
+        return ["input.data", "check.data"]
+    return []
+
+
+def _safe_case_id(case_id: str) -> str:
+    return "".join(char if char.isalnum() or char in {"-", "_"} else "-" for char in case_id)
 
 
 def _load_jsonl(path: Path) -> list[dict[str, Any]]:

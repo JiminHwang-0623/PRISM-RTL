@@ -90,6 +90,17 @@ class FailureOwnerIR(PrismBaseModel):
     reason: str | None = None
 
 
+class PreparedInputSummaryIR(PrismBaseModel):
+    ready: bool = False
+    artifact_path: str | None = None
+    task_hash: str | None = None
+    contract_hash: str | None = None
+    source_hash_count: int = Field(default=0, ge=0)
+    data_hash_count: int = Field(default=0, ge=0)
+    missing_required_count: int = Field(default=0, ge=0)
+    notes: list[str] = Field(default_factory=list)
+
+
 class SuccessMatrixRowIR(PrismBaseModel):
     case_id: str
     task_path: str | None = None
@@ -103,6 +114,7 @@ class SuccessMatrixRowIR(PrismBaseModel):
     prism_result: MatrixOutcomeIR = Field(default_factory=MatrixOutcomeIR)
     comparison_class: list[str] = Field(default_factory=list)
     failure_owner: FailureOwnerIR = Field(default_factory=FailureOwnerIR)
+    prepared_input: PreparedInputSummaryIR = Field(default_factory=PreparedInputSummaryIR)
 
 
 class BenchmarkClaimReadinessIR(PrismBaseModel):
@@ -141,6 +153,7 @@ def success_matrix_row(
     memory_writes_allowed: bool | None = None,
     selection_reason: str | None = None,
     case_id: str | None = None,
+    prepared_input: PreparedInputSummaryIR | None = None,
 ) -> SuccessMatrixRowIR:
     prior_payload = prior or {}
     row = SuccessMatrixRowIR(
@@ -156,6 +169,7 @@ def success_matrix_row(
         ),
         direct_baseline=_baseline_outcome(direct_baseline),
         prism_result=_prism_outcome(prism_run, episode, model_telemetry=model_telemetry),
+        prepared_input=prepared_input or PreparedInputSummaryIR(),
     )
     row.comparison_class = _comparison_classes(row)
     row.failure_owner = _failure_owner(episode)
@@ -233,6 +247,25 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             f"`{row.direct_baseline.evidence_confidence}` | `{row.prism_result.status}` | "
             f"`{row.prism_result.max_gate}` | `{row.prism_result.evidence_confidence}` | "
             f"{classes} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Prepared Inputs",
+            "",
+            "| Case | Ready | Source hashes | Data hashes | Missing required | "
+            "Contract hash | Artifact |",
+            "| --- | --- | ---: | ---: | ---: | --- | --- |",
+        ]
+    )
+    for row in report.rows:
+        prepared = row.prepared_input
+        lines.append(
+            f"| `{row.case_id}` | `{_yes_no(prepared.ready)}` | "
+            f"`{prepared.source_hash_count}` | `{prepared.data_hash_count}` | "
+            f"`{prepared.missing_required_count}` | "
+            f"`{_short_hash(prepared.contract_hash)}` | "
+            f"`{_path_display(prepared.artifact_path, root=report.run_dir)}` |"
         )
     lines.extend(
         [
@@ -479,6 +512,12 @@ def _note_display(value: str) -> str:
 
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
+
+
+def _short_hash(value: str | None) -> str:
+    if not value:
+        return "none"
+    return value[:12]
 
 
 def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:

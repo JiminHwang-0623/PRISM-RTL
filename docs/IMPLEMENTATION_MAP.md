@@ -79,7 +79,9 @@ src/prism_rtl/
     `PreparedProgramInputIR` is the generic input-preparation surface for
     task manifests, source files, reference programs, and data files.
     `MachSuiteAesPreparationIR` wraps that generic surface with AES-specific
-    source/data checks and RunBoard input hashes.
+    source/data checks and RunBoard input hashes. Benchmark runs persist
+    per-case prepared input JSON files and summarize readiness/hash counts in
+    the success matrix.
 
   package/
     RunPackage manifest generation and export.
@@ -274,6 +276,10 @@ transitions; subagents own bounded work orders.
     now exposes `PreparedProgramInputIR` while preserving AES-specific
     readiness checks, so later program tracks can reuse the same task/source/
     reference/data hash surface.
+18. Done: connect prepared inputs to benchmark evaluation output. Benchmark
+    runs now write `prepared_inputs/*.json` artifacts and include prepared
+    input readiness, hash counts, contract hash, and artifact path in each
+    success-matrix row.
 
 ## 9. Test Map
 

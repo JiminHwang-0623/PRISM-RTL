@@ -29,6 +29,10 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["skipped_cases"] == 0
     assert matrix["rows"][0]["case_id"] == "gcd"
     assert matrix["rows"][0]["split"] is None
+    assert matrix["rows"][0]["prepared_input"]["ready"] is True
+    assert matrix["rows"][0]["prepared_input"]["source_hash_count"] == 1
+    assert matrix["rows"][0]["prepared_input"]["contract_hash"] is not None
+    assert Path(matrix["rows"][0]["prepared_input"]["artifact_path"]).exists()
     assert matrix["rows"][0]["direct_baseline"]["status"] == "weak_success"
     assert matrix["rows"][0]["prism_result"]["status"] == "weak_success"
     assert matrix["rows"][0]["prism_result"]["max_gate"] == "sim_gold"
@@ -45,6 +49,7 @@ def test_benchmark_manifest_run_writes_success_matrix(tmp_path: Path) -> None:
     assert matrix["claim_readiness"]["direct_baseline_attempted_cases"] == 0
     assert "raw_success_prism_no_gain" in matrix["rows"][0]["comparison_class"]
     assert "## Success Matrix" in report
+    assert "## Prepared Inputs" in report
     assert "Direct gate" in report
     assert "PRISM evidence" in report
     assert "## Direct Baseline Telemetry" in report
@@ -258,6 +263,10 @@ def test_benchmark_manifest_run_preserves_ready_external_case_metadata(
     assert matrix["attempted_cases"] == 1
     assert matrix["rows"][0]["case_id"] == "toybench/kernels/toy"
     assert matrix["rows"][0]["task_path"] == task_path.as_posix()
+    assert matrix["rows"][0]["prepared_input"]["ready"] is True
+    assert matrix["rows"][0]["prepared_input"]["source_hash_count"] == 1
+    assert matrix["rows"][0]["prepared_input"]["data_hash_count"] == 0
+    assert Path(matrix["rows"][0]["prepared_input"]["artifact_path"]).exists()
     assert matrix["rows"][0]["source_status"]["upstream_available"] is True
     assert matrix["rows"][0]["source_status"]["license_checked"] is False
     assert matrix["rows"][0]["source_status"]["source_commit"] == "test-revision-123"

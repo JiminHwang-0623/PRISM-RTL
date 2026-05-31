@@ -35,6 +35,7 @@ class PreparedProgramInputIR(PrismBaseModel):
     reference_runner: str | None = None
     hardware_top_module: str | None = None
     contract_hash: str | None = None
+    artifact_path: str | None = None
     files: list[PreparedInputFileIR] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
 
