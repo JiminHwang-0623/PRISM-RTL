@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import Field
+
+from prism_rtl.ir.agent_call import AgentCallIR
+from prism_rtl.ir.base import PrismBaseModel, stable_json_hash, utc_now
+from prism_rtl.ir.stages import RunStage
+from prism_rtl.ir.tool import ToolResultIR
+
+
+class StageTransitionIR(PrismBaseModel):
+    from_stage: RunStage | None
+    to_stage: RunStage
+    reason: str
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class RunBoardEventIR(PrismBaseModel):
+    event_id: str
+    event_type: Literal[
+        "stage_transition",
+        "agent_call",
+        "tool_result",
+        "artifact_registered",
+        "evidence_registered",
+        "failure_registered",
+        "repair_registered",
+        "note",
+    ]
+    summary: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime = Field(default_factory=utc_now)
+
+
+class RunBoardIR(PrismBaseModel):
+    run_id: str
+    current_stage: RunStage = RunStage.INPUT_INGESTED
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+    input_hashes: dict[str, str] = Field(default_factory=dict)
+    resolved_assumptions: list[str] = Field(default_factory=list)
+    active_work_orders: list[str] = Field(default_factory=list)
+    completed_work_orders: list[str] = Field(default_factory=list)
+    prompt_cache_keys: dict[str, str] = Field(default_factory=dict)
+    agent_calls: list[AgentCallIR] = Field(default_factory=list)
+    tool_results: list[ToolResultIR] = Field(default_factory=list)
+    artifact_ids: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    failure_ids: list[str] = Field(default_factory=list)
+    repair_ids: list[str] = Field(default_factory=list)
+    transitions: list[StageTransitionIR] = Field(default_factory=list)
+    events: list[RunBoardEventIR] = Field(default_factory=list)
+    done_criteria: list[str] = Field(default_factory=list)
+
+    @property
+    def state_hash(self) -> str:
+        return stable_json_hash(self.model_dump(mode="json", exclude={"updated_at", "events"}))
+
+    def advance(self, to_stage: RunStage, reason: str) -> None:
+        transition = StageTransitionIR(
+            from_stage=self.current_stage,
+            to_stage=to_stage,
+            reason=reason,
+        )
+        self.current_stage = to_stage
+        self.transitions.append(transition)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="stage_transition",
+                summary=reason,
+                payload=transition.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_agent_call(self, call: AgentCallIR) -> None:
+        self.agent_calls.append(call)
+        if call.prompt_cache_key is not None:
+            self.prompt_cache_keys[call.call_id] = call.prompt_cache_key
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="agent_call",
+                summary=f"{call.role}:{call.mode}",
+                payload=call.provider_request_metadata(),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_tool_result(self, result: ToolResultIR) -> None:
+        self.tool_results.append(result)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="tool_result",
+                summary=result.summary,
+                payload=result.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()

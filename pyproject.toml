@@ -35,6 +35,7 @@ Issues = "https://github.com/JiminHwang-0623/PRISM-RTL/issues"
 
 [project.scripts]
 prism = "prism_rtl.cli:main"
+prism-rtl = "prism_rtl.cli:main"
 
 [dependency-groups]
 dev = [
