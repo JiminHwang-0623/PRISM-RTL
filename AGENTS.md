@@ -73,7 +73,11 @@ This repository is a public, user-facing Python framework for agentic RTL genera
 ## Git Workflow
 
 - `main` represents the version external users should be able to clone and use.
-- Do feature work on short-lived branches and merge through pull requests.
+- Default direct publish target is `main`. When the maintainer asks to push the repository state without requesting a separate review branch, reconcile the work onto `main` and push `main`.
+- Create a short-lived feature branch only when doing a concrete goal-directed implementation, larger refactor, or risky investigation that benefits from isolation.
+- For agent-driven implementation work, create the feature branch at the start of the goal work, keep commits focused, run the relevant verification, then merge the verified result back into `main` and push `main`.
+- Do not push short-lived agent branches as the final public state unless the maintainer explicitly asks for a branch or pull request.
+- Use pull requests when external review, CI review, or a public discussion record is useful; otherwise keep the default maintainer workflow centered on a verified `main`.
 - Keep commits focused and reviewable.
 - Before pushing, check that public files contain no private plans, local paths, API keys, hidden assumptions, or maintainer-only vocabulary.
 - Prefer squash merges for feature branches unless preserving a series of meaningful commits is more useful.

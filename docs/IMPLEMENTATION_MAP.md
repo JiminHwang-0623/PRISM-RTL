@@ -1,0 +1,246 @@
+# PRISM-RTL Implementation Map
+
+This document maps the intended clean implementation. It is a planning map for
+the new PRISM-RTL architecture, not a description of the current legacy source.
+
+## 1. Package Map
+
+```text
+src/prism_rtl/
+  cli.py
+    Command line entry point.
+
+  config.py
+    Loads project, provider, model, tool, EDA, and benchmark configuration.
+
+  ir/
+    Pydantic schemas for all durable state and artifacts.
+
+  runtime/
+    The execution kernel: run loop, sessions, context assembly, permissions,
+    hooks, transactions, artifact store, telemetry, compaction, and doctor
+    checks. The first implemented slice includes `context.py` and
+    `runboard_store.py`.
+
+  providers/
+    OpenAI, Anthropic, local OpenAI-compatible, and fake adapters. Converts
+    AgentCallIR to provider-native requests and provider responses back to a
+    common event stream. The first implemented slice includes `base.py` and
+    `fake.py`.
+
+  agents/
+    Role definitions, team-leader logic, prompt profile selection, and
+    WorkOrderIR construction.
+
+  prompts/
+    Provider-neutral prompt blocks and provider-specific prompt profile
+    renderers. The same PRISM semantics are rendered differently for OpenAI,
+    Anthropic, and local OpenAI-compatible endpoints.
+
+  tools/
+    Generic coding-agent tools: files, search, shell, long tasks, subagents,
+    MCP, tool search, and artifact registration.
+
+  eda/
+    Tool discovery, EDA trajectory records, artifact scanning, report parsers,
+    and failure routing. EDA tools are executed through generic shell/task
+    tools; this package normalizes evidence.
+
+  benchmarks/
+    Benchmark acquisition and preparation, starting with MachSuite AES.
+
+  package/
+    RunPackage manifest generation and export.
+```
+
+## 2. Top-Level Call Order
+
+```text
+prism-rtl run <program> --intent <intent>
+  -> cli.main
+  -> config.load_config
+  -> runtime.harness.HarnessRuntime.start_run
+  -> runtime.doctor.run_doctor_checks
+  -> runtime.artifacts.create_run_workspace
+  -> ir.runboard.RunBoardIR.create
+  -> tools.registry.build_tool_registry
+  -> agents.team_leader.create_initial_work_order
+  -> runtime.loop.run_until_done
+```
+
+The loop then repeats:
+
+```text
+runtime.context.ContextBuilder.build_agent_call
+  -> providers.ProviderAdapter.create_response
+  -> runtime.loop.consume_model_events
+  -> tools.executor.ToolExecutor.run_tool_calls
+  -> runtime.transactions.commit_tool_results
+  -> eda.failure_router.update_failure_cards
+  -> agents.team_leader.decide_next_stage
+```
+
+Finalization:
+
+```text
+agents.team_leader.emit_done_decision
+  -> package.manifest.build_run_package_manifest
+  -> package.export.export_run_package
+  -> runtime.telemetry.write_final_summary
+```
+
+## 3. Runtime Flow
+
+```mermaid
+flowchart TD
+    A["CLI run command"] --> B["Load config"]
+    B --> C["Create run workspace"]
+    C --> D["Initialize RunBoardIR"]
+    D --> E["Build tool registry"]
+    E --> F["Build AgentCallIR"]
+    F --> G["Provider adapter"]
+    G --> H{"Model output"}
+    H -->|"message artifact"| I["Validate IR artifact"]
+    H -->|"tool call"| J["ToolExecutor"]
+    J --> K["Schema validation"]
+    K --> L["Hooks and permissions"]
+    L --> M["Execute tool"]
+    M --> N["Persist result and artifacts"]
+    N --> O["Normalize evidence"]
+    O --> P["RunBoard transaction"]
+    I --> P
+    P --> Q{"Done?"}
+    Q -->|"no"| F
+    Q -->|"yes"| R["RunPackage export"]
+```
+
+## 4. Tool Call Lifecycle
+
+```text
+ToolCallIR
+  -> resolve ToolSpecIR by name or alias
+  -> validate JSON schema
+  -> run tool-specific semantic validation
+  -> run pre-tool hooks
+  -> evaluate permissions
+  -> execute tool
+  -> stream progress
+  -> persist large output or generated artifacts
+  -> normalize ToolResultIR
+  -> run post-tool hooks
+  -> create RunBoard transaction
+  -> return provider-native tool result
+```
+
+Concurrency policy:
+
+- read-only/search tools can batch in parallel,
+- file writes, shell commands, long tasks, and EDA license actions run serially
+  by default,
+- future schedulers may add resource locks for independent EDA jobs.
+
+## 5. EDA Trajectory Flow
+
+```text
+run_shell / run_long_task
+  -> ShellCommandIR
+  -> command execution in run workspace or /tmp probe workspace
+  -> raw stdout/stderr capture
+  -> artifact scan
+  -> EdaTrajectoryIR
+  -> parser selection
+  -> EvidenceIR
+  -> FailureCardIR when needed
+  -> stage-routed repair decision
+```
+
+EDA execution remains generic. Domain value comes from trajectory capture,
+report parsing, artifact hashes, and failure routing.
+
+## 6. Prompt Cache Layout
+
+```text
+Stable prefix:
+  PRISM policy and product identity
+  provider-specific prompt profile
+  agent role contract
+  agent mode contract
+  stage machine
+  IR schemas
+  stable tool namespace descriptions
+  stable tool schemas for the role
+
+Dynamic suffix:
+  RunBoard slice
+  active WorkOrderIR
+  recent artifacts and evidence
+  recent failure cards
+  current user request
+  recent conversation state
+```
+
+The context builder owns this layout. Provider adapters translate it into
+OpenAI prompt-cache keys, Anthropic cache controls, or local-compatible request
+metadata as supported.
+
+Prompt profiles must be authored from official provider guidance and internal
+PRISM requirements. Third-party prompt collections may inform architecture
+patterns, but raw prompt text should not be copied into public source or docs.
+
+## 7. Agent Role Call Graph
+
+```text
+team_leader
+  -> program_analyzer
+  -> contract_resolver
+  -> microarchitecture_planner
+  -> rtl_generator
+  -> verification_planner
+  -> eda_driver
+  -> eda_triage
+  -> repair_agent
+  -> package_reviewer
+```
+
+The actual run may skip or revisit roles. The team leader owns stage
+transitions; subagents own bounded work orders.
+
+## 8. First Implementation Slices
+
+1. Done: scaffold package entry point alias, clean IR schemas, prompt-cache
+   aware context builder, RunBoard persistence, provider adapter protocol, fake
+   provider, and tests.
+2. Next: implement generic file/search/shell/task/subagent tools behind
+   `ToolSpecIR` and `ToolResultIR`.
+3. Next: implement RunBoard transactions beyond simple persistence.
+4. Next: add provider adapters that consume `AgentCallIR` directly.
+5. Next: implement EDA trajectory capture and fake EDA backend.
+6. Next: add MachSuite AES preparation.
+7. Next: add VCS/DC/Formality/PrimeTime parser interfaces.
+8. Next: add opt-in `/tmp` commercial-tool smoke probes.
+
+## 9. Test Map
+
+```text
+tests/ir/
+  Schema validation, JSON round trips, compatibility migrations.
+
+tests/runtime/
+  Run loop, transactions, rollback, compaction, permissions, hooks.
+
+tests/providers/
+  Fake provider, OpenAI/Anthropic request-shape conversion, tool-result mapping.
+
+tests/tools/
+  File/search/shell/task/subagent behavior with fake execution.
+
+tests/eda/
+  Fake trajectories, parser fixtures, failure routing, artifact scanning.
+
+tests/integration/
+  End-to-end fake MachSuite AES run from Program + HardwareIntent to
+  RunPackageManifestIR.
+```
+
+Commercial EDA tests must be opt-in and must write outputs outside the public
+repository, normally under `/tmp/prism-rtl-*`.
