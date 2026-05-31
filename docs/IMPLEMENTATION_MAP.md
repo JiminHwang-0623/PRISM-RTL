@@ -20,7 +20,8 @@ src/prism_rtl/
     The execution kernel: run loop, sessions, context assembly, permissions,
     hooks, transactions, artifact store, telemetry, compaction, and doctor
     checks. The first implemented slice includes `context.py` and
-    `runboard_store.py`.
+    `runboard_store.py`; the transaction slice adds
+    `runboard_transactions.py` for atomic RunBoard commits and rollback.
 
   providers/
     OpenAI, Anthropic, local OpenAI-compatible, and fake adapters. Converts
@@ -226,7 +227,7 @@ transitions; subagents own bounded work orders.
 2. Done: implement generic file/search/shell/task-output tools behind
    `ToolSpecIR` and `ToolResultIR`.
 3. Next: add subagent dispatch and long-running task handles.
-4. Next: implement RunBoard transactions beyond simple persistence.
+4. Done: implement RunBoard transactions beyond simple persistence.
 5. Done: implement first EDA trajectory capture from generic shell results.
 6. Done: add provider adapters that consume `AgentCallIR` directly and render
    provider-native request bodies.
@@ -237,7 +238,8 @@ transitions; subagents own bounded work orders.
 11. Done: add opt-in `/tmp` commercial-tool smoke probes for VCS, Design
     Compiler, Formality, and PrimeTime minimal flows.
 12. Done: connect probe manifests to parser-backed evidence bundles.
-13. Next: implement RunBoard transactions beyond simple persistence.
+13. Done: implement RunBoard transactions beyond simple persistence.
+14. Next: add subagent dispatch and long-running task handles.
 
 ## 9. Test Map
 

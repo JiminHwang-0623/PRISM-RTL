@@ -30,11 +30,27 @@ class RunBoardEventIR(PrismBaseModel):
         "failure_registered",
         "input_registered",
         "repair_registered",
+        "transaction_committed",
+        "transaction_rejected",
+        "transaction_rolled_back",
         "note",
     ]
     summary: str
     payload: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=utc_now)
+
+
+class RunBoardTransactionIR(PrismBaseModel):
+    transaction_id: str
+    run_id: str
+    summary: str
+    base_state_hash: str
+    status: Literal["committed", "rejected", "rolled_back"]
+    event_ids: list[str] = Field(default_factory=list)
+    resulting_state_hash: str | None = None
+    error: str | None = None
+    created_at: datetime = Field(default_factory=utc_now)
+    completed_at: datetime = Field(default_factory=utc_now)
 
 
 class RunBoardIR(PrismBaseModel):
@@ -57,11 +73,14 @@ class RunBoardIR(PrismBaseModel):
     repair_ids: list[str] = Field(default_factory=list)
     transitions: list[StageTransitionIR] = Field(default_factory=list)
     events: list[RunBoardEventIR] = Field(default_factory=list)
+    transactions: list[RunBoardTransactionIR] = Field(default_factory=list)
     done_criteria: list[str] = Field(default_factory=list)
 
     @property
     def state_hash(self) -> str:
-        return stable_json_hash(self.model_dump(mode="json", exclude={"updated_at", "events"}))
+        return stable_json_hash(
+            self.model_dump(mode="json", exclude={"updated_at", "events", "transactions"})
+        )
 
     def advance(self, to_stage: RunStage, reason: str) -> None:
         transition = StageTransitionIR(
