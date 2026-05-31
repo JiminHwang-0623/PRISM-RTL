@@ -1,7 +1,20 @@
 from __future__ import annotations
 
-from prism_rtl.eda.evidence_bridge import evidence_bundle_from_trajectory, evidence_from_trajectory
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from prism_rtl.eda.evidence_bridge import (
+    evidence_bundle_from_probe_result,
+    evidence_bundle_from_trajectory,
+    evidence_from_trajectory,
+)
 from prism_rtl.eda.parsers import parse_reports_for_trajectory, parse_vcs_report
+from prism_rtl.eda.probes import (
+    load_probe_result,
+    run_primetime_minimal_probe,
+)
 from prism_rtl.ir.eda import EdaTrajectoryIR, ShellCommandIR
 from prism_rtl.ir.runboard import RunBoardIR
 
@@ -119,3 +132,53 @@ def test_unknown_trajectory_verdict_is_preserved_for_agent_triage() -> None:
     assert evidence.verdict == "unknown"
     assert evidence.status == "current"
     assert evidence.gate_level == "parse"
+
+
+def test_probe_manifest_can_be_promoted_to_runboard_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+    dc_dir = tmp_path / "dc_minimal"
+    dc_dir.mkdir()
+    (dc_dir / "dc_probe_synth.v").write_text(
+        "module prism_dc_probe_top; endmodule\n",
+        encoding="utf-8",
+    )
+
+    def fake_run(
+        command: list[str],
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        cwd_value = kwargs["cwd"]
+        assert isinstance(cwd_value, Path)
+        (cwd_value / "pt_timing.rpt").write_text("slack (VIOLATED) -0.11\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "timing checked\n", "")
+
+    monkeypatch.setattr("prism_rtl.eda.probes.subprocess.run", fake_run)
+    probe = run_primetime_minimal_probe(
+        work_root=tmp_path,
+        execute=True,
+        target_library="/pdk/slow.db",
+    )
+    assert probe.manifest_path is not None
+    loaded_probe = load_probe_result(probe.manifest_path)
+    runboard = RunBoardIR(run_id="run-probe")
+
+    bundle = evidence_bundle_from_probe_result(
+        loaded_probe,
+        run_id="run-probe",
+        candidate_id="cand-probe",
+        tool_flow="commercial",
+        runboard=runboard,
+    )
+
+    assert bundle.evidence.tool_name == "pt_shell"
+    assert bundle.evidence.gate_level == "timing"
+    assert bundle.evidence.verdict == "fail"
+    assert bundle.evidence.metrics["probe_status"] == "fail"
+    assert bundle.evidence.metrics["worst_slack"] == -0.11
+    assert len(bundle.failures) == 1
+    assert bundle.failures[0].blamed_stage == "microarchitecture_plan"
+    assert runboard.evidence_ids == [bundle.evidence.log_digest]
+    assert runboard.failure_ids == [bundle.failures[0].failure_id]

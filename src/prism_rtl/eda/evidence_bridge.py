@@ -5,8 +5,15 @@ from typing import Literal
 from pydantic import Field
 
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
+from prism_rtl.eda.probes import EdaProbeResultIR
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash
-from prism_rtl.ir.eda import EdaParsedReportIR, EdaReportVerdict, EdaToolFamily, EdaTrajectoryIR
+from prism_rtl.ir.eda import (
+    EdaParsedReportIR,
+    EdaReportVerdict,
+    EdaToolFamily,
+    EdaTrajectoryIR,
+    ShellCommandIR,
+)
 from prism_rtl.ir.evidence import (
     EvidenceStatus,
     EvidenceVerdict,
@@ -24,6 +31,66 @@ class EdaEvidenceBundleIR(PrismBaseModel):
     evidence: ToolRunEvidenceIR
     parsed_reports: list[EdaParsedReportIR] = Field(default_factory=list)
     failures: list[FailureCardIR] = Field(default_factory=list)
+
+
+def evidence_bundle_from_probe_result(
+    probe: EdaProbeResultIR,
+    *,
+    run_id: str,
+    candidate_id: str | None = None,
+    tool_flow: ToolFlow = "commercial",
+    contract_hash: str = "",
+    tool_config_hash: str = "",
+    environment_fingerprint: dict[str, str] | None = None,
+    runboard: RunBoardIR | None = None,
+) -> EdaEvidenceBundleIR:
+    trajectory = trajectory_from_probe_result(probe, run_id=run_id)
+    artifact_hashes = {**probe.input_artifact_hashes, **probe.output_artifact_hashes}
+    return evidence_bundle_from_trajectory(
+        trajectory,
+        candidate_id=candidate_id or probe.phase,
+        tool_flow=tool_flow,
+        parsed_reports=probe.parsed_reports,
+        artifact_hashes=artifact_hashes,
+        contract_hash=contract_hash,
+        tool_config_hash=tool_config_hash,
+        environment_fingerprint=environment_fingerprint,
+        runboard=runboard,
+    )
+
+
+def trajectory_from_probe_result(probe: EdaProbeResultIR, *, run_id: str) -> EdaTrajectoryIR:
+    command = [probe.tool_name, "probe", probe.phase]
+    final_command = probe.commands[-1] if probe.commands else None
+    trajectory_hash = stable_json_hash({"probe_id": probe.probe_id, "run_id": run_id})
+    return EdaTrajectoryIR(
+        trajectory_id=f"eda-{trajectory_hash[:12]}",
+        run_id=run_id,
+        tool_family=_probe_tool_family(probe.tool_name),
+        shell_command=ShellCommandIR(
+            command_id=probe.probe_id,
+            command=command,
+            cwd=probe.work_dir,
+            reason=f"{probe.phase} probe",
+            timeout_seconds=1,
+            return_code=final_command.return_code if final_command is not None else None,
+            stdout_bytes=len(final_command.stdout_excerpt) if final_command is not None else 0,
+            stderr_bytes=len(final_command.stderr_excerpt) if final_command is not None else 0,
+            output_artifacts=list(probe.output_artifact_hashes),
+        ),
+        input_artifacts=list(probe.input_artifact_hashes),
+        output_artifacts=list(probe.output_artifact_hashes),
+        parsed_report_ids=[report.report_id for report in probe.parsed_reports],
+        metrics={
+            "probe_status": probe.status,
+            "probe_execute": "true" if probe.execute else "false",
+            "probe_available": "true" if probe.available else "false",
+            "probe_command_count": len(probe.commands),
+        },
+        verdict=_probe_verdict(probe.status),
+        failure_hint="; ".join(probe.notes) if probe.status in {"fail", "skipped"} else None,
+        replayable=probe.manifest_path is not None,
+    )
 
 
 def evidence_bundle_from_trajectory(
@@ -194,6 +261,28 @@ def _gate_level(
 
 def _artifact_hash_subset(paths: list[str], artifact_hashes: dict[str, str]) -> dict[str, str]:
     return {path: artifact_hashes[path] for path in paths if path in artifact_hashes}
+
+
+def _probe_tool_family(tool_name: str) -> EdaToolFamily:
+    if tool_name == "vcs":
+        return "vcs"
+    if tool_name == "dc_shell":
+        return "design_compiler"
+    if tool_name == "fm_shell":
+        return "formality"
+    if tool_name == "pt_shell":
+        return "primetime"
+    return "unknown"
+
+
+def _probe_verdict(status: str) -> EdaReportVerdict:
+    if status == "pass":
+        return "pass"
+    if status == "fail":
+        return "fail"
+    if status == "skipped":
+        return "skip"
+    return "unknown"
 
 
 def _log_digest(

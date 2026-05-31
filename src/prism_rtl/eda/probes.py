@@ -608,6 +608,10 @@ def run_primetime_minimal_probe(
     )
 
 
+def load_probe_result(path: str | Path) -> EdaProbeResultIR:
+    return EdaProbeResultIR.model_validate_json(Path(path).read_text(encoding="utf-8"))
+
+
 def _run_command(
     command: list[str],
     *,

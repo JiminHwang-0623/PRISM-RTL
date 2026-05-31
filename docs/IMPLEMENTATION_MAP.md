@@ -52,7 +52,8 @@ src/prism_rtl/
     example trajectories. It also includes `eda/parsers/` interfaces for VCS,
     Design Compiler, Formality, and PrimeTime report normalization, plus an
     `evidence_bridge.py` path that converts parsed trajectories into RunBoard
-    evidence and failure cards. The current probe slice adds opt-in VCS,
+    evidence and failure cards. Probe manifests can also be promoted into
+    evidence bundles. The current probe slice adds opt-in VCS,
     Design Compiler, Formality, and PrimeTime minimal smoke workspaces under
     `/tmp`, each with a durable `probe_result.json` manifest.
 
@@ -235,7 +236,8 @@ transitions; subagents own bounded work orders.
 10. Done: add parser-backed RunBoard evidence cards.
 11. Done: add opt-in `/tmp` commercial-tool smoke probes for VCS, Design
     Compiler, Formality, and PrimeTime minimal flows.
-12. Next: connect probe manifests to parser-backed evidence bundles.
+12. Done: connect probe manifests to parser-backed evidence bundles.
+13. Next: implement RunBoard transactions beyond simple persistence.
 
 ## 9. Test Map
 
