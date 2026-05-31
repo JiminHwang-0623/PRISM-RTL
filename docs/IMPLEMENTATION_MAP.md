@@ -52,7 +52,9 @@ src/prism_rtl/
     example trajectories.
 
   benchmarks/
-    Benchmark acquisition and preparation, starting with MachSuite AES.
+    Benchmark acquisition and preparation, starting with MachSuite AES. The
+    current slice records MachSuite AES task/source/data hashes into
+    `MachSuiteAesPreparationIR`, RunBoard input hashes, and not-ready notes.
 
   package/
     RunPackage manifest generation and export.
@@ -223,7 +225,7 @@ transitions; subagents own bounded work orders.
 6. Done: add provider adapters that consume `AgentCallIR` directly and render
    provider-native request bodies.
 7. Done: add fake EDA backend through the new trajectory path.
-8. Next: add MachSuite AES preparation.
+8. Done: add MachSuite AES preparation metadata and RunBoard input hashes.
 9. Next: add VCS/DC/Formality/PrimeTime parser interfaces.
 10. Next: add opt-in `/tmp` commercial-tool smoke probes.
 

@@ -27,6 +27,7 @@ class RunBoardEventIR(PrismBaseModel):
         "artifact_registered",
         "evidence_registered",
         "failure_registered",
+        "input_registered",
         "repair_registered",
         "note",
     ]
@@ -99,6 +100,29 @@ class RunBoardIR(PrismBaseModel):
                 event_type="tool_result",
                 summary=result.summary,
                 payload=result.model_dump(mode="json"),
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_input_hash(self, key: str, sha256: str) -> None:
+        self.input_hashes[key] = sha256
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="input_registered",
+                summary=f"Registered input hash: {key}",
+                payload={"key": key, "sha256": sha256},
+            )
+        )
+        self.updated_at = utc_now()
+
+    def record_note(self, summary: str, payload: dict[str, Any] | None = None) -> None:
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="note",
+                summary=summary,
+                payload=payload or {},
             )
         )
         self.updated_at = utc_now()
