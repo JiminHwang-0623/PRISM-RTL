@@ -33,8 +33,7 @@ def test_prepare_machsuite_aes_records_hashes_and_runboard_inputs(tmp_path: Path
     assert runboard.current_stage == RunStage.BENCHMARK_PREPARED
     assert f"benchmark:{MACHSUITE_AES_CASE}:task" in runboard.input_hashes
     assert (
-        f"benchmark:{MACHSUITE_AES_CASE}:source:{MACHSUITE_AES_CASE}/aes.c"
-        in runboard.input_hashes
+        f"benchmark:{MACHSUITE_AES_CASE}:source:{MACHSUITE_AES_CASE}/aes.c" in runboard.input_hashes
     )
     assert any(event.event_type == "input_registered" for event in runboard.events)
 

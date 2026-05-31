@@ -41,14 +41,16 @@ src/prism_rtl/
 
   tools/
     Generic coding-agent tools: files, search, shell, long tasks, subagents,
-    MCP, tool search, and artifact registration. The current implemented slice
-    includes registry/executor plus file, search, shell, task-handle, and
-    task-output tools. The subagent slice adds dispatch/status/wait tools over
-    typed `WorkOrderIR` objects. The tool-search slice adds deterministic
-    catalog injection and cache-friendly tool summaries. The artifact slice
-    adds explicit file registration with hashes, anchors, and RunBoard events.
-    The permission slice adds policy decisions before side-effect execution.
-    The MCP slice adds typed local resource list/read surfaces.
+    MCP, tool search, artifact registration, and work-item updates. The current
+    implemented slice includes registry/executor plus file, search, shell,
+    task-handle, and task-output tools. The subagent slice adds
+    dispatch/status/wait tools over typed `WorkOrderIR` objects. The
+    tool-search slice adds deterministic catalog injection and cache-friendly
+    tool summaries. The artifact slice adds explicit file registration with
+    hashes, anchors, and RunBoard events. The permission slice adds policy
+    decisions before side-effect execution. The MCP slice adds typed local
+    resource list/read surfaces. The work-item slice adds a cache-stable
+    `work_item_update`/`todo_update` surface for RunBoard-visible todo state.
 
   eda/
     Tool discovery, EDA trajectory records, artifact scanning, report parsers,
@@ -231,7 +233,8 @@ transitions; subagents own bounded work orders.
    aware context builder, RunBoard persistence, provider adapter protocol, fake
    provider, and tests.
 2. Done: implement generic file/search/shell/task-output/tool-search/artifact,
-   permission, and MCP list/read tools behind `ToolSpecIR` and `ToolResultIR`.
+   permission, MCP list/read, and work-item update tools behind `ToolSpecIR`
+   and `ToolResultIR`.
 3. Done: add subagent dispatch and long-running task handles. Long-running
    task start/status/output/cancel handles are implemented, and subagent
    dispatch/status/wait tools now consume typed `WorkOrderIR` scopes.

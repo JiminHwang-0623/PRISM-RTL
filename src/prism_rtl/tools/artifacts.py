@@ -37,9 +37,7 @@ class ArtifactRegisterTool:
         producer = str(call.arguments["producer"])
         stage = str(call.arguments["stage"])
         semantic_anchor = (
-            str(call.arguments["semantic_anchor"])
-            if "semantic_anchor" in call.arguments
-            else None
+            str(call.arguments["semantic_anchor"]) if "semantic_anchor" in call.arguments else None
         )
         relative_path = path.relative_to(context.cwd.resolve()).as_posix()
         raw_anchor = file_anchor(

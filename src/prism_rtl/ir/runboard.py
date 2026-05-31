@@ -12,6 +12,8 @@ from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.stages import RunStage
 from prism_rtl.ir.tool import ToolResultIR
 
+WorkItemStatus = Literal["pending", "in_progress", "completed", "blocked", "cancelled"]
+
 
 class StageTransitionIR(PrismBaseModel):
     from_stage: RunStage | None
@@ -20,12 +22,24 @@ class StageTransitionIR(PrismBaseModel):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class WorkItemIR(PrismBaseModel):
+    item_id: str
+    title: str
+    status: WorkItemStatus = "pending"
+    owner_role: str | None = None
+    related_work_order_id: str | None = None
+    note: str = ""
+    created_at: datetime = Field(default_factory=utc_now)
+    updated_at: datetime = Field(default_factory=utc_now)
+
+
 class RunBoardEventIR(PrismBaseModel):
     event_id: str
     event_type: Literal[
         "stage_transition",
         "agent_call",
         "tool_result",
+        "work_item_updated",
         "artifact_registered",
         "evidence_registered",
         "failure_registered",
@@ -63,6 +77,7 @@ class RunBoardIR(PrismBaseModel):
     resolved_assumptions: list[str] = Field(default_factory=list)
     active_work_orders: list[str] = Field(default_factory=list)
     completed_work_orders: list[str] = Field(default_factory=list)
+    work_items: list[WorkItemIR] = Field(default_factory=list)
     prompt_cache_keys: dict[str, str] = Field(default_factory=dict)
     agent_calls: list[AgentCallIR] = Field(default_factory=list)
     tool_results: list[ToolResultIR] = Field(default_factory=list)
@@ -115,6 +130,30 @@ class RunBoardIR(PrismBaseModel):
             )
         )
         self.updated_at = utc_now()
+
+    def record_work_item(self, item: WorkItemIR) -> None:
+        event_time = utc_now()
+        for index, existing in enumerate(self.work_items):
+            if existing.item_id != item.item_id:
+                continue
+            item = item.model_copy(
+                update={"created_at": existing.created_at, "updated_at": event_time}
+            )
+            self.work_items[index] = item
+            break
+        else:
+            item = item.model_copy(update={"updated_at": event_time})
+            self.work_items.append(item)
+        self.events.append(
+            RunBoardEventIR(
+                event_id=f"event-{len(self.events) + 1:04d}",
+                event_type="work_item_updated",
+                summary=f"{item.status}:{item.title}",
+                payload=item.model_dump(mode="json"),
+                created_at=event_time,
+            )
+        )
+        self.updated_at = event_time
 
     def record_tool_result(self, result: ToolResultIR) -> None:
         self.tool_results.append(result)

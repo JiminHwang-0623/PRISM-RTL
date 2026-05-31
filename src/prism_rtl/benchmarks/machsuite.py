@@ -136,10 +136,7 @@ def prepare_machsuite_aes(
             f"{MACHSUITE_AES_CASE}/{name}" in source_hashes
             for name in MACHSUITE_AES_REQUIRED_SOURCE_FILES
         )
-        and all(
-            f"{MACHSUITE_AES_CASE}/{name}" in data_hashes
-            for name in MACHSUITE_AES_DATA_FILES
-        )
+        and all(f"{MACHSUITE_AES_CASE}/{name}" in data_hashes for name in MACHSUITE_AES_DATA_FILES)
     )
     if ready:
         notes.append("MachSuite AES benchmark input is ready for PRISM.")

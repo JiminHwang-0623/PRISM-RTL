@@ -83,6 +83,7 @@ def build_default_registry() -> ToolRegistry:
     from prism_rtl.tools.subagents import SubagentDispatchTool, SubagentStatusTool, SubagentWaitTool
     from prism_rtl.tools.tasks import TaskCancelTool, TaskOutputTool, TaskStartTool, TaskStatusTool
     from prism_rtl.tools.tool_search import ToolSearchTool
+    from prism_rtl.tools.work_items import WorkItemUpdateTool
 
     return ToolRegistry(
         [
@@ -104,5 +105,6 @@ def build_default_registry() -> ToolRegistry:
             TaskOutputTool(),
             TaskCancelTool(),
             ToolSearchTool(),
+            WorkItemUpdateTool(),
         ]
     )

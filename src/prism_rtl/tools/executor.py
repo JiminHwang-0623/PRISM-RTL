@@ -4,7 +4,7 @@ from dataclasses import replace
 from typing import Any
 
 from prism_rtl.ir.artifacts import ArtifactReferenceIR
-from prism_rtl.ir.runboard import RunBoardIR
+from prism_rtl.ir.runboard import RunBoardIR, WorkItemIR
 from prism_rtl.ir.tool import ToolCallIR, ToolResultIR
 from prism_rtl.tools.registry import ToolRegistry, ToolRuntimeContext
 
@@ -65,6 +65,7 @@ class ToolExecutor:
         if runboard is not None:
             _record_artifact_reference(runboard, result)
             _record_work_order_status(runboard, result)
+            _record_work_item_update(runboard, result)
             runboard.record_tool_result(result)
         return result
 
@@ -159,3 +160,12 @@ def _record_artifact_reference(runboard: RunBoardIR, result: ToolResultIR) -> No
     if not isinstance(raw_artifact, dict):
         return
     runboard.record_artifact(ArtifactReferenceIR.model_validate(raw_artifact))
+
+
+def _record_work_item_update(runboard: RunBoardIR, result: ToolResultIR) -> None:
+    if result.tool_name != "work_item_update" or not result.ok:
+        return
+    raw_work_item = result.metadata.get("work_item")
+    if not isinstance(raw_work_item, dict):
+        return
+    runboard.record_work_item(WorkItemIR.model_validate(raw_work_item))

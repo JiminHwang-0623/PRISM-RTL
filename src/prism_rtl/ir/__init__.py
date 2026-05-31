@@ -9,7 +9,7 @@ from prism_rtl.ir.package import RunPackageManifestIR
 from prism_rtl.ir.program import ProgramAnalysisIR
 from prism_rtl.ir.reasoning import ReasoningArtifactIR
 from prism_rtl.ir.repair import RepairAttemptIR
-from prism_rtl.ir.runboard import RunBoardIR, RunBoardTransactionIR
+from prism_rtl.ir.runboard import RunBoardIR, RunBoardTransactionIR, WorkItemIR
 from prism_rtl.ir.stages import AgentMode, AgentRole, RunStage
 from prism_rtl.ir.task import HardwareContractIR, ProgramTaskIR, ReferenceProgramIR
 from prism_rtl.ir.tool import ToolCallIR, ToolResultIR, ToolSpecIR
@@ -50,5 +50,6 @@ __all__ = [
     "ToolRunEvidenceIR",
     "ToolSpecIR",
     "VerificationPlanIR",
+    "WorkItemIR",
     "WorkOrderIR",
 ]

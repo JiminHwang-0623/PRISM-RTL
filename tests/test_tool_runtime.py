@@ -33,10 +33,12 @@ def test_default_registry_exposes_cache_stable_generic_tools() -> None:
         "task_start",
         "task_status",
         "tool_search",
+        "work_item_update",
         "write_file",
     ]
     assert registry.resolve("grep") is registry.resolve("rg_search")
     assert registry.resolve("bash") is registry.resolve("run_shell")
+    assert registry.resolve("todo_update") is registry.resolve("work_item_update")
     assert registry.resolve("read_file") is not None
     assert registry.resolve("run_vcs") is None
 
@@ -333,6 +335,69 @@ def test_artifact_register_hashes_file_and_records_runboard_event(tmp_path: Path
     assert runboard.artifacts[0].anchor.semantic_anchor == "candidate:a:rtl"
     assert [event.event_type for event in runboard.events] == [
         "artifact_registered",
+        "tool_result",
+    ]
+
+
+def test_work_item_update_records_typed_runboard_item(tmp_path: Path) -> None:
+    context = ToolRuntimeContext(
+        run_id="run-work-items",
+        cwd=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+    )
+    runboard = RunBoardIR(run_id="run-work-items")
+    executor = ToolExecutor(build_default_registry())
+
+    result = executor.execute(
+        ToolCallIR(
+            tool_call_id="work-item-update",
+            tool_name="work_item_update",
+            arguments={
+                "item_id": "wi-plan-aes",
+                "title": "Plan AES stage-aware microarchitecture",
+                "status": "in_progress",
+                "owner_role": "microarchitecture_planner",
+                "related_work_order_id": "wo-plan-aes",
+                "note": "waiting on program analysis evidence",
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+
+    assert result.ok is True
+    assert result.metadata["item_id"] == "wi-plan-aes"
+    assert runboard.work_items[0].item_id == "wi-plan-aes"
+    assert runboard.work_items[0].status == "in_progress"
+    assert runboard.work_items[0].owner_role == "microarchitecture_planner"
+    assert runboard.work_items[0].related_work_order_id == "wo-plan-aes"
+    created_at = runboard.work_items[0].created_at
+    completed = executor.execute(
+        ToolCallIR(
+            tool_call_id="work-item-complete",
+            tool_name="todo_update",
+            arguments={
+                "item_id": "wi-plan-aes",
+                "title": "Plan AES stage-aware microarchitecture",
+                "status": "completed",
+                "owner_role": "microarchitecture_planner",
+                "related_work_order_id": "wo-plan-aes",
+            },
+            requested_by_call_id="call-1",
+        ),
+        context,
+        runboard,
+    )
+
+    assert completed.ok is True
+    assert len(runboard.work_items) == 1
+    assert runboard.work_items[0].created_at == created_at
+    assert runboard.work_items[0].model_dump(mode="json")["status"] == "completed"
+    assert [event.event_type for event in runboard.events] == [
+        "work_item_updated",
+        "tool_result",
+        "work_item_updated",
         "tool_result",
     ]
 
