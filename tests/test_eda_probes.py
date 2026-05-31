@@ -8,9 +8,13 @@ import pytest
 from prism_rtl.eda.probes import (
     DC_PROBE_RTL,
     DC_PROBE_SCRIPT,
+    FM_PROBE_SCRIPT,
+    PT_PROBE_SCRIPT,
     VCS_PROBE_TESTBENCH,
     VCS_PROBE_TOP,
     run_dc_minimal_probe,
+    run_formality_minimal_probe,
+    run_primetime_minimal_probe,
     run_vcs_minimal_probe,
 )
 
@@ -161,3 +165,146 @@ def test_dc_probe_execute_captures_reports_without_exposing_tool_path(
     assert "/pdk/slow.db" not in result.model_dump_json()
     assert result.manifest_path is not None
     assert Path(result.manifest_path).exists()
+
+
+def test_formality_probe_dry_run_prepares_script(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: None)
+
+    result = run_formality_minimal_probe(work_root=tmp_path, execute=False)
+
+    work_dir = tmp_path / "formality_minimal"
+    assert result.status == "planned"
+    assert result.available is False
+    assert (work_dir / FM_PROBE_SCRIPT).exists()
+    assert result.commands[0].command == ["fm_shell", "-f", FM_PROBE_SCRIPT]
+    assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
+
+
+def test_formality_probe_execute_skips_without_dc_netlist(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+
+    result = run_formality_minimal_probe(work_root=tmp_path, execute=True)
+
+    assert result.status == "skipped"
+    assert result.available is True
+    assert result.commands[0].ok is False
+    assert "requires dc_minimal reference RTL" in result.notes[0]
+    assert "/eda/" not in result.model_dump_json()
+
+
+def test_formality_probe_execute_captures_equivalence_report(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+    dc_dir = tmp_path / "dc_minimal"
+    dc_dir.mkdir()
+    (dc_dir / DC_PROBE_RTL).write_text("module prism_dc_probe_top; endmodule\n", encoding="utf-8")
+    (dc_dir / "dc_probe_synth.v").write_text(
+        "module prism_dc_probe_top; endmodule\n",
+        encoding="utf-8",
+    )
+
+    def fake_run(
+        command: list[str],
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        cwd_value = kwargs["cwd"]
+        assert isinstance(cwd_value, Path)
+        (cwd_value / "fm_equivalence.rpt").write_text(
+            "Verification SUCCEEDED\n",
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(command, 0, "Verification SUCCEEDED\n", "")
+
+    monkeypatch.setattr("prism_rtl.eda.probes.subprocess.run", fake_run)
+
+    result = run_formality_minimal_probe(work_root=tmp_path, execute=True)
+
+    assert result.status == "pass"
+    assert result.commands[0].command == ["fm_shell", "-f", FM_PROBE_SCRIPT]
+    assert any(
+        report.metrics.get("equivalence_passed") == "true" for report in result.parsed_reports
+    )
+    assert any(path.endswith("fm_equivalence.rpt") for path in result.output_artifact_hashes)
+    assert "/eda/" not in result.model_dump_json()
+
+
+def test_primetime_probe_dry_run_prepares_script(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: None)
+
+    result = run_primetime_minimal_probe(work_root=tmp_path, execute=False)
+
+    work_dir = tmp_path / "primetime_minimal"
+    assert result.status == "planned"
+    assert result.available is False
+    assert (work_dir / PT_PROBE_SCRIPT).exists()
+    assert result.commands[0].command == ["pt_shell", "-f", PT_PROBE_SCRIPT]
+    assert result.manifest_path == (work_dir / "probe_result.json").as_posix()
+
+
+def test_primetime_probe_execute_skips_without_target_library(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+    dc_dir = tmp_path / "dc_minimal"
+    dc_dir.mkdir()
+    (dc_dir / "dc_probe_synth.v").write_text(
+        "module prism_dc_probe_top; endmodule\n",
+        encoding="utf-8",
+    )
+
+    result = run_primetime_minimal_probe(work_root=tmp_path, execute=True)
+
+    assert result.status == "skipped"
+    assert result.available is True
+    assert "requires PRISM_SYNTH_TARGET_LIBRARY" in result.notes[0]
+    assert "/eda/" not in result.model_dump_json()
+
+
+def test_primetime_probe_execute_captures_timing_report_without_leaking_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+    dc_dir = tmp_path / "dc_minimal"
+    dc_dir.mkdir()
+    (dc_dir / "dc_probe_synth.v").write_text(
+        "module prism_dc_probe_top; endmodule\n",
+        encoding="utf-8",
+    )
+
+    def fake_run(
+        command: list[str],
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        cwd_value = kwargs["cwd"]
+        assert isinstance(cwd_value, Path)
+        (cwd_value / "pt_timing.rpt").write_text("slack (MET) 0.15\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "timing ok for /pdk/slow.db\n", "")
+
+    monkeypatch.setattr("prism_rtl.eda.probes.subprocess.run", fake_run)
+
+    result = run_primetime_minimal_probe(
+        work_root=tmp_path,
+        execute=True,
+        target_library="/pdk/slow.db",
+        clock_period_ns=1.5,
+    )
+
+    assert result.status == "pass"
+    assert result.commands[0].command == ["pt_shell", "-f", PT_PROBE_SCRIPT]
+    assert any(report.metrics.get("worst_slack") == 0.15 for report in result.parsed_reports)
+    assert any(path.endswith("pt_timing.rpt") for path in result.output_artifact_hashes)
+    assert "/eda/" not in result.model_dump_json()
+    assert "/pdk/slow.db" not in result.model_dump_json()

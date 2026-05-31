@@ -15,7 +15,13 @@ from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
 from prism_rtl.doctor import repository_doctor_report
-from prism_rtl.eda import run_dc_minimal_probe, run_vcs_minimal_probe, tool_specs_for_flow
+from prism_rtl.eda import (
+    run_dc_minimal_probe,
+    run_formality_minimal_probe,
+    run_primetime_minimal_probe,
+    run_vcs_minimal_probe,
+    tool_specs_for_flow,
+)
 from prism_rtl.evolution import (
     evaluate_harness_evolution_proposal,
     propose_harness_evolution,
@@ -129,7 +135,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "probe",
         help="Prepare or run opt-in EDA smoke probes under /tmp",
     )
-    probe_p.add_argument("--tool", choices=["vcs", "dc_shell"], default="vcs")
+    probe_p.add_argument(
+        "--tool",
+        choices=["vcs", "dc_shell", "fm_shell", "pt_shell"],
+        default="vcs",
+    )
     probe_p.add_argument("--work-root", default="/tmp/prism-rtl-probes")
     probe_p.add_argument("--timeout-seconds", type=int, default=30)
     probe_p.add_argument("--synthesis-target-library")
@@ -408,6 +418,27 @@ def _cmd_tools_probe(args: argparse.Namespace) -> int:
             synthesis_clock_period_ns=args.synthesis_clock_period_ns,
         )
         result = run_dc_minimal_probe(
+            work_root=args.work_root,
+            execute=args.execute,
+            timeout_seconds=args.timeout_seconds,
+            target_library=config.synthesis_target_library,
+            link_library=config.synthesis_link_library,
+            clock_period_ns=config.synthesis_clock_period_ns,
+        )
+    elif args.tool == "fm_shell":
+        result = run_formality_minimal_probe(
+            work_root=args.work_root,
+            execute=args.execute,
+            timeout_seconds=args.timeout_seconds,
+        )
+    elif args.tool == "pt_shell":
+        config = RunConfig.from_env(
+            tool_flow="commercial",
+            synthesis_target_library=args.synthesis_target_library,
+            synthesis_link_library=args.synthesis_link_library,
+            synthesis_clock_period_ns=args.synthesis_clock_period_ns,
+        )
+        result = run_primetime_minimal_probe(
             work_root=args.work_root,
             execute=args.execute,
             timeout_seconds=args.timeout_seconds,

@@ -13,7 +13,13 @@ from prism_rtl.eda.parsers import (
     parse_reports_for_trajectory,
     parse_vcs_report,
 )
-from prism_rtl.eda.probes import EdaProbeResultIR, run_dc_minimal_probe, run_vcs_minimal_probe
+from prism_rtl.eda.probes import (
+    EdaProbeResultIR,
+    run_dc_minimal_probe,
+    run_formality_minimal_probe,
+    run_primetime_minimal_probe,
+    run_vcs_minimal_probe,
+)
 from prism_rtl.eda.tool_runner import (
     CommercialToolAdapter,
     DetectOnlyToolAdapter,
@@ -53,6 +59,8 @@ __all__ = [
     "parse_reports_for_trajectory",
     "parse_vcs_report",
     "run_dc_minimal_probe",
+    "run_formality_minimal_probe",
+    "run_primetime_minimal_probe",
     "run_vcs_minimal_probe",
     "tool_specs_for_flow",
 ]

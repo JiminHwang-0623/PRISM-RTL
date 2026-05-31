@@ -1486,6 +1486,52 @@ def test_cli_tools_probe_prepares_dc_workspace_without_leaking_config(
     assert "/eda/" not in captured
 
 
+def test_cli_tools_probe_prepares_formality_workspace(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: None)
+
+    result = main(["tools", "probe", "--tool", "fm_shell", "--work-root", tmp_path.as_posix()])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert result == 0
+    assert payload["status"] == "planned"
+    assert payload["commands"][0]["command"] == ["fm_shell", "-f", "prism_fm_probe.tcl"]
+    assert Path(payload["work_dir"]).name == "formality_minimal"
+
+
+def test_cli_tools_probe_prepares_primetime_workspace_without_leaking_config(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+
+    result = main(
+        [
+            "tools",
+            "probe",
+            "--tool",
+            "pt_shell",
+            "--work-root",
+            tmp_path.as_posix(),
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    assert result == 0
+    assert payload["status"] == "planned"
+    assert payload["commands"][0]["command"] == ["pt_shell", "-f", "prism_pt_probe.tcl"]
+    assert Path(payload["work_dir"]).name == "primetime_minimal"
+    assert "/pdk/slow.db" not in captured
+    assert "/eda/" not in captured
+
+
 def test_cli_evolve_propose_and_eval_skip_regression(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

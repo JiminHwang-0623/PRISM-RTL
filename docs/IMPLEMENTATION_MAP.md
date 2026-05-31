@@ -52,9 +52,9 @@ src/prism_rtl/
     example trajectories. It also includes `eda/parsers/` interfaces for VCS,
     Design Compiler, Formality, and PrimeTime report normalization, plus an
     `evidence_bridge.py` path that converts parsed trajectories into RunBoard
-    evidence and failure cards. The current probe slice adds opt-in VCS and
-    Design Compiler minimal smoke workspaces under `/tmp`, each with a durable
-    `probe_result.json` manifest.
+    evidence and failure cards. The current probe slice adds opt-in VCS,
+    Design Compiler, Formality, and PrimeTime minimal smoke workspaces under
+    `/tmp`, each with a durable `probe_result.json` manifest.
 
   benchmarks/
     Benchmark acquisition and preparation, starting with MachSuite AES. The
@@ -233,10 +233,9 @@ transitions; subagents own bounded work orders.
 8. Done: add MachSuite AES preparation metadata and RunBoard input hashes.
 9. Done: add VCS/DC/Formality/PrimeTime parser interfaces.
 10. Done: add parser-backed RunBoard evidence cards.
-11. In progress: add opt-in `/tmp` commercial-tool smoke probes. The current
-    slices add VCS compile/sim and Design Compiler synthesis probe scaffolds.
-12. Next: extend `/tmp` probes to Formality/PrimeTime when synthesized netlist
-    prerequisites are configured.
+11. Done: add opt-in `/tmp` commercial-tool smoke probes for VCS, Design
+    Compiler, Formality, and PrimeTime minimal flows.
+12. Next: connect probe manifests to parser-backed evidence bundles.
 
 ## 9. Test Map
 

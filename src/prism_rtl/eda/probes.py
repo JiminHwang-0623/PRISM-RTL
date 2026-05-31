@@ -7,7 +7,12 @@ from typing import Literal
 
 from pydantic import Field
 
-from prism_rtl.eda.parsers import parse_dc_report, parse_vcs_report
+from prism_rtl.eda.parsers import (
+    parse_dc_report,
+    parse_formality_report,
+    parse_primetime_report,
+    parse_vcs_report,
+)
 from prism_rtl.ir.base import PrismBaseModel, sha256_file, sha256_text
 from prism_rtl.ir.eda import EdaParsedReportIR
 
@@ -16,6 +21,8 @@ VCS_PROBE_TOP = "prism_vcs_probe_top.sv"
 VCS_PROBE_TESTBENCH = "prism_vcs_probe_tb.sv"
 DC_PROBE_RTL = "prism_dc_probe_top.v"
 DC_PROBE_SCRIPT = "prism_dc_probe.tcl"
+FM_PROBE_SCRIPT = "prism_fm_probe.tcl"
+PT_PROBE_SCRIPT = "prism_pt_probe.tcl"
 
 
 class EdaProbeCommandIR(PrismBaseModel):
@@ -28,7 +35,7 @@ class EdaProbeCommandIR(PrismBaseModel):
 
 class EdaProbeResultIR(PrismBaseModel):
     probe_id: str
-    phase: Literal["vcs_minimal", "dc_minimal"]
+    phase: Literal["vcs_minimal", "dc_minimal", "formality_minimal", "primetime_minimal"]
     tool_name: str
     work_dir: str
     manifest_path: str | None = None
@@ -108,6 +115,7 @@ def run_vcs_minimal_probe(
         redacted_command=compile_command,
         cwd=work_dir,
         timeout_seconds=timeout_seconds,
+        redact_values=[tool_path],
     )
     commands.append(compile_result)
     _write_probe_log(
@@ -165,6 +173,7 @@ def run_vcs_minimal_probe(
         redacted_command=["./simv"],
         cwd=work_dir,
         timeout_seconds=timeout_seconds,
+        redact_values=[simv_path.as_posix()],
     )
     commands.append(sim_result)
     _write_probe_log(work_dir / "vcs_sim.stdout.log", sim_result.stdout_excerpt, output_hashes)
@@ -287,6 +296,7 @@ def run_dc_minimal_probe(
         redacted_command=command,
         cwd=work_dir,
         timeout_seconds=timeout_seconds,
+        redact_values=_redact_values(tool_path, target_library, link_library),
     )
     _write_probe_log(work_dir / "dc_shell.stdout.log", result.stdout_excerpt, output_hashes)
     _write_probe_log(work_dir / "dc_shell.stderr.log", result.stderr_excerpt, output_hashes)
@@ -330,12 +340,281 @@ def run_dc_minimal_probe(
     )
 
 
+def run_formality_minimal_probe(
+    *,
+    work_root: str | Path = "/tmp/prism-rtl-probes",
+    execute: bool = False,
+    timeout_seconds: int = 60,
+) -> EdaProbeResultIR:
+    work_dir = Path(work_root) / "formality_minimal"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dc_work_dir = Path(work_root) / "dc_minimal"
+    reference_rtl = dc_work_dir / DC_PROBE_RTL
+    synth_netlist = dc_work_dir / "dc_probe_synth.v"
+    report_path = work_dir / "fm_equivalence.rpt"
+    script_path = work_dir / FM_PROBE_SCRIPT
+    script_path.write_text(
+        _formality_probe_script(
+            reference_rtl=reference_rtl,
+            synth_netlist=synth_netlist,
+            report_path=report_path,
+        ),
+        encoding="utf-8",
+    )
+
+    tool_path = shutil.which("fm_shell")
+    command = ["fm_shell", "-f", FM_PROBE_SCRIPT]
+    input_hashes = {script_path.as_posix(): sha256_file(script_path)}
+    if reference_rtl.exists():
+        input_hashes[reference_rtl.as_posix()] = sha256_file(reference_rtl)
+    if synth_netlist.exists():
+        input_hashes[synth_netlist.as_posix()] = sha256_file(synth_netlist)
+    if not execute:
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="formality_minimal",
+                tool_name="fm_shell",
+                work_dir=work_dir.as_posix(),
+                execute=False,
+                available=tool_path is not None,
+                status="planned",
+                commands=[EdaProbeCommandIR(command=command)],
+                input_artifact_hashes=input_hashes,
+                notes=["Probe files were prepared; pass --execute to invoke Formality."],
+            )
+        )
+    if tool_path is None:
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="formality_minimal",
+                tool_name="fm_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=False,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=["fm_shell executable was not found on PATH."],
+            )
+        )
+    if not reference_rtl.exists() or not synth_netlist.exists():
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="formality_minimal",
+                tool_name="fm_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=[
+                    "Formality probe requires dc_minimal reference RTL and synthesized netlist."
+                ],
+            )
+        )
+
+    output_hashes: dict[str, str] = {}
+    result = _run_command(
+        [tool_path, "-f", FM_PROBE_SCRIPT],
+        redacted_command=command,
+        cwd=work_dir,
+        timeout_seconds=timeout_seconds,
+        redact_values=[tool_path, reference_rtl.as_posix(), synth_netlist.as_posix()],
+    )
+    _write_probe_log(work_dir / "fm_shell.stdout.log", result.stdout_excerpt, output_hashes)
+    _write_probe_log(work_dir / "fm_shell.stderr.log", result.stderr_excerpt, output_hashes)
+    parsed_reports: list[EdaParsedReportIR] = [
+        parse_formality_report(
+            f"{result.stdout_excerpt}\n{result.stderr_excerpt}",
+            source_label="fm_shell.log",
+        )
+    ]
+    if report_path.exists():
+        output_hashes[report_path.as_posix()] = sha256_file(report_path)
+        parsed_reports.append(
+            parse_formality_report(
+                report_path.read_text(encoding="utf-8", errors="replace"),
+                source_label=report_path.name,
+                source_path=report_path.as_posix(),
+            )
+        )
+    status: ProbeStatus = (
+        "pass"
+        if result.ok and all(report.verdict != "fail" for report in parsed_reports)
+        else "fail"
+    )
+    return _finalize_probe_result(
+        EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="formality_minimal",
+            tool_name="fm_shell",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=True,
+            status=status,
+            commands=[result],
+            input_artifact_hashes=input_hashes,
+            output_artifact_hashes=output_hashes,
+            parsed_reports=parsed_reports,
+        )
+    )
+
+
+def run_primetime_minimal_probe(
+    *,
+    work_root: str | Path = "/tmp/prism-rtl-probes",
+    execute: bool = False,
+    timeout_seconds: int = 60,
+    target_library: str | None = None,
+    link_library: str | None = None,
+    clock_period_ns: float | None = None,
+) -> EdaProbeResultIR:
+    work_dir = Path(work_root) / "primetime_minimal"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dc_work_dir = Path(work_root) / "dc_minimal"
+    synth_netlist = dc_work_dir / "dc_probe_synth.v"
+    report_path = work_dir / "pt_timing.rpt"
+    script_path = work_dir / PT_PROBE_SCRIPT
+    script_path.write_text(
+        _primetime_probe_script(
+            synth_netlist=synth_netlist,
+            report_path=report_path,
+            target_library=target_library,
+            link_library=link_library,
+            clock_period_ns=clock_period_ns,
+        ),
+        encoding="utf-8",
+    )
+
+    tool_path = shutil.which("pt_shell")
+    command = ["pt_shell", "-f", PT_PROBE_SCRIPT]
+    input_hashes = {script_path.as_posix(): sha256_file(script_path)}
+    if synth_netlist.exists():
+        input_hashes[synth_netlist.as_posix()] = sha256_file(synth_netlist)
+    if not execute:
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="primetime_minimal",
+                tool_name="pt_shell",
+                work_dir=work_dir.as_posix(),
+                execute=False,
+                available=tool_path is not None,
+                status="planned",
+                commands=[EdaProbeCommandIR(command=command)],
+                input_artifact_hashes=input_hashes,
+                notes=["Probe files were prepared; pass --execute to invoke PrimeTime."],
+            )
+        )
+    if tool_path is None:
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="primetime_minimal",
+                tool_name="pt_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=False,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=["pt_shell executable was not found on PATH."],
+            )
+        )
+    if not synth_netlist.exists():
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="primetime_minimal",
+                tool_name="pt_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=["PrimeTime probe requires dc_minimal synthesized netlist."],
+            )
+        )
+    if not target_library:
+        return _finalize_probe_result(
+            EdaProbeResultIR(
+                probe_id=_probe_id(work_dir),
+                phase="primetime_minimal",
+                tool_name="pt_shell",
+                work_dir=work_dir.as_posix(),
+                execute=True,
+                available=True,
+                status="skipped",
+                commands=[EdaProbeCommandIR(command=command, ok=False)],
+                input_artifact_hashes=input_hashes,
+                notes=[
+                    "PrimeTime probe requires PRISM_SYNTH_TARGET_LIBRARY or "
+                    "--synthesis-target-library."
+                ],
+            )
+        )
+
+    output_hashes: dict[str, str] = {}
+    result = _run_command(
+        [tool_path, "-f", PT_PROBE_SCRIPT],
+        redacted_command=command,
+        cwd=work_dir,
+        timeout_seconds=timeout_seconds,
+        redact_values=_redact_values(
+            tool_path, target_library, link_library, synth_netlist.as_posix()
+        ),
+    )
+    _write_probe_log(work_dir / "pt_shell.stdout.log", result.stdout_excerpt, output_hashes)
+    _write_probe_log(work_dir / "pt_shell.stderr.log", result.stderr_excerpt, output_hashes)
+    parsed_reports: list[EdaParsedReportIR] = [
+        parse_primetime_report(
+            f"{result.stdout_excerpt}\n{result.stderr_excerpt}",
+            source_label="pt_shell.log",
+        )
+    ]
+    if report_path.exists():
+        output_hashes[report_path.as_posix()] = sha256_file(report_path)
+        parsed_reports.append(
+            parse_primetime_report(
+                report_path.read_text(encoding="utf-8", errors="replace"),
+                source_label=report_path.name,
+                source_path=report_path.as_posix(),
+            )
+        )
+    status: ProbeStatus = (
+        "pass"
+        if result.ok and all(report.verdict != "fail" for report in parsed_reports)
+        else "fail"
+    )
+    return _finalize_probe_result(
+        EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="primetime_minimal",
+            tool_name="pt_shell",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=True,
+            status=status,
+            commands=[result],
+            input_artifact_hashes=input_hashes,
+            output_artifact_hashes=output_hashes,
+            parsed_reports=parsed_reports,
+        )
+    )
+
+
 def _run_command(
     command: list[str],
     *,
     redacted_command: list[str],
     cwd: Path,
     timeout_seconds: int,
+    redact_values: list[str] | None = None,
 ) -> EdaProbeCommandIR:
     try:
         completed = subprocess.run(
@@ -351,22 +630,22 @@ def _run_command(
             command=redacted_command,
             return_code=None,
             ok=False,
-            stdout_excerpt=_excerpt(exc.stdout),
-            stderr_excerpt=_excerpt(exc.stderr),
+            stdout_excerpt=_excerpt(exc.stdout, redact_values=redact_values),
+            stderr_excerpt=_excerpt(exc.stderr, redact_values=redact_values),
         )
     except OSError as exc:
         return EdaProbeCommandIR(
             command=redacted_command,
             return_code=None,
             ok=False,
-            stderr_excerpt=_excerpt(f"{type(exc).__name__}: {exc}"),
+            stderr_excerpt=_excerpt(f"{type(exc).__name__}: {exc}", redact_values=redact_values),
         )
     return EdaProbeCommandIR(
         command=redacted_command,
         return_code=completed.returncode,
         ok=completed.returncode == 0,
-        stdout_excerpt=_excerpt(completed.stdout),
-        stderr_excerpt=_excerpt(completed.stderr),
+        stdout_excerpt=_excerpt(completed.stdout, redact_values=redact_values),
+        stderr_excerpt=_excerpt(completed.stderr, redact_values=redact_values),
     )
 
 
@@ -382,11 +661,27 @@ def _finalize_probe_result(result: EdaProbeResultIR) -> EdaProbeResultIR:
     return finalized
 
 
-def _excerpt(value: str | bytes | None, *, limit: int = 1200) -> str:
+def _excerpt(
+    value: str | bytes | None,
+    *,
+    limit: int = 1200,
+    redact_values: list[str] | None = None,
+) -> str:
     if value is None:
         return ""
     text = value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
-    return text.strip()[:limit]
+    return _redact_text(text.strip(), redact_values=redact_values)[:limit]
+
+
+def _redact_values(*values: str | None) -> list[str]:
+    return [value for value in values if value]
+
+
+def _redact_text(text: str, *, redact_values: list[str] | None = None) -> str:
+    redacted = text
+    for value in redact_values or []:
+        redacted = redacted.replace(value, "<redacted>")
+    return redacted
 
 
 def _probe_id(work_dir: Path) -> str:
@@ -464,6 +759,56 @@ def _dc_probe_script(
             f"report_area > {{{area_report.as_posix()}}}",
             f"report_timing > {{{timing_report.as_posix()}}}",
             f"write -format verilog -hierarchy -output {{{netlist_path.as_posix()}}}",
+            "exit",
+            "",
+        ]
+    )
+
+
+def _formality_probe_script(
+    *,
+    reference_rtl: Path,
+    synth_netlist: Path,
+    report_path: Path,
+) -> str:
+    return "\n".join(
+        [
+            "# PRISM-RTL generated Formality probe script.",
+            "set_svf -off",
+            f"read_verilog -container r -libname WORK {{{reference_rtl.as_posix()}}}",
+            f"read_verilog -container i -libname WORK {{{synth_netlist.as_posix()}}}",
+            "set_top r:/WORK/prism_dc_probe_top",
+            "set_top i:/WORK/prism_dc_probe_top",
+            "match",
+            "verify",
+            f"report_failing_points > {{{report_path.as_posix()}}}",
+            "exit",
+            "",
+        ]
+    )
+
+
+def _primetime_probe_script(
+    *,
+    synth_netlist: Path,
+    report_path: Path,
+    target_library: str | None,
+    link_library: str | None,
+    clock_period_ns: float | None,
+) -> str:
+    clock_period = clock_period_ns if clock_period_ns is not None else 1.0
+    link_library_value = link_library or target_library or ""
+    return "\n".join(
+        [
+            "# PRISM-RTL generated PrimeTime probe script.",
+            f"set target_library {{{target_library or ''}}}",
+            f"set link_library {{{link_library_value}}}",
+            f"read_verilog {{{synth_netlist.as_posix()}}}",
+            "current_design prism_dc_probe_top",
+            "link_design",
+            f"create_clock -period {clock_period} [get_ports a]",
+            "update_timing",
+            f"report_timing > {{{report_path.as_posix()}}}",
             "exit",
             "",
         ]
