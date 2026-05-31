@@ -6,7 +6,9 @@ from typing import Any, Literal, cast
 
 from pydantic import Field
 
+from prism_rtl.config import GenericAgentBaselineName
 from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.generic_agents import GenericAgentBaselineResultIR
 from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.task import ProgramTaskIR
@@ -88,6 +90,24 @@ class MatrixOutcomeIR(PrismBaseModel):
     notes: str = ""
 
 
+class GenericAgentBaselineOutcomeIR(PrismBaseModel):
+    baseline: GenericAgentBaselineName
+    status: MatrixStatus = "not_attempted"
+    run_id: str | None = None
+    report_path: str | None = None
+    command_configured: bool = False
+    command_executable: str | None = None
+    command_hash: str | None = None
+    prompt_path: str | None = None
+    stdout_path: str | None = None
+    stderr_path: str | None = None
+    output_dir: str | None = None
+    runtime_seconds: float = Field(default=0.0, ge=0)
+    exit_code: int | None = None
+    timed_out: bool = False
+    notes: str = ""
+
+
 class FailureOwnerIR(PrismBaseModel):
     stage: FailureStage = "none"
     reason: str | None = None
@@ -114,6 +134,7 @@ class SuccessMatrixRowIR(PrismBaseModel):
     prior_claim: PriorClaimIR = Field(default_factory=PriorClaimIR)
     prior_reproduction: PriorReproductionIR = Field(default_factory=PriorReproductionIR)
     direct_baseline: MatrixOutcomeIR = Field(default_factory=MatrixOutcomeIR)
+    generic_agent_baselines: list[GenericAgentBaselineOutcomeIR] = Field(default_factory=list)
     prism_result: MatrixOutcomeIR = Field(default_factory=MatrixOutcomeIR)
     comparison_class: list[str] = Field(default_factory=list)
     failure_owner: FailureOwnerIR = Field(default_factory=FailureOwnerIR)
@@ -128,6 +149,7 @@ class BenchmarkClaimReadinessIR(PrismBaseModel):
     failure_cases: int = Field(default=0, ge=0)
     not_attempted_cases: int = Field(default=0, ge=0)
     direct_baseline_attempted_cases: int = Field(default=0, ge=0)
+    generic_agent_baseline_attempted_cases: int = Field(default=0, ge=0)
     blockers: list[str] = Field(default_factory=list)
 
 
@@ -148,6 +170,7 @@ def success_matrix_row(
     task_path: str,
     task: ProgramTaskIR,
     direct_baseline: BaselineResultIR,
+    generic_agent_baselines: list[GenericAgentBaselineResultIR] | None = None,
     prism_run: Mapping[str, Any],
     episode: Mapping[str, Any],
     prior: Mapping[str, Any] | None = None,
@@ -171,6 +194,9 @@ def success_matrix_row(
             prior_payload.get("prior_reproduction", {})
         ),
         direct_baseline=_baseline_outcome(direct_baseline),
+        generic_agent_baselines=[
+            _generic_agent_outcome(result) for result in (generic_agent_baselines or [])
+        ],
         prism_result=_prism_outcome(prism_run, episode, model_telemetry=model_telemetry),
         prepared_input=prepared_input or PreparedInputSummaryIR(),
     )
@@ -208,6 +234,7 @@ def skipped_success_matrix_row(
             prior_payload.get("prior_reproduction", {})
         ),
         direct_baseline=outcome,
+        generic_agent_baselines=[],
         prism_result=outcome,
         failure_owner=FailureOwnerIR(stage="none", reason=reason),
     )
@@ -235,9 +262,9 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             "## Success Matrix",
             "",
             "| Case | Split | Memory writes | Prior claim | Direct baseline | "
-            "Direct gate | Direct evidence | PRISM result | PRISM gate | "
+            "Direct gate | Direct evidence | Generic agents | PRISM result | PRISM gate | "
             "PRISM evidence | Classes |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for row in report.rows:
@@ -247,7 +274,9 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
         lines.append(
             f"| `{row.case_id}` | `{split}` | `{memory_writes}` | `{row.prior_claim.status}` | "
             f"`{row.direct_baseline.status}` | `{row.direct_baseline.max_gate}` | "
-            f"`{row.direct_baseline.evidence_confidence}` | `{row.prism_result.status}` | "
+            f"`{row.direct_baseline.evidence_confidence}` | "
+            f"{_generic_agent_status_display(row.generic_agent_baselines)} | "
+            f"`{row.prism_result.status}` | "
             f"`{row.prism_result.max_gate}` | `{row.prism_result.evidence_confidence}` | "
             f"{classes} |"
         )
@@ -290,6 +319,25 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     lines.extend(
         [
             "",
+            "## Generic Coding-Agent Baselines",
+            "",
+            "| Case | Baseline | Status | Command | Exit | Runtime |",
+            "| --- | --- | --- | --- | ---: | ---: |",
+        ]
+    )
+    for row in report.rows:
+        if not row.generic_agent_baselines:
+            lines.append(f"| `{row.case_id}` | `none` | `not_attempted` | `no` | `n/a` | `0.0` |")
+        for baseline in row.generic_agent_baselines:
+            exit_code = "n/a" if baseline.exit_code is None else str(baseline.exit_code)
+            lines.append(
+                f"| `{row.case_id}` | `{baseline.baseline}` | `{baseline.status}` | "
+                f"`{_yes_no(baseline.command_configured)}` | `{exit_code}` | "
+                f"`{baseline.runtime_seconds}` |"
+            )
+    lines.extend(
+        [
+            "",
             "## Model Telemetry",
             "",
             "| Case | PRISM model calls | Providers | Models | Schemas | Total tokens |",
@@ -323,6 +371,8 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
             f"- Not-attempted cases: `{report.claim_readiness.not_attempted_cases}`",
             "- Direct baseline attempted cases: "
             f"`{report.claim_readiness.direct_baseline_attempted_cases}`",
+            "- Generic agent baseline attempted cases: "
+            f"`{report.claim_readiness.generic_agent_baseline_attempted_cases}`",
             "",
         ]
     )
@@ -340,10 +390,12 @@ def render_success_matrix_markdown(report: BenchmarkReportIR) -> str:
     for row in report.rows:
         direct_report = _path_display(row.direct_baseline.report_path, root=report.run_dir)
         prism_report = _path_display(row.prism_result.report_path, root=report.run_dir)
+        generic_reports = _generic_agent_reports_display(row, root=report.run_dir)
         lines.extend(
             [
                 f"- Case `{row.case_id}`",
                 f"- Direct report: `{direct_report}`",
+                f"- Generic agent reports: {generic_reports}",
                 f"- PRISM report: `{prism_report}`",
                 f"- Failure owner: `{row.failure_owner.stage}`"
                 + (
@@ -402,6 +454,7 @@ def benchmark_claim_readiness(
     failure_cases = 0
     not_attempted_cases = 0
     direct_baseline_attempted_cases = 0
+    generic_agent_baseline_attempted_cases = 0
     for row in row_list:
         direct_attempted = (
             row.direct_baseline.run_id is not None
@@ -409,6 +462,21 @@ def benchmark_claim_readiness(
         )
         if direct_attempted:
             direct_baseline_attempted_cases += 1
+        generic_by_name = {item.baseline: item for item in row.generic_agent_baselines}
+        for required_baseline in ("codex", "claude-code"):
+            generic = generic_by_name.get(required_baseline)
+            if generic is None:
+                blockers.append(
+                    f"{row.case_id}: {required_baseline} generic-agent baseline is missing."
+                )
+                continue
+            generic_attempted = generic.run_id is not None and generic.status != "not_attempted"
+            if generic_attempted:
+                generic_agent_baseline_attempted_cases += 1
+            else:
+                blockers.append(
+                    f"{row.case_id}: {required_baseline} generic-agent baseline was not attempted."
+                )
         if row.prism_result.status == "success":
             if row.prism_result.evidence_confidence == "paper-claimable" and _gate_at_least(
                 row.prism_result.max_gate, "synth"
@@ -457,6 +525,7 @@ def benchmark_claim_readiness(
         failure_cases=failure_cases,
         not_attempted_cases=not_attempted_cases,
         direct_baseline_attempted_cases=direct_baseline_attempted_cases,
+        generic_agent_baseline_attempted_cases=generic_agent_baseline_attempted_cases,
         blockers=blockers,
     )
 
@@ -516,6 +585,23 @@ def _note_display(value: str) -> str:
     return normalized[:317] + "..."
 
 
+def _generic_agent_status_display(
+    baselines: list[GenericAgentBaselineOutcomeIR],
+) -> str:
+    if not baselines:
+        return "`none`"
+    return ", ".join(f"`{item.baseline}:{item.status}`" for item in baselines)
+
+
+def _generic_agent_reports_display(row: SuccessMatrixRowIR, *, root: str | None) -> str:
+    if not row.generic_agent_baselines:
+        return "`none`"
+    return ", ".join(
+        f"`{item.baseline}={_path_display(item.report_path, root=root)}`"
+        for item in row.generic_agent_baselines
+    )
+
+
 def _yes_no(value: bool) -> str:
     return "yes" if value else "no"
 
@@ -548,6 +634,28 @@ def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
             reasoning_tokens=result.reasoning_tokens,
             request_ids_observed=result.request_ids_observed,
         ),
+        notes=result.notes,
+    )
+
+
+def _generic_agent_outcome(
+    result: GenericAgentBaselineResultIR,
+) -> GenericAgentBaselineOutcomeIR:
+    return GenericAgentBaselineOutcomeIR(
+        baseline=result.baseline,
+        status=result.status,
+        run_id=result.run_id,
+        report_path=result.report_path,
+        command_configured=result.command_configured,
+        command_executable=result.command_executable,
+        command_hash=result.command_hash,
+        prompt_path=result.prompt_path,
+        stdout_path=result.stdout_path,
+        stderr_path=result.stderr_path,
+        output_dir=result.output_dir,
+        runtime_seconds=result.runtime_seconds,
+        exit_code=result.exit_code,
+        timed_out=result.timed_out,
         notes=result.notes,
     )
 

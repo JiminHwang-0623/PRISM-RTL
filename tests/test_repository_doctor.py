@@ -129,6 +129,7 @@ def test_repository_doctor_reports_research_claim_readiness_blockers(
     assert "claim_readiness.paper_claimable" in blockers
     assert "professor_seed" in required_evidence
     assert "direct/raw baseline" in required_evidence
+    assert "generic-agent baselines" in required_evidence
 
 
 def test_repository_doctor_redacts_commercial_library_config(

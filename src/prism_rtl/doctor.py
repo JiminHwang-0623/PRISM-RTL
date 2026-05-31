@@ -159,6 +159,7 @@ RESEARCH_REQUIRED_EVIDENCE = (
     "non-fake provider readiness for OpenAI, Anthropic, or a local OpenAI-compatible endpoint",
     "professor_seed benchmark run audited with claim_readiness.paper_claimable=true",
     "direct/raw baseline attempted with a non-fake provider for the same benchmark matrix",
+    "Codex and Claude Code generic-agent baselines attempted for the same benchmark matrix",
     "commercial backend evidence with PRISM_SYNTH_TARGET_LIBRARY configured at or beyond "
     "the synthesis gate",
     "public CI workflow installed as .github/workflows/ci.yml, or the documented recipe "

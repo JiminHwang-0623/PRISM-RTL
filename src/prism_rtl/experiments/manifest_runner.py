@@ -11,6 +11,7 @@ from prism_rtl.benchmarks.input import PreparedProgramInputIR, prepare_program_i
 from prism_rtl.config import RunConfig
 from prism_rtl.datasets.splits import BenchmarkSplitCaseIR, BenchmarkSplitRunIR, SplitName
 from prism_rtl.experiments.baselines import run_direct_baseline
+from prism_rtl.experiments.generic_agents import run_generic_agent_baselines
 from prism_rtl.experiments.reports import (
     BenchmarkClaimReadinessIR,
     BenchmarkReportIR,
@@ -262,6 +263,11 @@ def _run_case(
     )
     case_config = config.model_copy(update={"run_root": case_run_root.as_posix()})
     direct_baseline = run_direct_baseline(task, case_config)
+    generic_agent_baselines = run_generic_agent_baselines(
+        task,
+        case_config,
+        task_path=case_path,
+    )
     prism_result = TeamLeader(case_config).run(task)
     episode = json.loads((Path(prism_result.run_dir) / "episode.json").read_text(encoding="utf-8"))
     telemetry_events = _load_jsonl(Path(prism_result.run_dir) / "telemetry.jsonl")
@@ -269,6 +275,7 @@ def _run_case(
         task_path=case_path,
         task=task,
         direct_baseline=direct_baseline,
+        generic_agent_baselines=generic_agent_baselines,
         prism_run=prism_result.__dict__,
         episode=episode,
         prior=prior

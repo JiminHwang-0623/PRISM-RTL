@@ -13,6 +13,7 @@ from prism_rtl.ir.base import PrismBaseModel
 ProviderName = Literal["openai", "anthropic", "local", "fake"]
 ToolFlowName = Literal["fake", "commercial", "open"]
 RunMode = Literal["inference", "train"]
+GenericAgentBaselineName = Literal["codex", "claude-code"]
 
 PROVIDER_ALIASES: Mapping[str, ProviderName] = {
     "openai": "openai",
@@ -27,6 +28,13 @@ PROVIDER_ALIASES: Mapping[str, ProviderName] = {
     "fake": "fake",
 }
 PROVIDER_INPUT_CHOICES = tuple(PROVIDER_ALIASES)
+GENERIC_AGENT_BASELINE_ALIASES: Mapping[str, GenericAgentBaselineName] = {
+    "codex": "codex",
+    "claude": "claude-code",
+    "claude-code": "claude-code",
+    "claude_code": "claude-code",
+}
+GENERIC_AGENT_BASELINE_INPUT_CHOICES = tuple(GENERIC_AGENT_BASELINE_ALIASES)
 
 
 class RunConfig(PrismBaseModel):
@@ -49,6 +57,11 @@ class RunConfig(PrismBaseModel):
     synthesis_link_library: str | None = None
     synthesis_clock_period_ns: float | None = Field(default=None, gt=0)
     price_table_path: str | None = None
+    generic_agent_baselines: list[GenericAgentBaselineName] = Field(
+        default_factory=lambda: _default_generic_agent_baselines()
+    )
+    codex_baseline_command: str | None = None
+    claude_code_baseline_command: str | None = None
 
     @classmethod
     def from_env(
@@ -73,6 +86,9 @@ class RunConfig(PrismBaseModel):
         synthesis_link_library: str | None = None,
         synthesis_clock_period_ns: float | None = None,
         price_table_path: str | None = None,
+        generic_agent_baselines: list[str] | None = None,
+        codex_baseline_command: str | None = None,
+        claude_code_baseline_command: str | None = None,
     ) -> RunConfig:
         selected_provider = normalize_provider(provider or _env_value("PRISM_DEFAULT_PROVIDER"))
         if dry_run:
@@ -108,6 +124,11 @@ class RunConfig(PrismBaseModel):
             if synthesis_clock_period_ns is not None
             else _float_from_env("PRISM_SYNTH_CLOCK_PERIOD_NS"),
             price_table_path=price_table_path or _env_value("PRISM_PRICE_TABLE"),
+            generic_agent_baselines=_generic_agent_baselines(generic_agent_baselines),
+            codex_baseline_command=codex_baseline_command
+            or _env_value("PRISM_CODEX_BASELINE_COMMAND"),
+            claude_code_baseline_command=claude_code_baseline_command
+            or _env_value("PRISM_CLAUDE_CODE_BASELINE_COMMAND"),
         )
 
     @property
@@ -141,6 +162,13 @@ class RunConfig(PrismBaseModel):
             model=self.model_for_role(role),
             base_url=self.base_url if provider == "local" else None,
         )
+
+    def command_for_generic_agent_baseline(self, baseline: GenericAgentBaselineName) -> str | None:
+        if baseline == "codex":
+            return self.codex_baseline_command
+        if baseline == "claude-code":
+            return self.claude_code_baseline_command
+        return None
 
 
 class ProviderSelectionIR(PrismBaseModel):
@@ -191,6 +219,14 @@ def normalize_provider(provider: str | None) -> ProviderName:
     return PROVIDER_ALIASES[key]
 
 
+def normalize_generic_agent_baseline(value: str) -> GenericAgentBaselineName:
+    key = value.strip().lower()
+    if key not in GENERIC_AGENT_BASELINE_ALIASES:
+        allowed = ", ".join(GENERIC_AGENT_BASELINE_INPUT_CHOICES)
+        raise ValueError(f"unknown generic agent baseline {value!r}; expected one of: {allowed}")
+    return GENERIC_AGENT_BASELINE_ALIASES[key]
+
+
 def _role_provider_overrides(explicit: Mapping[str, str] | None) -> dict[str, ProviderName]:
     merged = _key_value_map_from_env("PRISM_ROLE_PROVIDERS")
     if explicit is not None:
@@ -203,6 +239,29 @@ def _role_model_overrides(explicit: Mapping[str, str] | None) -> dict[str, str]:
     if explicit is not None:
         merged.update(_clean_key_value_map(explicit, source="role_model_overrides"))
     return merged
+
+
+def _generic_agent_baselines(
+    explicit: list[str] | None,
+) -> list[GenericAgentBaselineName]:
+    raw_values = explicit
+    if raw_values is None:
+        raw = _env_value("PRISM_GENERIC_AGENT_BASELINES")
+        raw_values = [item.strip() for item in raw.split(",")] if raw is not None else None
+    if raw_values is None:
+        return ["codex", "claude-code"]
+    normalized: list[GenericAgentBaselineName] = []
+    for raw_value in raw_values:
+        if raw_value.strip().lower() == "none":
+            continue
+        baseline = normalize_generic_agent_baseline(raw_value)
+        if baseline not in normalized:
+            normalized.append(baseline)
+    return normalized
+
+
+def _default_generic_agent_baselines() -> list[GenericAgentBaselineName]:
+    return ["codex", "claude-code"]
 
 
 def _key_value_map_from_env(name: str) -> dict[str, str]:

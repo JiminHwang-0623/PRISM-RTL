@@ -84,7 +84,10 @@ src/prism_rtl/
     the success matrix. Runtime/model telemetry records per-run duration and
     provider usage summaries so the first experiment can compare Codex,
     Claude Code, PRISM+OpenAI, and PRISM+Anthropic before local LLM serving is
-    configured.
+    configured. Generic coding-agent baseline slots now capture configured
+    external Codex/Claude Code command runs, prompt files, stdout/stderr,
+    runtime, exit status, and local reports without treating those outputs as
+    PRISM stage-aware evidence.
 
   package/
     RunPackage manifest generation and export. The current slice promotes
@@ -306,6 +309,11 @@ transitions; subagents own bounded work orders.
     experiment track is Codex, Claude Code, PRISM+OpenAI, and PRISM+Anthropic;
     local OpenAI-compatible models remain supported but excluded from the first
     experiment track until local serving is configured.
+21. Done: add generic coding-agent baseline artifacts. Benchmark runs now
+    include Codex and Claude Code baseline slots, command-template configuration
+    through environment variables or CLI flags, per-baseline prompt/output
+    directories, stdout/stderr capture, telemetry, local reports, matrix rows,
+    claim-readiness blockers, and benchmark audit checks.
 
 ## 9. Test Map
 

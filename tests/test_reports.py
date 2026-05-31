@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from prism_rtl.config import RunConfig
 from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.generic_agents import GenericAgentBaselineResultIR
 from prism_rtl.experiments.reports import (
+    GenericAgentBaselineOutcomeIR,
     MatrixOutcomeIR,
     ModelTelemetrySummaryIR,
     SuccessMatrixRowIR,
@@ -228,6 +231,10 @@ def test_benchmark_claim_readiness_blocks_weak_evidence() -> None:
             models=["gpt-test"],
             schema_names=["DirectRTLModelOutputIR"],
         ),
+        generic_agent_baselines=[
+            _generic_agent_result("codex", status="failure", exit_code=1),
+            _generic_agent_result("claude-code", status="weak_success", exit_code=0),
+        ],
         prism_run={"verdict": "pass"},
         episode={
             "candidates": [
@@ -245,6 +252,7 @@ def test_benchmark_claim_readiness_blocks_weak_evidence() -> None:
     assert readiness.paper_claimable is False
     assert readiness.weak_success_cases == 1
     assert readiness.direct_baseline_attempted_cases == 1
+    assert readiness.generic_agent_baseline_attempted_cases == 2
     assert "gcd: PRISM reached sim_gold with weak evidence." in readiness.blockers
 
 
@@ -268,6 +276,10 @@ def test_success_matrix_treats_paper_backend_with_supporting_current_evidence_as
             models=["gpt-test"],
             schema_names=["DirectRTLModelOutputIR"],
         ),
+        generic_agent_baselines=[
+            _generic_agent_result("codex", status="failure", exit_code=1),
+            _generic_agent_result("claude-code", status="weak_success", exit_code=0),
+        ],
         prism_run={"verdict": "pass", "run_id": "prism-run"},
         episode={
             "candidates": [
@@ -309,6 +321,22 @@ def test_benchmark_claim_readiness_blocks_paper_confidence_below_backend_gate() 
                 schema_names=["DirectRTLModelOutputIR"],
             ),
         ),
+        generic_agent_baselines=[
+            GenericAgentBaselineOutcomeIR(
+                baseline="codex",
+                status="failure",
+                run_id="codex-run",
+                command_configured=True,
+                exit_code=1,
+            ),
+            GenericAgentBaselineOutcomeIR(
+                baseline="claude-code",
+                status="weak_success",
+                run_id="claude-run",
+                command_configured=True,
+                exit_code=0,
+            ),
+        ],
         prism_result=MatrixOutcomeIR(
             status="success",
             max_gate="sim_gold",
@@ -339,6 +367,22 @@ def test_benchmark_claim_readiness_blocks_fake_direct_baseline_for_paper_claims(
                 schema_names=["DirectRTLModelOutputIR"],
             ),
         ),
+        generic_agent_baselines=[
+            GenericAgentBaselineOutcomeIR(
+                baseline="codex",
+                status="failure",
+                run_id="codex-run",
+                command_configured=True,
+                exit_code=1,
+            ),
+            GenericAgentBaselineOutcomeIR(
+                baseline="claude-code",
+                status="weak_success",
+                run_id="claude-run",
+                command_configured=True,
+                exit_code=0,
+            ),
+        ],
         prism_result=MatrixOutcomeIR(
             status="success",
             max_gate="timing",
@@ -353,4 +397,63 @@ def test_benchmark_claim_readiness_blocks_fake_direct_baseline_for_paper_claims(
     assert readiness.paper_claimable_cases == 1
     assert any(
         "direct/raw baseline used fake provider" in blocker for blocker in readiness.blockers
+    )
+
+
+def test_benchmark_claim_readiness_blocks_missing_generic_agent_baselines() -> None:
+    row = SuccessMatrixRowIR(
+        case_id="gcd",
+        direct_baseline=MatrixOutcomeIR(
+            status="success",
+            max_gate="timing",
+            evidence_confidence="paper-claimable",
+            run_id="baseline-run",
+            model_telemetry=ModelTelemetrySummaryIR(
+                call_count=1,
+                providers=["openai"],
+                models=["gpt-test"],
+                schema_names=["DirectRTLModelOutputIR"],
+            ),
+        ),
+        generic_agent_baselines=[
+            GenericAgentBaselineOutcomeIR(
+                baseline="codex",
+                status="not_attempted",
+                run_id="codex-run",
+            )
+        ],
+        prism_result=MatrixOutcomeIR(
+            status="success",
+            max_gate="timing",
+            evidence_confidence="paper-claimable",
+            run_id="prism-run",
+        ),
+    )
+
+    readiness = benchmark_claim_readiness([row])
+
+    assert readiness.paper_claimable is False
+    assert readiness.generic_agent_baseline_attempted_cases == 0
+    assert "gcd: codex generic-agent baseline was not attempted." in readiness.blockers
+    assert "gcd: claude-code generic-agent baseline is missing." in readiness.blockers
+
+
+def _generic_agent_result(
+    baseline: Literal["codex", "claude-code"],
+    *,
+    status: Literal["success", "failure", "weak_success", "not_attempted"],
+    exit_code: int | None,
+) -> GenericAgentBaselineResultIR:
+    return GenericAgentBaselineResultIR(
+        case_id="gcd",
+        baseline=baseline,
+        status=status,
+        run_id=f"{baseline}-run",
+        report_path=f"/tmp/{baseline}-run/report.md",
+        command_configured=True,
+        command_executable=baseline,
+        command_hash=f"{baseline}-hash",
+        runtime_seconds=1.0,
+        exit_code=exit_code,
+        notes=f"{baseline} attempted",
     )

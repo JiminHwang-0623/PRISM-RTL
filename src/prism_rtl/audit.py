@@ -11,9 +11,11 @@ from pydantic import Field
 
 from prism_rtl.eda.evidence_ledger import evidence_replay_metadata_blockers
 from prism_rtl.experiments.baselines import BaselineResultIR
+from prism_rtl.experiments.generic_agents import GenericAgentBaselineResultIR
 from prism_rtl.experiments.reports import (
     BenchmarkClaimReadinessIR,
     BenchmarkReportIR,
+    GenericAgentBaselineOutcomeIR,
     MatrixOutcomeIR,
     benchmark_claim_readiness,
 )
@@ -237,6 +239,7 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
     direct_baseline_evidence_checks: list[RunArtifactCheckIR] = []
     direct_baseline_evidence: list[ToolRunEvidenceIR] = []
     direct_baseline_telemetry_events = 0
+    generic_agent_telemetry_events = 0
     claim_readiness: BenchmarkClaimReadinessIR | None = None
     if report is not None:
         claim_readiness = benchmark_claim_readiness(report.rows)
@@ -274,6 +277,12 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
             schema_errors=schema_errors,
         )
         blockers.extend(direct_baseline_blockers)
+        generic_agent_telemetry_events, generic_agent_blockers = _generic_agent_baseline_audit(
+            report=report,
+            report_checks=report_checks,
+            schema_errors=schema_errors,
+        )
+        blockers.extend(generic_agent_blockers)
         for nested in nested_audits:
             if nested.ok:
                 continue
@@ -321,7 +330,8 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         evidence_hashes_checked=sum(nested.evidence_hashes_checked for nested in nested_audits)
         + sum(1 for check in direct_baseline_evidence_checks if check.status == "ok"),
         telemetry_events=sum(nested.telemetry_events for nested in nested_audits)
-        + direct_baseline_telemetry_events,
+        + direct_baseline_telemetry_events
+        + generic_agent_telemetry_events,
     )
 
 
@@ -555,6 +565,20 @@ def _benchmark_report_checks(
                     path=outcome.report_path,
                 )
             )
+        for generic_outcome in row.generic_agent_baselines:
+            if generic_outcome.report_path is None:
+                continue
+            checks.append(
+                _presence_check(
+                    root=root,
+                    run_id=run_id,
+                    kind="linked_report",
+                    source=(
+                        f"case:{row.case_id}:generic_agent_baseline:{generic_outcome.baseline}"
+                    ),
+                    path=generic_outcome.report_path,
+                )
+            )
     return checks
 
 
@@ -627,6 +651,41 @@ def _benchmark_link_identity_blockers(
                     f"{source}: direct baseline outcome mismatch: {mismatch}"
                     for mismatch in _direct_baseline_outcome_mismatches(baseline_result, outcome)
                 )
+        for generic_outcome in row.generic_agent_baselines:
+            if generic_outcome.report_path is None:
+                continue
+            source = f"case:{row.case_id}:generic_agent_baseline:{generic_outcome.baseline}"
+            check = checks_by_source.get(source)
+            if check is None or check.status != "ok" or check.resolved_path is None:
+                continue
+            report_dir = Path(check.resolved_path).parent
+            if generic_outcome.run_id is None:
+                blockers.append(
+                    f"{source}: linked generic agent baseline report is missing run_id."
+                )
+                continue
+            if report_dir.name != generic_outcome.run_id:
+                blockers.append(
+                    f"{source}: linked generic agent baseline report run_id mismatch: "
+                    f"matrix has {generic_outcome.run_id!r}, "
+                    f"report directory is {report_dir.name!r}."
+                )
+            payload = _read_json(
+                report_dir / "generic_agent_baseline_result.json",
+                schema_errors,
+            )
+            if not isinstance(payload, Mapping):
+                blockers.append(f"{source}: linked generic agent baseline report lacks metadata.")
+                continue
+            try:
+                result = GenericAgentBaselineResultIR.model_validate(payload)
+            except Exception as exc:
+                schema_errors.append(f"{source}: generic_agent_baseline_result.json: {exc}")
+                continue
+            blockers.extend(
+                f"{source}: generic agent baseline outcome mismatch: {mismatch}"
+                for mismatch in _generic_agent_baseline_mismatches(result, generic_outcome)
+            )
     return blockers
 
 
@@ -718,6 +777,34 @@ def _direct_baseline_outcome_mismatches(
     ]
 
 
+def _generic_agent_baseline_mismatches(
+    result: GenericAgentBaselineResultIR,
+    outcome: GenericAgentBaselineOutcomeIR,
+) -> list[str]:
+    fields: list[tuple[str, object, object]] = [
+        ("baseline", result.baseline, outcome.baseline),
+        ("status", result.status, outcome.status),
+        ("run_id", result.run_id, outcome.run_id),
+        ("report_path", result.report_path, outcome.report_path),
+        ("command_configured", result.command_configured, outcome.command_configured),
+        ("command_executable", result.command_executable, outcome.command_executable),
+        ("command_hash", result.command_hash, outcome.command_hash),
+        ("prompt_path", result.prompt_path, outcome.prompt_path),
+        ("stdout_path", result.stdout_path, outcome.stdout_path),
+        ("stderr_path", result.stderr_path, outcome.stderr_path),
+        ("output_dir", result.output_dir, outcome.output_dir),
+        ("runtime_seconds", result.runtime_seconds, outcome.runtime_seconds),
+        ("exit_code", result.exit_code, outcome.exit_code),
+        ("timed_out", result.timed_out, outcome.timed_out),
+        ("notes", result.notes, outcome.notes),
+    ]
+    return [
+        f"{name} matrix={actual!r} generic_agent_result={expected!r}"
+        for name, expected, actual in fields
+        if actual != expected
+    ]
+
+
 def _direct_baseline_evidence_audit(
     *,
     report: BenchmarkReportIR,
@@ -777,6 +864,34 @@ def _direct_baseline_evidence_audit(
         blockers.extend(_check_blockers("direct baseline evidence", row_checks))
         blockers.extend(evidence_replay_metadata_blockers(parsed_evidence))
     return checks, evidence_items, blockers, telemetry_events
+
+
+def _generic_agent_baseline_audit(
+    *,
+    report: BenchmarkReportIR,
+    report_checks: Iterable[RunArtifactCheckIR],
+    schema_errors: list[str],
+) -> tuple[int, list[str]]:
+    telemetry_events = 0
+    blockers: list[str] = []
+    checks_by_source = {check.source: check for check in report_checks}
+    for row in report.rows:
+        for outcome in row.generic_agent_baselines:
+            if outcome.report_path is None:
+                continue
+            source = f"case:{row.case_id}:generic_agent_baseline:{outcome.baseline}"
+            check = checks_by_source.get(source)
+            if check is None or check.status != "ok" or check.resolved_path is None:
+                continue
+            report_dir = Path(check.resolved_path).parent
+            row_events, row_blockers = _audit_telemetry_file(
+                report_dir,
+                schema_errors,
+                required=outcome.run_id is not None,
+            )
+            telemetry_events += row_events
+            blockers.extend(f"{source}: {blocker}" for blocker in row_blockers)
+    return telemetry_events, blockers
 
 
 def _source_from_report_check(report_checks: Iterable[RunArtifactCheckIR], run_dir: str) -> str:

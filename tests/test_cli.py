@@ -68,6 +68,14 @@ def test_cli_models_reports_provider_alias_and_role_override_hints(
         "prism-openai",
         "prism-anthropic",
     ]
+    assert payload["generic_agent_baselines"]["default"] == ["codex", "claude-code"]
+    assert payload["generic_agent_baselines"]["selection_env"] == "PRISM_GENERIC_AGENT_BASELINES"
+    assert payload["generic_agent_baselines"]["codex_command_env"] == (
+        "PRISM_CODEX_BASELINE_COMMAND"
+    )
+    assert payload["generic_agent_baselines"]["claude_code_command_env"] == (
+        "PRISM_CLAUDE_CODE_BASELINE_COMMAND"
+    )
     assert payload["usage_tracking"]["run_artifact"] == "usage_summary.json"
     assert payload["role_overrides"]["provider_env"] == "PRISM_ROLE_PROVIDERS"
     assert payload["role_overrides"]["cli_provider"] == "--role-provider role=provider"
@@ -1167,6 +1175,47 @@ def test_cli_audit_benchmark_directory_checks_direct_baseline_result_payload(
     assert audit_payload["ok"] is False
     assert any(
         "direct baseline outcome mismatch" in blocker for blocker in audit_payload["blockers"]
+    )
+
+
+def test_cli_audit_benchmark_directory_checks_generic_agent_baseline_result_payload(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench_result = main(
+        [
+            "bench",
+            "run",
+            "benchmarks/manifests/smoke.yaml",
+            "--limit",
+            "1",
+            "--provider",
+            "fake",
+            "--tool-flow",
+            "fake",
+            "--run-root",
+            str(tmp_path / "bench"),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    bench_payload = json.loads(capsys.readouterr().out)
+    matrix = json.loads(Path(bench_payload["success_matrix_path"]).read_text(encoding="utf-8"))
+    generic_report_path = Path(matrix["rows"][0]["generic_agent_baselines"][0]["report_path"])
+    generic_result_path = generic_report_path.parent / "generic_agent_baseline_result.json"
+    generic_result = json.loads(generic_result_path.read_text(encoding="utf-8"))
+    generic_result["status"] = "failure"
+    generic_result_path.write_text(json.dumps(generic_result, indent=2) + "\n", encoding="utf-8")
+
+    audit_result = main(["audit", bench_payload["run_dir"]])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert bench_result == 0
+    assert audit_result == 1
+    assert audit_payload["audit_kind"] == "benchmark"
+    assert audit_payload["ok"] is False
+    assert any(
+        "generic agent baseline outcome mismatch" in blocker
+        for blocker in audit_payload["blockers"]
     )
 
 

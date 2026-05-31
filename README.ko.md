@@ -127,9 +127,9 @@ scoped command-group help를 포함해 provider routing과 nested CLI entry poin
 provider 설정 여부, `professor_seed` benchmark manifest 존재 여부,
 commercial backend evidence를 위한 `PRISM_SYNTH_TARGET_LIBRARY` 설정 여부,
 tracked `.github/workflows/ci.yml` 존재 여부를 보고합니다. 또한 direct/raw
-baseline과 `claim_readiness.paper_claimable` 값이 `true`인 audited benchmark
-matrix처럼 아직 필요한 paper evidence를 나열하되, secret, local endpoint URL,
-commercial library path는 출력하지 않습니다.
+baseline, generic-agent baseline track, 그리고 `claim_readiness.paper_claimable`
+값이 `true`인 audited benchmark matrix처럼 아직 필요한 paper evidence를 나열하되,
+secret, local endpoint URL, commercial library path는 출력하지 않습니다.
 `no_secret_quality_commands` 필드는 `docs/ci/github-actions.yml`이 반영하는 전체
 local quality/package-install gate 목록이며, built wheel console-script smoke까지
 포함합니다.
@@ -143,7 +143,12 @@ OpenAI, Anthropic, local OpenAI-compatible endpoint를 같은 provider contract 
 
 첫 실험 비교축은 Codex, Claude Code, PRISM+OpenAI, PRISM+Anthropic으로 둡니다.
 local OpenAI-compatible endpoint는 확장점으로 유지하지만, 첫 실험 준비에는 요구하지
-않습니다.
+않습니다. Benchmark run은 Codex와 Claude Code generic coding-agent baseline slot을
+항상 matrix에 남깁니다. 실제 외부 CLI 실행은 `PRISM_CODEX_BASELINE_COMMAND`,
+`PRISM_CLAUDE_CODE_BASELINE_COMMAND` 또는 `prism bench run`의
+`--codex-baseline-command`, `--claude-code-baseline-command`로 설정합니다. Command
+template은 `{task_path}`, `{run_dir}`, `{prompt_path}`, `{output_dir}`, `{top_module}`
+placeholder를 사용할 수 있습니다.
 
 ```bash
 export OPENAI_API_KEY=...
@@ -235,16 +240,22 @@ uv run prism bench split benchmarks/manifests/chstone_smoke.yaml
 ```
 
 benchmark run은 `success_matrix.json`, `report.md`, `report.html`을 생성합니다.
-사람이 읽는 report는 case별 direct-baseline/PRISM run report 경로와 outcome별
-evidence confidence를 함께 보여줍니다. 가능한 경우 report path는 benchmark run
-directory 기준 relative path로 렌더링되므로 run directory를 archive하거나 다른
-위치로 copy한 뒤에도 machine-readable matrix와 inspect 가능한 artifact를 바로
-연결할 수 있습니다.
+사람이 읽는 report는 case별 direct-baseline, generic-agent baseline, PRISM run
+report 경로와 outcome별 evidence confidence를 함께 보여줍니다. 가능한 경우 report
+path는 benchmark run directory 기준 relative path로 렌더링되므로 run directory를
+archive하거나 다른 위치로 copy한 뒤에도 machine-readable matrix와 inspect 가능한
+artifact를 바로 연결할 수 있습니다.
+Generic coding-agent baseline은 외부 command baseline입니다. PRISM은 baseline prompt와
+output directory를 만들고, 설정된 Codex 또는 Claude Code command를 timeout 안에서
+실행한 뒤 command provenance, stdout/stderr, runtime, exit status, local report를
+남깁니다. Command가 설정되지 않은 baseline은 `not_attempted`로 남겨 첫 비교축이
+조용히 빠지지 않게 합니다.
 Claim-readiness summary는 weak, fake-only, skipped, simulation-only evidence가
 paper-claimable synthesis/equivalence/timing/PPA proof로 오해되지 않게 합니다.
 Matrix가 paper-claimable이 되려면 모든 attempted PRISM row가 `synth` 이상의
 backend gate에서 paper-claimable evidence를 가져야 하고 direct/raw baseline도
-non-fake provider로 attempted 상태여야 합니다.
+non-fake provider로 attempted 상태여야 하며, 필요한 Codex와 Claude Code
+generic-agent baseline도 attempted 상태여야 합니다.
 
 ## 아키텍처 메모
 

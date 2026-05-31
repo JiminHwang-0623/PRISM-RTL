@@ -10,7 +10,12 @@ from typing import cast
 
 from prism_rtl import __version__
 from prism_rtl.audit import RunAuditIR, audit_run_directory
-from prism_rtl.config import PROVIDER_INPUT_CHOICES, RunConfig, ToolFlowName
+from prism_rtl.config import (
+    GENERIC_AGENT_BASELINE_INPUT_CHOICES,
+    PROVIDER_INPUT_CHOICES,
+    RunConfig,
+    ToolFlowName,
+)
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
@@ -272,6 +277,29 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
             "Use PRISM_PRICE_TABLE to configure this through the environment."
         ),
     )
+    parser.add_argument(
+        "--agent-baseline",
+        action="append",
+        choices=(*GENERIC_AGENT_BASELINE_INPUT_CHOICES, "none"),
+        help=(
+            "Generic coding-agent baseline to include for benchmark runs. "
+            "May be repeated; use none to disable configured generic baselines."
+        ),
+    )
+    parser.add_argument(
+        "--codex-baseline-command",
+        help=(
+            "Command template for the Codex generic-agent baseline. Placeholders: "
+            "{task_path}, {run_dir}, {prompt_path}, {output_dir}, {top_module}."
+        ),
+    )
+    parser.add_argument(
+        "--claude-code-baseline-command",
+        help=(
+            "Command template for the Claude Code generic-agent baseline. "
+            "Placeholders: {task_path}, {run_dir}, {prompt_path}, {output_dir}, {top_module}."
+        ),
+    )
     parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
 
 
@@ -296,6 +324,9 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         synthesis_link_library=args.synthesis_link_library,
         synthesis_clock_period_ns=args.synthesis_clock_period_ns,
         price_table_path=args.price_table,
+        generic_agent_baselines=args.agent_baseline,
+        codex_baseline_command=args.codex_baseline_command,
+        claude_code_baseline_command=args.claude_code_baseline_command,
     )
 
 
@@ -368,6 +399,15 @@ def _cmd_models(args: argparse.Namespace) -> int:
                     "prism-openai",
                     "prism-anthropic",
                 ],
+                "generic_agent_baselines": {
+                    "default": ["codex", "claude-code"],
+                    "selection_env": "PRISM_GENERIC_AGENT_BASELINES",
+                    "codex_command_env": "PRISM_CODEX_BASELINE_COMMAND",
+                    "claude_code_command_env": "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
+                    "cli_selection": "--agent-baseline",
+                    "codex_cli": "--codex-baseline-command",
+                    "claude_code_cli": "--claude-code-baseline-command",
+                },
                 "usage_tracking": {
                     "price_table_env": "PRISM_PRICE_TABLE",
                     "price_table_cli": "--price-table",

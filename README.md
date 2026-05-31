@@ -146,7 +146,8 @@ whether a non-fake provider is configured, the `professor_seed` benchmark
 manifests are present, `PRISM_SYNTH_TARGET_LIBRARY` is configured for commercial
 backend evidence, and a tracked `.github/workflows/ci.yml` exists. It also lists
 the remaining paper evidence, including a direct/raw baseline and an audited
-benchmark matrix whose `claim_readiness.paper_claimable` value is `true`,
+generic-agent baseline track, plus an audited benchmark matrix whose
+`claim_readiness.paper_claimable` value is `true`,
 without echoing secrets, local endpoint URLs, or commercial library paths. The
 `no_secret_quality_commands` field lists the full local quality and
 package-install gate mirrored by `docs/ci/github-actions.yml`, including the
@@ -162,7 +163,12 @@ Canonical provider names are `openai`, `anthropic`, `local`, and `fake`; CLI and
 The first experiment track is scoped to Codex, Claude Code, PRISM with OpenAI
 models, and PRISM with Anthropic models. Local OpenAI-compatible endpoints stay
 available as an extension point, but they are not required for the first
-experiment setup.
+experiment setup. Benchmark runs now include generic coding-agent baseline
+slots for Codex and Claude Code. Configure those external CLIs with
+`PRISM_CODEX_BASELINE_COMMAND` and `PRISM_CLAUDE_CODE_BASELINE_COMMAND`, or pass
+`--codex-baseline-command` / `--claude-code-baseline-command` to `prism bench run`.
+Command templates may use `{task_path}`, `{run_dir}`, `{prompt_path}`,
+`{output_dir}`, and `{top_module}` placeholders.
 
 ```bash
 export OPENAI_API_KEY=...
@@ -310,10 +316,11 @@ future memory or prompt-evolution proposals, while validation and holdout cases 
 reserved for frozen inference-mode evaluation.
 
 Benchmark runs write `success_matrix.json`, `report.md`, and `report.html`. Reports
-separate prior claims, prior reproduction, direct baseline results, and PRISM results
+separate prior claims, prior reproduction, direct baseline results, generic coding-agent
+baseline results, and PRISM results
 so that each case has an evidence gate such as `parse`, `compile`, `elaborate`,
 `sim_gold`, `assert`, `synth`, `equiv`, `timing`, or `ppa_target`.
-The human report also lists direct-baseline and PRISM run report paths per case,
+The human report also lists direct-baseline, generic-agent baseline, and PRISM run report paths per case,
 rendered relative to the benchmark run directory when possible, plus the evidence
 confidence attached to each outcome. This keeps the machine-readable matrix and
 the inspectable artifacts connected even after a run directory is archived or
@@ -324,12 +331,19 @@ verification planner and tool adapter boundary as PRISM. Each direct-baseline an
 PRISM row includes a redacted model telemetry summary with provider, model,
 schema, token total, and request-identifier counts; prompts, secrets, base URLs,
 and raw provider responses are not copied into benchmark reports.
+Generic coding-agent baselines are external-command baselines. PRISM writes a
+baseline prompt and output directory, runs the configured Codex or Claude Code
+command under a bounded timeout, and records command provenance, stdout/stderr,
+runtime, exit status, and a local report without copying secrets into the
+matrix. Missing generic-agent commands stay visible as `not_attempted` rows so
+the first comparison axes cannot silently disappear.
 Benchmark reports also include a claim-readiness summary that keeps weak,
 fake-only, skipped, or simulation-only evidence from being mistaken for
 paper-claimable synthesis, equivalence, timing, or PPA proof. A matrix is
 paper-claimable only when every attempted PRISM row has paper-claimable evidence
 at or beyond the `synth` backend gate and the direct/raw baseline was attempted
-with a non-fake provider.
+with a non-fake provider, while the required Codex and Claude Code generic-agent
+baselines were attempted.
 When a split manifest is supplied, `bench run` filters to the selected split,
 records per-row memory-write permission, and preserves pending or limit-skipped
 cases as `not_attempted` rows instead of silently dropping them from the matrix.

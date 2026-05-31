@@ -20,6 +20,9 @@ def test_run_config_ignores_blank_environment_values(
         "PRISM_SYNTH_LINK_LIBRARY",
         "PRISM_SYNTH_CLOCK_PERIOD_NS",
         "PRISM_PRICE_TABLE",
+        "PRISM_GENERIC_AGENT_BASELINES",
+        "PRISM_CODEX_BASELINE_COMMAND",
+        "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
     ):
         monkeypatch.setenv(name, "")
 
@@ -35,6 +38,9 @@ def test_run_config_ignores_blank_environment_values(
     assert config.synthesis_link_library is None
     assert config.synthesis_clock_period_ns is None
     assert config.price_table_path is None
+    assert config.generic_agent_baselines == ["codex", "claude-code"]
+    assert config.codex_baseline_command is None
+    assert config.claude_code_baseline_command is None
     assert openai_config.model == "gpt-5.5"
 
 
@@ -143,3 +149,19 @@ def test_run_config_reads_price_table_path_and_loads_decimal_rates(
     assert loaded is not None
     assert str(loaded["openai/gpt-test"]["input_per_mtok"]) == "2.5"
     assert str(loaded["openai/gpt-test"]["output_per_mtok"]) == "10"
+
+
+def test_run_config_reads_generic_agent_baseline_selection_and_commands(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PRISM_GENERIC_AGENT_BASELINES", "codex,claude_code,codex")
+    monkeypatch.setenv("PRISM_CODEX_BASELINE_COMMAND", "codex exec --input {prompt_path}")
+    monkeypatch.setenv("PRISM_CLAUDE_CODE_BASELINE_COMMAND", "claude -p {prompt_path}")
+
+    config = RunConfig.from_env()
+    disabled = RunConfig.from_env(generic_agent_baselines=["none"])
+
+    assert config.generic_agent_baselines == ["codex", "claude-code"]
+    assert config.command_for_generic_agent_baseline("codex") == "codex exec --input {prompt_path}"
+    assert config.command_for_generic_agent_baseline("claude-code") == "claude -p {prompt_path}"
+    assert disabled.generic_agent_baselines == []
