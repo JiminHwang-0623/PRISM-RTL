@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from prism_rtl.ir.base import PrismBaseModel, PrismStrEnum
 
@@ -55,6 +55,13 @@ class ToolCallIR(PrismBaseModel):
 
 
 class ToolResultIR(PrismBaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        validate_assignment=True,
+        use_enum_values=True,
+        str_strip_whitespace=False,
+    )
+
     tool_call_id: str
     tool_name: str
     ok: bool
