@@ -49,6 +49,24 @@ def test_run_config_reads_memory_settings_from_env(
     assert config.memory_db_path == Path("/tmp/prism-memory.sqlite")
 
 
+def test_run_config_normalizes_provider_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRISM_DEFAULT_PROVIDER", "chatgpt")
+    monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-alias-test")
+    monkeypatch.setenv("PRISM_ANTHROPIC_MODEL", "claude-alias-test")
+    monkeypatch.setenv("PRISM_LOCAL_MODEL", "local-alias-test")
+
+    env_config = RunConfig.from_env()
+    claude_config = RunConfig.from_env(provider="claude")
+    local_config = RunConfig.from_env(provider="local-llm")
+
+    assert env_config.provider == "openai"
+    assert env_config.model == "gpt-alias-test"
+    assert claude_config.provider == "anthropic"
+    assert claude_config.model == "claude-alias-test"
+    assert local_config.provider == "local"
+    assert local_config.model == "local-alias-test"
+
+
 def test_run_config_reads_synthesis_settings_from_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

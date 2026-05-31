@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from pydantic import Field
 
@@ -11,6 +12,20 @@ from prism_rtl.ir.base import PrismBaseModel
 ProviderName = Literal["openai", "anthropic", "local", "fake"]
 ToolFlowName = Literal["fake", "commercial", "open"]
 RunMode = Literal["inference", "train"]
+
+PROVIDER_ALIASES: Mapping[str, ProviderName] = {
+    "openai": "openai",
+    "chatgpt": "openai",
+    "anthropic": "anthropic",
+    "claude": "anthropic",
+    "local": "local",
+    "local-llm": "local",
+    "local_llm": "local",
+    "openai-compatible": "local",
+    "openai_compatible": "local",
+    "fake": "fake",
+}
+PROVIDER_INPUT_CHOICES = tuple(PROVIDER_ALIASES)
 
 
 class RunConfig(PrismBaseModel):
@@ -35,7 +50,7 @@ class RunConfig(PrismBaseModel):
     def from_env(
         cls,
         *,
-        provider: ProviderName | None = None,
+        provider: str | None = None,
         model: str | None = None,
         base_url: str | None = None,
         tool_flow: ToolFlowName = "fake",
@@ -52,9 +67,7 @@ class RunConfig(PrismBaseModel):
         synthesis_link_library: str | None = None,
         synthesis_clock_period_ns: float | None = None,
     ) -> RunConfig:
-        selected_provider = cast(
-            ProviderName, provider or _env_value("PRISM_DEFAULT_PROVIDER") or "fake"
-        )
+        selected_provider = normalize_provider(provider or _env_value("PRISM_DEFAULT_PROVIDER"))
         if dry_run:
             selected_provider = "fake"
         selected_model = model or _default_model(selected_provider)
@@ -104,6 +117,16 @@ def _default_model(provider: str) -> str:
     if provider == "local":
         return _env_value("PRISM_LOCAL_MODEL") or "local-model"
     return "deterministic"
+
+
+def normalize_provider(provider: str | None) -> ProviderName:
+    if provider is None or provider.strip() == "":
+        return "fake"
+    key = provider.strip().lower()
+    if key not in PROVIDER_ALIASES:
+        allowed = ", ".join(PROVIDER_INPUT_CHOICES)
+        raise ValueError(f"unknown provider {provider!r}; expected one of: {allowed}")
+    return PROVIDER_ALIASES[key]
 
 
 def _memory_version_from_env() -> int | None:

@@ -12,6 +12,8 @@ src/prism_rtl/
 
   config.py
     Loads project, provider, model, tool, EDA, and benchmark configuration.
+    User-facing provider aliases such as `chatgpt`, `claude`, and `local-llm`
+    are normalized here before they enter durable run state.
 
   ir/
     Pydantic schemas for all durable state and artifacts.

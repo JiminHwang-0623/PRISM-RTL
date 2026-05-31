@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from prism_rtl.config import ProviderName, RunConfig
+from prism_rtl.config import ProviderName, RunConfig, normalize_provider
 from prism_rtl.ir.base import PrismBaseModel
 
 ProviderReadiness = Literal["ready", "missing_config"]
@@ -34,7 +34,7 @@ class ProviderDoctorReportIR(PrismBaseModel):
     summary: dict[str, int]
 
 
-def provider_doctor_report(provider: ProviderName | None = None) -> ProviderDoctorReportIR:
+def provider_doctor_report(provider: str | None = None) -> ProviderDoctorReportIR:
     rows = [_provider_readiness(name) for name in _selected_providers(provider)]
     counts = Counter(row.readiness for row in rows)
     return ProviderDoctorReportIR(
@@ -46,9 +46,9 @@ def provider_doctor_report(provider: ProviderName | None = None) -> ProviderDoct
     )
 
 
-def _selected_providers(provider: ProviderName | None) -> tuple[ProviderName, ...]:
+def _selected_providers(provider: str | None) -> tuple[ProviderName, ...]:
     if provider is not None:
-        return (provider,)
+        return (normalize_provider(provider),)
     return ("openai", "anthropic", "local", "fake")
 
 

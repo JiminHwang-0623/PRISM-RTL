@@ -155,16 +155,19 @@ built-wheel console-script smoke.
 ## Providers
 
 PRISM-RTL supports OpenAI, Anthropic, and local OpenAI-compatible endpoints behind one provider contract. Model names are runtime configuration, not framework constants.
+Canonical provider names are `openai`, `anthropic`, `local`, and `fake`; CLI and
+`PRISM_DEFAULT_PROVIDER` also accept user-facing aliases such as `chatgpt`,
+`claude`, and `local-llm`.
 
 ```bash
 export OPENAI_API_KEY=...
-uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_OPENAI_MODEL"
+uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
 
 export ANTHROPIC_API_KEY=...
-uv run prism run examples/gcd/task.yaml --provider anthropic --model "$PRISM_ANTHROPIC_MODEL"
+uv run prism run examples/gcd/task.yaml --provider claude --model "$PRISM_ANTHROPIC_MODEL"
 
 uv run prism run examples/gcd/task.yaml \
-  --provider local \
+  --provider local-llm \
   --base-url http://127.0.0.1:8000/v1 \
   --model Qwen/Qwen3-32B
 ```

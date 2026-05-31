@@ -1306,7 +1306,7 @@ def test_cli_providers_doctor_filters_without_leaking_local_endpoint(
     monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:8000/v1")
     monkeypatch.setenv("PRISM_LOCAL_MODEL", "local-smoke")
 
-    result = main(["providers", "doctor", "--provider", "local"])
+    result = main(["providers", "doctor", "--provider", "local-llm"])
 
     captured = capsys.readouterr().out
     payload = json.loads(captured)

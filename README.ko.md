@@ -136,11 +136,14 @@ local quality/package-install gate 목록이며, built wheel console-script smok
 
 ## Provider
 
-OpenAI, Anthropic, local OpenAI-compatible endpoint를 같은 provider contract 뒤에서 사용합니다. 모델 이름은 코드에 고정하지 않고 환경 변수나 CLI 인자로 지정합니다.
+OpenAI, Anthropic, local OpenAI-compatible endpoint를 같은 provider contract 뒤에서 사용합니다.
+모델 이름은 코드에 고정하지 않고 환경 변수나 CLI 인자로 지정합니다. Canonical provider
+이름은 `openai`, `anthropic`, `local`, `fake`이며 CLI와 `PRISM_DEFAULT_PROVIDER`는
+`chatgpt`, `claude`, `local-llm` 같은 alias도 입력으로 받습니다.
 
 ```bash
 export OPENAI_API_KEY=...
-uv run prism run examples/fir_16tap/task.yaml --provider openai --model "$PRISM_OPENAI_MODEL"
+uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
 ```
 
 모델 호출 없이 provider 설정 readiness를 먼저 확인할 수 있습니다.

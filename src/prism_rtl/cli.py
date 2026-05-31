@@ -10,7 +10,7 @@ from typing import cast
 
 from prism_rtl import __version__
 from prism_rtl.audit import RunAuditIR, audit_run_directory
-from prism_rtl.config import ProviderName, RunConfig, ToolFlowName
+from prism_rtl.config import PROVIDER_INPUT_CHOICES, RunConfig, ToolFlowName
 from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
@@ -109,13 +109,11 @@ def _build_parser() -> argparse.ArgumentParser:
     providers_doctor_p = providers_sub.add_parser(
         "doctor", help="Check provider configuration readiness"
     )
-    providers_doctor_p.add_argument("--provider", choices=["openai", "anthropic", "local", "fake"])
+    providers_doctor_p.add_argument("--provider", choices=PROVIDER_INPUT_CHOICES)
     providers_doctor_p.set_defaults(handler=_cmd_providers_doctor)
 
     dry_p = sub.add_parser("dry-call", help="Exercise the provider contract with a tiny schema")
-    dry_p.add_argument(
-        "--provider", choices=["openai", "anthropic", "local", "fake"], default="fake"
-    )
+    dry_p.add_argument("--provider", choices=PROVIDER_INPUT_CHOICES, default="fake")
     dry_p.add_argument("--model")
     dry_p.add_argument("--base-url")
     dry_p.set_defaults(handler=_cmd_dry_call)
@@ -232,9 +230,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = True) -> None:
     _ = include_task
-    parser.add_argument(
-        "--provider", choices=["openai", "anthropic", "local", "fake"], default=None
-    )
+    parser.add_argument("--provider", choices=PROVIDER_INPUT_CHOICES, default=None)
     parser.add_argument("--model")
     parser.add_argument("--base-url")
     parser.add_argument("--tool-flow", choices=["fake", "commercial", "open"], default="fake")
@@ -317,12 +313,18 @@ def _cmd_models(args: argparse.Namespace) -> int:
         json.dumps(
             {
                 "providers": {
-                    "openai": {"env_key": "OPENAI_API_KEY", "model_env": "PRISM_OPENAI_MODEL"},
+                    "openai": {
+                        "aliases": ["chatgpt"],
+                        "env_key": "OPENAI_API_KEY",
+                        "model_env": "PRISM_OPENAI_MODEL",
+                    },
                     "anthropic": {
+                        "aliases": ["claude"],
                         "env_key": "ANTHROPIC_API_KEY",
                         "model_env": "PRISM_ANTHROPIC_MODEL",
                     },
                     "local": {
+                        "aliases": ["local-llm", "local_llm", "openai-compatible"],
                         "base_url_env": "PRISM_LOCAL_BASE_URL",
                         "api_key_env": "PRISM_LOCAL_API_KEY",
                         "model_env": "PRISM_LOCAL_MODEL",
@@ -338,7 +340,7 @@ def _cmd_models(args: argparse.Namespace) -> int:
 
 
 def _cmd_providers_doctor(args: argparse.Namespace) -> int:
-    provider = cast(ProviderName | None, args.provider)
+    provider = cast(str | None, args.provider)
     result = provider_doctor_report(provider=provider)
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0
