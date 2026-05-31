@@ -63,6 +63,7 @@ def test_cli_command_groups_print_scoped_help(
         ["dry-call", "--help"],
         ["tools", "--help"],
         ["tools", "doctor", "--help"],
+        ["tools", "probe", "--help"],
         ["bench", "--help"],
         ["bench", "fetch", "--help"],
         ["bench", "import", "--help"],
@@ -1433,6 +1434,24 @@ def test_cli_tools_doctor_commercial_accepts_synthesis_config_flags(
     assert by_tool["dc_shell"]["readiness"] == "ready"
     assert by_tool["pt_shell"]["readiness"] == "requires_run_artifact"
     assert by_tool["pt_shell"]["missing_config"] == []
+
+
+def test_cli_tools_probe_prepares_vcs_workspace(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: None)
+
+    result = main(["tools", "probe", "--work-root", tmp_path.as_posix()])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert result == 0
+    assert payload["status"] == "planned"
+    assert payload["execute"] is False
+    assert payload["commands"][0]["command"][0] == "vcs"
+    assert Path(payload["work_dir"]).name == "vcs_minimal"
+    assert (tmp_path / "vcs_minimal" / "prism_vcs_probe_top.sv").exists()
 
 
 def test_cli_evolve_propose_and_eval_skip_regression(

@@ -15,7 +15,7 @@ from prism_rtl.datasets.fetcher import fetch_benchmark_sources
 from prism_rtl.datasets.importer import import_benchmark_manifest
 from prism_rtl.datasets.splits import split_benchmark_manifest
 from prism_rtl.doctor import repository_doctor_report
-from prism_rtl.eda import tool_specs_for_flow
+from prism_rtl.eda import run_vcs_minimal_probe, tool_specs_for_flow
 from prism_rtl.evolution import (
     evaluate_harness_evolution_proposal,
     propose_harness_evolution,
@@ -124,6 +124,20 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_p.add_argument("--synthesis-link-library")
     doctor_p.add_argument("--synthesis-clock-period-ns", type=float)
     doctor_p.set_defaults(handler=_cmd_tools_doctor)
+
+    probe_p = tools_sub.add_parser(
+        "probe",
+        help="Prepare or run opt-in EDA smoke probes under /tmp",
+    )
+    probe_p.add_argument("--tool", choices=["vcs"], default="vcs")
+    probe_p.add_argument("--work-root", default="/tmp/prism-rtl-probes")
+    probe_p.add_argument("--timeout-seconds", type=int, default=30)
+    probe_p.add_argument(
+        "--execute",
+        action="store_true",
+        help="Actually invoke the selected EDA executable; default only prepares probe files",
+    )
+    probe_p.set_defaults(handler=_cmd_tools_probe)
 
     bench_p = sub.add_parser("bench", help="Benchmark utilities", description="Benchmark utilities")
     bench_p.set_defaults(handler=_help_handler(bench_p))
@@ -374,6 +388,19 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
         payload["config"] = _commercial_doctor_config(config)
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0
+
+
+def _cmd_tools_probe(args: argparse.Namespace) -> int:
+    if args.tool == "vcs":
+        result = run_vcs_minimal_probe(
+            work_root=args.work_root,
+            execute=args.execute,
+            timeout_seconds=args.timeout_seconds,
+        )
+    else:  # pragma: no cover - argparse constrains this today.
+        raise ValueError(f"Unsupported EDA probe tool: {args.tool}")
+    print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
+    return 0 if result.status in {"pass", "planned"} else 1
 
 
 def _tool_version_probe(tool_name: str, path: str | None) -> dict[str, object] | None:
