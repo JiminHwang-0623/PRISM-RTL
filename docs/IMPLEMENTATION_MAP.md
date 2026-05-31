@@ -48,7 +48,8 @@ src/prism_rtl/
     and failure routing. EDA tools are executed through generic shell/task
     tools; this package normalizes evidence. The current slice includes
     `trajectory.py`, which turns generic shell results into replayable
-    `EdaTrajectoryIR` records.
+    `EdaTrajectoryIR` records, plus `fake_backend.py` for license-free CI and
+    example trajectories.
 
   benchmarks/
     Benchmark acquisition and preparation, starting with MachSuite AES.
@@ -221,7 +222,7 @@ transitions; subagents own bounded work orders.
 5. Done: implement first EDA trajectory capture from generic shell results.
 6. Done: add provider adapters that consume `AgentCallIR` directly and render
    provider-native request bodies.
-7. Next: add fake EDA backend through the new trajectory path.
+7. Done: add fake EDA backend through the new trajectory path.
 8. Next: add MachSuite AES preparation.
 9. Next: add VCS/DC/Formality/PrimeTime parser interfaces.
 10. Next: add opt-in `/tmp` commercial-tool smoke probes.

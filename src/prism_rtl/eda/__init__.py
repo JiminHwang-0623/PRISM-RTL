@@ -1,4 +1,5 @@
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
+from prism_rtl.eda.fake_backend import FakeEdaBackend
 from prism_rtl.eda.tool_runner import (
     CommercialToolAdapter,
     DetectOnlyToolAdapter,
@@ -19,6 +20,7 @@ __all__ = [
     "EDAToolSpecIR",
     "EdaTrajectoryRecorder",
     "FailureNormalizer",
+    "FakeEdaBackend",
     "FakeToolAdapter",
     "OpenSourceToolAdapter",
     "ToolAdapter",
