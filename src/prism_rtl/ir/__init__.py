@@ -1,6 +1,7 @@
 from prism_rtl.ir.agent_call import AgentCallIR, PromptBlockIR, PromptProfileIR
 from prism_rtl.ir.anchors import ArtifactAnchorIR
 from prism_rtl.ir.artifacts import ArtifactReferenceIR, RTLArtifactIR
+from prism_rtl.ir.eda import EdaTrajectoryIR, ShellCommandIR
 from prism_rtl.ir.evidence import FailureCardIR, ToolRunEvidenceIR
 from prism_rtl.ir.intent import HardwareIntentIR
 from prism_rtl.ir.microarchitecture import MicroarchitecturePlanIR, MicroarchitecturePlanSetIR
@@ -21,6 +22,7 @@ __all__ = [
     "AgentRole",
     "ArtifactAnchorIR",
     "ArtifactReferenceIR",
+    "EdaTrajectoryIR",
     "FailureCardIR",
     "HardwareContractIR",
     "HardwareIntentIR",
@@ -39,6 +41,7 @@ __all__ = [
     "RunBoardIR",
     "RunPackageManifestIR",
     "RunStage",
+    "ShellCommandIR",
     "ToolCallIR",
     "ToolResultIR",
     "ToolRunEvidenceIR",

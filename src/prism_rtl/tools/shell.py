@@ -55,7 +55,12 @@ class RunShellTool:
         )
         combined = _format_output(completed.stdout, completed.stderr)
         artifact_ids: list[str] = []
-        metadata: dict[str, str] = {"cwd": cwd.as_posix()}
+        metadata: dict[str, object] = {
+            "command": command,
+            "cwd": cwd.as_posix(),
+            "timeout_seconds": timeout,
+            "return_code": completed.returncode,
+        }
         content = combined
         if len(combined) > self.spec.max_result_chars:
             artifact_path = _persist_shell_output(call, context, combined)

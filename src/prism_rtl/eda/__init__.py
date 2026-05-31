@@ -11,16 +11,19 @@ from prism_rtl.eda.tool_runner import (
     open_tool_specs,
     tool_specs_for_flow,
 )
+from prism_rtl.eda.trajectory import EdaTrajectoryRecorder, classify_eda_tool
 
 __all__ = [
     "CommercialToolAdapter",
     "DetectOnlyToolAdapter",
     "EDAToolSpecIR",
+    "EdaTrajectoryRecorder",
     "FailureNormalizer",
     "FakeToolAdapter",
     "OpenSourceToolAdapter",
     "ToolAdapter",
     "adapter_for",
+    "classify_eda_tool",
     "commercial_tool_specs",
     "open_tool_specs",
     "tool_specs_for_flow",
