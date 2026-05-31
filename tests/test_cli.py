@@ -1454,6 +1454,36 @@ def test_cli_tools_probe_prepares_vcs_workspace(
     assert (tmp_path / "vcs_minimal" / "prism_vcs_probe_top.sv").exists()
 
 
+def test_cli_tools_probe_prepares_dc_workspace_without_leaking_config(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+
+    result = main(
+        [
+            "tools",
+            "probe",
+            "--tool",
+            "dc_shell",
+            "--work-root",
+            tmp_path.as_posix(),
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    assert result == 0
+    assert payload["status"] == "planned"
+    assert payload["commands"][0]["command"] == ["dc_shell", "-f", "prism_dc_probe.tcl"]
+    assert Path(payload["work_dir"]).name == "dc_minimal"
+    assert "/pdk/slow.db" not in captured
+    assert "/eda/" not in captured
+
+
 def test_cli_evolve_propose_and_eval_skip_regression(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

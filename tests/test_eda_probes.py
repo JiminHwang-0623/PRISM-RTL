@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from prism_rtl.eda.probes import VCS_PROBE_TESTBENCH, VCS_PROBE_TOP, run_vcs_minimal_probe
+from prism_rtl.eda.probes import (
+    DC_PROBE_RTL,
+    DC_PROBE_SCRIPT,
+    VCS_PROBE_TESTBENCH,
+    VCS_PROBE_TOP,
+    run_dc_minimal_probe,
+    run_vcs_minimal_probe,
+)
 
 
 def test_vcs_probe_dry_run_prepares_tmp_workspace(
@@ -72,3 +79,73 @@ def test_vcs_probe_execute_skips_missing_tool(
     assert result.available is False
     assert result.commands[0].ok is False
     assert result.notes == ["vcs executable was not found on PATH."]
+
+
+def test_dc_probe_dry_run_prepares_script_without_executing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: None)
+
+    result = run_dc_minimal_probe(work_root=tmp_path, execute=False)
+
+    work_dir = tmp_path / "dc_minimal"
+    assert result.status == "planned"
+    assert result.execute is False
+    assert result.available is False
+    assert (work_dir / DC_PROBE_RTL).exists()
+    assert (work_dir / DC_PROBE_SCRIPT).exists()
+    assert result.commands[0].command == ["dc_shell", "-f", DC_PROBE_SCRIPT]
+    assert len(result.input_artifact_hashes) == 2
+
+
+def test_dc_probe_execute_skips_when_synthesis_library_is_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+
+    result = run_dc_minimal_probe(work_root=tmp_path, execute=True)
+
+    assert result.status == "skipped"
+    assert result.available is True
+    assert result.commands[0].ok is False
+    assert "requires PRISM_SYNTH_TARGET_LIBRARY" in result.notes[0]
+    assert "/eda/" not in result.model_dump_json()
+
+
+def test_dc_probe_execute_captures_reports_without_exposing_tool_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("prism_rtl.eda.probes.shutil.which", lambda tool: f"/eda/{tool}")
+
+    def fake_run(
+        command: list[str],
+        **kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        cwd_value = kwargs["cwd"]
+        assert isinstance(cwd_value, Path)
+        (cwd_value / "dc_area.rpt").write_text("Total cell area: 12.5\n", encoding="utf-8")
+        (cwd_value / "dc_timing.rpt").write_text("slack (MET) 0.20\n", encoding="utf-8")
+        (cwd_value / "dc_probe_synth.v").write_text("module synth; endmodule\n", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "compile succeeded\n", "")
+
+    monkeypatch.setattr("prism_rtl.eda.probes.subprocess.run", fake_run)
+
+    result = run_dc_minimal_probe(
+        work_root=tmp_path,
+        execute=True,
+        target_library="/pdk/slow.db",
+        clock_period_ns=2.0,
+    )
+
+    assert result.status == "pass"
+    assert result.available is True
+    assert result.commands[0].command == ["dc_shell", "-f", DC_PROBE_SCRIPT]
+    assert result.parsed_reports[0].verdict == "pass"
+    assert any(report.metrics.get("total_cell_area") == 12.5 for report in result.parsed_reports)
+    assert any(report.metrics.get("worst_slack") == 0.2 for report in result.parsed_reports)
+    assert any(path.endswith("dc_probe_synth.v") for path in result.output_artifact_hashes)
+    assert "/eda/" not in result.model_dump_json()
+    assert "/pdk/slow.db" not in result.model_dump_json()

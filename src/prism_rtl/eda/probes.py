@@ -7,13 +7,15 @@ from typing import Literal
 
 from pydantic import Field
 
-from prism_rtl.eda.parsers import parse_vcs_report
+from prism_rtl.eda.parsers import parse_dc_report, parse_vcs_report
 from prism_rtl.ir.base import PrismBaseModel, sha256_file, sha256_text
 from prism_rtl.ir.eda import EdaParsedReportIR
 
 ProbeStatus = Literal["planned", "skipped", "pass", "fail"]
 VCS_PROBE_TOP = "prism_vcs_probe_top.sv"
 VCS_PROBE_TESTBENCH = "prism_vcs_probe_tb.sv"
+DC_PROBE_RTL = "prism_dc_probe_top.v"
+DC_PROBE_SCRIPT = "prism_dc_probe.tcl"
 
 
 class EdaProbeCommandIR(PrismBaseModel):
@@ -26,7 +28,7 @@ class EdaProbeCommandIR(PrismBaseModel):
 
 class EdaProbeResultIR(PrismBaseModel):
     probe_id: str
-    phase: Literal["vcs_minimal"]
+    phase: Literal["vcs_minimal", "dc_minimal"]
     tool_name: str
     work_dir: str
     execute: bool
@@ -183,6 +185,132 @@ def run_vcs_minimal_probe(
     )
 
 
+def run_dc_minimal_probe(
+    *,
+    work_root: str | Path = "/tmp/prism-rtl-probes",
+    execute: bool = False,
+    timeout_seconds: int = 60,
+    target_library: str | None = None,
+    link_library: str | None = None,
+    clock_period_ns: float | None = None,
+) -> EdaProbeResultIR:
+    work_dir = Path(work_root) / "dc_minimal"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    rtl_path = work_dir / DC_PROBE_RTL
+    script_path = work_dir / DC_PROBE_SCRIPT
+    area_report = work_dir / "dc_area.rpt"
+    timing_report = work_dir / "dc_timing.rpt"
+    netlist_path = work_dir / "dc_probe_synth.v"
+    rtl_path.write_text(_dc_probe_rtl(), encoding="utf-8")
+    script_path.write_text(
+        _dc_probe_script(
+            target_library=target_library,
+            link_library=link_library,
+            clock_period_ns=clock_period_ns,
+            rtl_path=rtl_path,
+            area_report=area_report,
+            timing_report=timing_report,
+            netlist_path=netlist_path,
+        ),
+        encoding="utf-8",
+    )
+
+    tool_path = shutil.which("dc_shell")
+    command = ["dc_shell", "-f", DC_PROBE_SCRIPT]
+    input_hashes = {
+        rtl_path.as_posix(): sha256_file(rtl_path),
+        script_path.as_posix(): sha256_file(script_path),
+    }
+    if not execute:
+        return EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="dc_minimal",
+            tool_name="dc_shell",
+            work_dir=work_dir.as_posix(),
+            execute=False,
+            available=tool_path is not None,
+            status="planned",
+            commands=[EdaProbeCommandIR(command=command)],
+            input_artifact_hashes=input_hashes,
+            notes=["Probe files were prepared; pass --execute to invoke Design Compiler."],
+        )
+    if tool_path is None:
+        return EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="dc_minimal",
+            tool_name="dc_shell",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=False,
+            status="skipped",
+            commands=[EdaProbeCommandIR(command=command, ok=False)],
+            input_artifact_hashes=input_hashes,
+            notes=["dc_shell executable was not found on PATH."],
+        )
+    if not target_library:
+        return EdaProbeResultIR(
+            probe_id=_probe_id(work_dir),
+            phase="dc_minimal",
+            tool_name="dc_shell",
+            work_dir=work_dir.as_posix(),
+            execute=True,
+            available=True,
+            status="skipped",
+            commands=[EdaProbeCommandIR(command=command, ok=False)],
+            input_artifact_hashes=input_hashes,
+            notes=[
+                "Design Compiler probe requires PRISM_SYNTH_TARGET_LIBRARY or "
+                "--synthesis-target-library."
+            ],
+        )
+
+    output_hashes: dict[str, str] = {}
+    result = _run_command(
+        [tool_path, "-f", DC_PROBE_SCRIPT],
+        redacted_command=command,
+        cwd=work_dir,
+        timeout_seconds=timeout_seconds,
+    )
+    _write_probe_log(work_dir / "dc_shell.stdout.log", result.stdout_excerpt, output_hashes)
+    _write_probe_log(work_dir / "dc_shell.stderr.log", result.stderr_excerpt, output_hashes)
+    parsed_reports: list[EdaParsedReportIR] = [
+        parse_dc_report(
+            f"{result.stdout_excerpt}\n{result.stderr_excerpt}",
+            source_label="dc_shell.log",
+        )
+    ]
+    for report_path in (area_report, timing_report):
+        if report_path.exists():
+            output_hashes[report_path.as_posix()] = sha256_file(report_path)
+            parsed_reports.append(
+                parse_dc_report(
+                    report_path.read_text(encoding="utf-8", errors="replace"),
+                    source_label=report_path.name,
+                    source_path=report_path.as_posix(),
+                )
+            )
+    if netlist_path.exists():
+        output_hashes[netlist_path.as_posix()] = sha256_file(netlist_path)
+    status: ProbeStatus = (
+        "pass"
+        if result.ok and all(report.verdict != "fail" for report in parsed_reports)
+        else "fail"
+    )
+    return EdaProbeResultIR(
+        probe_id=_probe_id(work_dir),
+        phase="dc_minimal",
+        tool_name="dc_shell",
+        work_dir=work_dir.as_posix(),
+        execute=True,
+        available=True,
+        status=status,
+        commands=[result],
+        input_artifact_hashes=input_hashes,
+        output_artifact_hashes=output_hashes,
+        parsed_reports=parsed_reports,
+    )
+
+
 def _run_command(
     command: list[str],
     *,
@@ -268,6 +396,49 @@ def _vcs_probe_testbench() -> str:
             "    $finish;",
             "  end",
             "endmodule",
+            "",
+        ]
+    )
+
+
+def _dc_probe_rtl() -> str:
+    return "\n".join(
+        [
+            "module prism_dc_probe_top(input a, input b, output y);",
+            "  assign y = a & b;",
+            "endmodule",
+            "",
+        ]
+    )
+
+
+def _dc_probe_script(
+    *,
+    target_library: str | None,
+    link_library: str | None,
+    clock_period_ns: float | None,
+    rtl_path: Path,
+    area_report: Path,
+    timing_report: Path,
+    netlist_path: Path,
+) -> str:
+    clock_period = clock_period_ns if clock_period_ns is not None else 1.0
+    link_library_value = link_library or "* $target_library"
+    target_library_value = target_library or ""
+    return "\n".join(
+        [
+            "# PRISM-RTL generated Design Compiler probe script.",
+            f"set_app_var target_library {{{target_library_value}}}",
+            f"set_app_var link_library {{{link_library_value}}}",
+            f"read_verilog {{{rtl_path.as_posix()}}}",
+            "current_design prism_dc_probe_top",
+            "link",
+            f"create_clock -period {clock_period} [get_ports a]",
+            "compile_ultra",
+            f"report_area > {{{area_report.as_posix()}}}",
+            f"report_timing > {{{timing_report.as_posix()}}}",
+            f"write -format verilog -hierarchy -output {{{netlist_path.as_posix()}}}",
+            "exit",
             "",
         ]
     )
