@@ -47,6 +47,7 @@ from prism_rtl.llm.types import ModelCallResultIR
 from prism_rtl.memory.models import MemoryPromotionRunIR, MemorySnapshotIR
 from prism_rtl.memory.sqlite_store import MemoryStore
 from prism_rtl.memory.write_gate import MemoryWriteGate
+from prism_rtl.package.manifest import build_run_package_manifest
 from prism_rtl.reasoning.templates import write_reasoning_artifacts
 from prism_rtl.reports.html import render_html
 from prism_rtl.reports.markdown import render_run_report
@@ -67,6 +68,7 @@ class RunResult:
     memory_snapshot_path: str | None = None
     memory_promotions_path: str | None = None
     usage_summary_path: str | None = None
+    run_package_manifest_path: str | None = None
     runtime_seconds: float = 0.0
     runtime_display: str = "0s"
     model_call_count: int = 0
@@ -644,6 +646,13 @@ class TeamLeader:
                 "cost_source": usage_summary.cost_source,
             },
         )
+        run_package_manifest_path = workspace.path / "run_package_manifest.json"
+        telemetry.record(
+            "run_package_manifest",
+            {
+                "path": run_package_manifest_path.as_posix(),
+            },
+        )
         telemetry.record(
             "run_completed",
             {
@@ -651,10 +660,18 @@ class TeamLeader:
                 "report": report_path.as_posix(),
                 "report_html": report_html_path.as_posix(),
                 "usage_summary": usage_summary_path.as_posix(),
+                "run_package_manifest": run_package_manifest_path.as_posix(),
                 "runtime_display": usage_summary.runtime_display,
                 "estimated_api_cost_usd": usage_summary.estimated_api_cost_usd,
             },
         )
+        run_package_manifest = build_run_package_manifest(
+            run_id=workspace.run_id,
+            run_root=workspace.path,
+            runboard_hash=run_state.state.state_hash,
+            episodes=episodes,
+        )
+        workspace.write_json("run_package_manifest.json", run_package_manifest)
         return RunResult(
             run_id=workspace.run_id,
             run_dir=workspace.path.as_posix(),
@@ -671,6 +688,7 @@ class TeamLeader:
             if memory_promotions_path is not None
             else None,
             usage_summary_path=usage_summary_path.as_posix(),
+            run_package_manifest_path=run_package_manifest_path.as_posix(),
             runtime_seconds=usage_summary.runtime_seconds,
             runtime_display=usage_summary.runtime_display,
             model_call_count=usage_summary.model_call_count,

@@ -663,6 +663,38 @@ def test_cli_audit_archive_prefers_archived_files_when_original_exists(
     )
 
 
+def test_cli_audit_run_directory_checks_run_package_manifest_hashes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    package_path = run_dir / "run_package_manifest.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    package["artifact_hashes"]["report.md"] = "0" * 64
+    package_path.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert any(
+        "run package artifact hash mismatch" in blocker for blocker in audit_payload["blockers"]
+    )
+
+
 def test_cli_audit_run_directory_validates_state_schema(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

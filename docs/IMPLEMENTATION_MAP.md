@@ -91,8 +91,9 @@ src/prism_rtl/
 
   package/
     RunPackage manifest generation and export. The current slice promotes
-    `/tmp` EDA probe results into `run_package_manifest.json` files with
-    categorized RTL/script/report artifacts and normalized hashes.
+    `/tmp` EDA probe results and completed PRISM runs into
+    `run_package_manifest.json` files with categorized RTL/testbench/script/
+    report/IR/telemetry/summary artifacts and normalized hashes.
 ```
 
 ## 2. Top-Level Call Order
@@ -314,6 +315,11 @@ transitions; subagents own bounded work orders.
     through environment variables or CLI flags, per-baseline prompt/output
     directories, stdout/stderr capture, telemetry, local reports, matrix rows,
     claim-readiness blockers, and benchmark audit checks.
+22. Done: write normal-run RunPackage manifests. Completed PRISM runs now emit
+    `run_package_manifest.json` after final telemetry, hashing top-level IR
+    snapshots, reports, telemetry, usage summaries, candidate RTL/testbench
+    artifacts, and evidence-linked outputs. `prism audit` validates the manifest
+    schema, run identity, runboard hash, and every recorded package artifact hash.
 
 ## 9. Test Map
 

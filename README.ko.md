@@ -189,7 +189,10 @@ uv run prism dry-call --provider anthropic
 API 키나 secret 값은 telemetry에 기록하지 않습니다. 각 run은 `usage_summary.json`도
 남기며 runtime, model-call 수, input/output token, provider가 제공하는 cached/cache
 write/cache read token, reasoning token, 그리고 `--price-table` 또는
-`PRISM_PRICE_TABLE`로 가격표를 지정한 경우 추정 API cost를 기록합니다.
+`PRISM_PRICE_TABLE`로 가격표를 지정한 경우 추정 API cost를 기록합니다. 완료된 PRISM
+run은 `run_package_manifest.json`도 남기며 run IR snapshot, report, telemetry, usage
+summary, RTL, testbench, script, evidence-linked artifact의 hash를 기록해 나중에
+replay/audit 경계로 사용할 수 있게 합니다.
 
 ## Tool Flow
 
@@ -245,6 +248,9 @@ report 경로와 outcome별 evidence confidence를 함께 보여줍니다. 가�
 path는 benchmark run directory 기준 relative path로 렌더링되므로 run directory를
 archive하거나 다른 위치로 copy한 뒤에도 machine-readable matrix와 inspect 가능한
 artifact를 바로 연결할 수 있습니다.
+Matrix에 연결된 각 PRISM run의 `run_package_manifest.json`도 `episode.json`,
+`state.json`, telemetry, report, evidence artifact와 함께 audit됩니다. 그래서 실제
+model key를 고르기 전에도 실험 산출물의 RunPackage 경계가 고정됩니다.
 Generic coding-agent baseline은 외부 command baseline입니다. PRISM은 baseline prompt와
 output directory를 만들고, 설정된 Codex 또는 Claude Code command를 timeout 안에서
 실행한 뒤 command provenance, stdout/stderr, runtime, exit status, local report를

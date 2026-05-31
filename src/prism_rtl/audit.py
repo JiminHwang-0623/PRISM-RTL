@@ -22,6 +22,7 @@ from prism_rtl.experiments.reports import (
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
+from prism_rtl.ir.package import RunPackageManifestIR
 from prism_rtl.ir.transaction import HarnessStateIR
 from prism_rtl.reports.markdown import GATE_ORDER
 
@@ -59,6 +60,7 @@ REQUIRED_RUN_FILES = (
     "report.html",
     "telemetry.jsonl",
     "usage_summary.json",
+    "run_package_manifest.json",
 )
 REQUIRED_BENCHMARK_FILES = ("success_matrix.json", "report.md", "report.html")
 
@@ -115,6 +117,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
     ]
     schema_errors: list[str] = []
     run_id: str | None = None
+    state_hash: str | None = None
     candidates: list[CandidateEpisodeIR] = []
 
     episode_payload = _read_json(root / "episode.json", schema_errors)
@@ -142,6 +145,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
             state = HarnessStateIR.model_validate(state_payload)
             conflicts = len(state.conflicts)
             contract_hash = state.contract_hash
+            state_hash = state.state_hash
             if run_id is None:
                 run_id = state.run_id
         except Exception as exc:
@@ -161,6 +165,18 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         )
         for source, path, expected_sha256 in _artifact_hash_entries(artifacts_payload)
     ]
+    package_manifest = _read_run_package_manifest(root, schema_errors)
+    package_checks = [
+        _hash_check(
+            root=root,
+            run_id=run_id,
+            kind="artifact",
+            source=f"run_package_manifest:{source}",
+            path=path,
+            expected_sha256=expected_sha256,
+        )
+        for source, path, expected_sha256 in _package_manifest_hash_entries(package_manifest)
+    ]
     evidence = [item for candidate in candidates for item in candidate.evidence]
     evidence_checks = [
         _hash_check(
@@ -175,8 +191,17 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
     ]
 
     blockers.extend(_check_blockers("artifact", artifact_checks))
+    blockers.extend(_check_blockers("run package artifact", package_checks))
     blockers.extend(_check_blockers("evidence", evidence_checks))
     blockers.extend(telemetry_blockers)
+    blockers.extend(
+        _run_package_manifest_blockers(
+            manifest=package_manifest,
+            root=root,
+            run_id=run_id,
+            state_hash=state_hash,
+        )
+    )
     blockers.extend(
         evidence_replay_metadata_blockers(
             evidence,
@@ -199,7 +224,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         run_id=run_id,
         ok=ok,
         required_files=required_checks,
-        artifact_checks=artifact_checks,
+        artifact_checks=artifact_checks + package_checks,
         evidence_checks=evidence_checks,
         schema_errors=schema_errors,
         blockers=blockers,
@@ -209,7 +234,8 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         max_gate=max_gate,
         evidence_statuses=dict(sorted(evidence_statuses.items())),
         paper_claimable_evidence=sum(1 for item in evidence if item.status == "paper-claimable"),
-        artifact_hashes_checked=artifact_hashes_checked,
+        artifact_hashes_checked=artifact_hashes_checked
+        + sum(1 for check in package_checks if check.status == "ok"),
         evidence_hashes_checked=evidence_hashes_checked,
         telemetry_events=telemetry_events,
     )
@@ -449,6 +475,61 @@ def _artifact_hash_entries(payload: object) -> list[tuple[str, str, str]]:
     for artifact_index, artifact in enumerate(artifacts):
         entries.extend(_artifact_entries_from_value(artifact, f"artifacts[{artifact_index}]"))
     return entries
+
+
+def _read_run_package_manifest(root: Path, schema_errors: list[str]) -> RunPackageManifestIR | None:
+    payload = _read_json(root / "run_package_manifest.json", schema_errors)
+    if not isinstance(payload, Mapping):
+        return None
+    try:
+        return RunPackageManifestIR.model_validate(payload)
+    except Exception as exc:
+        schema_errors.append(f"run_package_manifest.json: {exc}")
+        return None
+
+
+def _package_manifest_hash_entries(
+    manifest: RunPackageManifestIR | None,
+) -> list[tuple[str, str, str]]:
+    if manifest is None:
+        return []
+    return [
+        (f"artifact_hashes[{path}]", path, digest)
+        for path, digest in sorted(manifest.artifact_hashes.items())
+    ]
+
+
+def _run_package_manifest_blockers(
+    *,
+    manifest: RunPackageManifestIR | None,
+    root: Path,
+    run_id: str | None,
+    state_hash: str | None,
+) -> list[str]:
+    if manifest is None:
+        return []
+    blockers: list[str] = []
+    if run_id is not None and manifest.run_id != run_id:
+        blockers.append(
+            "run_package_manifest.json run_id mismatch: "
+            f"manifest={manifest.run_id!r} run={run_id!r}."
+        )
+    if state_hash is not None and manifest.runboard_hash != state_hash:
+        blockers.append(
+            "run_package_manifest.json runboard_hash mismatch: "
+            f"manifest={manifest.runboard_hash!r} state={state_hash!r}."
+        )
+    try:
+        manifest_root = Path(manifest.root).resolve()
+        run_root = root.resolve()
+    except OSError:
+        return blockers
+    if manifest_root != run_root and manifest_root.name != run_root.name:
+        blockers.append(
+            "run_package_manifest.json root mismatch: "
+            f"manifest={manifest.root!r} run={root.as_posix()!r}."
+        )
+    return blockers
 
 
 def _artifact_entries_from_value(value: object, source: str) -> list[tuple[str, str, str]]:

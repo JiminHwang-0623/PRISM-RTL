@@ -30,22 +30,38 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert (run_dir / "episode.json").exists()
     assert (run_dir / "artifacts.json").exists()
     assert (run_dir / "usage_summary.json").exists()
+    assert (run_dir / "run_package_manifest.json").exists()
     assert (run_dir / "telemetry.jsonl").exists()
     usage_summary = json.loads((run_dir / "usage_summary.json").read_text(encoding="utf-8"))
+    package_manifest = json.loads(
+        (run_dir / "run_package_manifest.json").read_text(encoding="utf-8")
+    )
     episode = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
     assert episode["candidates"]
     assert result.usage_summary_path == (run_dir / "usage_summary.json").as_posix()
+    assert result.run_package_manifest_path == (run_dir / "run_package_manifest.json").as_posix()
     assert result.runtime_seconds >= 0
     assert result.runtime_display == usage_summary["runtime_display"]
     assert result.model_call_count == usage_summary["model_call_count"]
     assert result.estimated_api_cost_usd is None
     assert usage_summary["cost_source"] == "not_configured"
     assert usage_summary["totals"]["input_tokens"] == 0
+    assert package_manifest["run_id"] == result.run_id
+    assert package_manifest["runboard_hash"] == result.state_hash
+    assert "episode.json" in package_manifest["ir_snapshot_files"]
+    assert "state.json" in package_manifest["ir_snapshot_files"]
+    assert "usage_summary.json" in package_manifest["summary_files"]
+    assert "telemetry.jsonl" in package_manifest["telemetry_files"]
+    assert package_manifest["rtl_files"]
+    assert package_manifest["testbench_files"]
+    assert package_manifest["evidence_ids"]
+    assert "run_package_manifest.json" not in package_manifest["artifact_hashes"]
     telemetry_lines = [
         json.loads(line)
         for line in (run_dir / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()
     ]
     assert any(line["event"] == "usage_summary" for line in telemetry_lines)
+    assert any(line["event"] == "run_package_manifest" for line in telemetry_lines)
     reasoning_checks = [
         line["payload"] for line in telemetry_lines if line["event"] == "reasoning_artifact_check"
     ]

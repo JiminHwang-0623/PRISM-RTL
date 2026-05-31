@@ -212,7 +212,7 @@ uv run prism dry-call --provider openai --model gpt-5.5
 uv run prism dry-call --provider anthropic
 ```
 
-Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned. Each run also writes `usage_summary.json` with elapsed runtime, model-call counts, token totals, cached/cache-write/cache-read tokens when providers expose them, reasoning tokens when exposed, and optional estimated API cost when `--price-table` or `PRISM_PRICE_TABLE` points to a local pricing JSON file.
+Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned. Each run also writes `usage_summary.json` with elapsed runtime, model-call counts, token totals, cached/cache-write/cache-read tokens when providers expose them, reasoning tokens when exposed, and optional estimated API cost when `--price-table` or `PRISM_PRICE_TABLE` points to a local pricing JSON file. Completed PRISM runs also write `run_package_manifest.json`, which hashes the run IR snapshots, reports, telemetry, usage summary, RTL, testbench, scripts, and evidence-linked artifacts for later replay or audit.
 
 ## Tool Flows
 
@@ -325,6 +325,10 @@ rendered relative to the benchmark run directory when possible, plus the evidenc
 confidence attached to each outcome. This keeps the machine-readable matrix and
 the inspectable artifacts connected even after a run directory is archived or
 copied elsewhere.
+Every PRISM run linked from the matrix also has a `run_package_manifest.json`
+that is audited alongside `episode.json`, `state.json`, telemetry, reports, and
+evidence artifacts. This gives the experiment a stable RunPackage boundary even
+before any external model keys are selected.
 Direct baselines run before PRISM when the benchmark is not in `--dry-run` mode:
 they use a single structured model call to emit raw RTL, then reuse the same
 verification planner and tool adapter boundary as PRISM. Each direct-baseline and
