@@ -58,18 +58,36 @@ def _usage_from_openai(response: Any) -> TokenUsageIR:
     usage = getattr(response, "usage", None)
     if usage is None:
         return TokenUsageIR()
-    input_tokens = getattr(usage, "input_tokens", None) or getattr(usage, "prompt_tokens", None)
-    output_tokens = getattr(usage, "output_tokens", None) or getattr(
-        usage, "completion_tokens", None
+    input_tokens = _first_int(
+        getattr(usage, "input_tokens", None),
+        getattr(usage, "prompt_tokens", None),
     )
-    total_tokens = getattr(usage, "total_tokens", None)
+    output_tokens = _first_int(
+        getattr(usage, "output_tokens", None),
+        getattr(usage, "completion_tokens", None),
+    )
+    total_tokens = _first_int(getattr(usage, "total_tokens", None))
     details = getattr(usage, "input_tokens_details", None) or getattr(
         usage, "prompt_tokens_details", None
     )
     cached_tokens = getattr(details, "cached_tokens", None) if details is not None else None
+    output_details = getattr(usage, "output_tokens_details", None) or getattr(
+        usage, "completion_tokens_details", None
+    )
+    reasoning_tokens = (
+        getattr(output_details, "reasoning_tokens", None) if output_details is not None else None
+    )
     return TokenUsageIR(
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         total_tokens=total_tokens,
         cached_tokens=cached_tokens,
+        reasoning_tokens=reasoning_tokens,
     )
+
+
+def _first_int(*values: object) -> int | None:
+    for value in values:
+        if isinstance(value, int):
+            return value
+    return None

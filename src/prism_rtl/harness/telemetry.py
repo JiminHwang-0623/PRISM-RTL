@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
+from os import PathLike
+from pathlib import Path
 from typing import Any
 
 from prism_rtl.harness.workspace import RunWorkspace
@@ -21,9 +25,23 @@ def redact_env(env: dict[str, str]) -> dict[str, str]:
 class TelemetrySink:
     def __init__(self, workspace: RunWorkspace) -> None:
         self.workspace = workspace
+        self.events: list[dict[str, Any]] = []
 
     def record(self, event: str, payload: dict[str, Any]) -> None:
-        self.workspace.append_jsonl(
-            "telemetry.jsonl",
-            {"ts": utc_now().isoformat(), "event": event, "payload": payload},
-        )
+        row = {"ts": utc_now().isoformat(), "event": event, "payload": payload}
+        self.events.append(row)
+        self.workspace.append_jsonl("telemetry.jsonl", row)
+
+
+def load_telemetry_events(path: str | PathLike[str]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    telemetry_path = Path(path)
+    if not telemetry_path.exists():
+        return events
+    for line in telemetry_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if isinstance(row, Mapping):
+            events.append(dict(row))
+    return events

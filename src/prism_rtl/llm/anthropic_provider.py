@@ -49,7 +49,27 @@ def _usage_from_anthropic(response: Any) -> TokenUsageIR:
         return TokenUsageIR()
     input_tokens = getattr(usage, "input_tokens", None)
     output_tokens = getattr(usage, "output_tokens", None)
+    cache_creation_input_tokens = getattr(usage, "cache_creation_input_tokens", None)
+    cache_read_input_tokens = getattr(usage, "cache_read_input_tokens", None)
     total = None
-    if input_tokens is not None and output_tokens is not None:
-        total = input_tokens + output_tokens
-    return TokenUsageIR(input_tokens=input_tokens, output_tokens=output_tokens, total_tokens=total)
+    input_total = _sum_known(
+        input_tokens,
+        cache_creation_input_tokens,
+        cache_read_input_tokens,
+    )
+    if input_total is not None and output_tokens is not None:
+        total = input_total + output_tokens
+    return TokenUsageIR(
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        total_tokens=total,
+        cached_tokens=cache_read_input_tokens,
+        cache_creation_input_tokens=cache_creation_input_tokens,
+        cache_read_input_tokens=cache_read_input_tokens,
+    )
+
+
+def _sum_known(*values: int | None) -> int | None:
+    if all(value is None for value in values):
+        return None
+    return sum(value or 0 for value in values)

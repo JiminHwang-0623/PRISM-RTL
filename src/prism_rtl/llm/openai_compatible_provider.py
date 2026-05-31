@@ -59,9 +59,25 @@ class OpenAICompatibleProvider:
 
 
 def _usage_from_openai_compatible(body: dict[str, Any]) -> TokenUsageIR:
-    usage = body.get("usage") or {}
-    return TokenUsageIR(
-        input_tokens=usage.get("prompt_tokens"),
-        output_tokens=usage.get("completion_tokens"),
-        total_tokens=usage.get("total_tokens"),
+    raw_usage = body.get("usage")
+    usage = raw_usage if isinstance(raw_usage, dict) else {}
+    details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
+    completion_details = (
+        usage.get("completion_tokens_details") or usage.get("output_tokens_details") or {}
     )
+    return TokenUsageIR(
+        input_tokens=_first_int(usage.get("prompt_tokens"), usage.get("input_tokens")),
+        output_tokens=_first_int(usage.get("completion_tokens"), usage.get("output_tokens")),
+        total_tokens=_first_int(usage.get("total_tokens")),
+        cached_tokens=details.get("cached_tokens") if isinstance(details, dict) else None,
+        reasoning_tokens=completion_details.get("reasoning_tokens")
+        if isinstance(completion_details, dict)
+        else None,
+    )
+
+
+def _first_int(*values: object) -> int | None:
+    for value in values:
+        if isinstance(value, int):
+            return value
+    return None

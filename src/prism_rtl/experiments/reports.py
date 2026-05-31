@@ -72,6 +72,9 @@ class ModelTelemetrySummaryIR(PrismBaseModel):
     output_tokens: int | None = Field(default=None, ge=0)
     total_tokens: int | None = Field(default=None, ge=0)
     cached_tokens: int | None = Field(default=None, ge=0)
+    cache_creation_input_tokens: int | None = Field(default=None, ge=0)
+    cache_read_input_tokens: int | None = Field(default=None, ge=0)
+    reasoning_tokens: int | None = Field(default=None, ge=0)
     request_ids_observed: int = Field(default=0, ge=0)
 
 
@@ -381,6 +384,9 @@ def model_telemetry_from_events(
         output_tokens=_sum_usage(payloads, "output_tokens"),
         total_tokens=_sum_usage(payloads, "total_tokens"),
         cached_tokens=_sum_usage(payloads, "cached_tokens"),
+        cache_creation_input_tokens=_sum_usage(payloads, "cache_creation_input_tokens"),
+        cache_read_input_tokens=_sum_usage(payloads, "cache_read_input_tokens"),
+        reasoning_tokens=_sum_usage(payloads, "reasoning_tokens"),
         request_ids_observed=sum(1 for payload in payloads if payload.get("request_id")),
     )
 
@@ -537,6 +543,9 @@ def _baseline_outcome(result: BaselineResultIR) -> MatrixOutcomeIR:
             output_tokens=result.output_tokens,
             total_tokens=result.total_tokens,
             cached_tokens=result.cached_tokens,
+            cache_creation_input_tokens=result.cache_creation_input_tokens,
+            cache_read_input_tokens=result.cache_read_input_tokens,
+            reasoning_tokens=result.reasoning_tokens,
             request_ids_observed=result.request_ids_observed,
         ),
         notes=result.notes,

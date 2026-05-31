@@ -61,6 +61,14 @@ def test_cli_models_reports_provider_alias_and_role_override_hints(
     assert payload["providers"]["openai"]["aliases"] == ["chatgpt"]
     assert payload["providers"]["anthropic"]["aliases"] == ["claude"]
     assert "local-llm" in payload["providers"]["local"]["aliases"]
+    assert payload["providers"]["local"]["first_experiment_track"] is False
+    assert payload["first_experiment_tracks"] == [
+        "codex",
+        "claude-code",
+        "prism-openai",
+        "prism-anthropic",
+    ]
+    assert payload["usage_tracking"]["run_artifact"] == "usage_summary.json"
     assert payload["role_overrides"]["provider_env"] == "PRISM_ROLE_PROVIDERS"
     assert payload["role_overrides"]["cli_provider"] == "--role-provider role=provider"
 

@@ -81,7 +81,10 @@ src/prism_rtl/
     `MachSuiteAesPreparationIR` wraps that generic surface with AES-specific
     source/data checks and RunBoard input hashes. Benchmark runs persist
     per-case prepared input JSON files and summarize readiness/hash counts in
-    the success matrix.
+    the success matrix. Runtime/model telemetry records per-run duration and
+    provider usage summaries so the first experiment can compare Codex,
+    Claude Code, PRISM+OpenAI, and PRISM+Anthropic before local LLM serving is
+    configured.
 
   package/
     RunPackage manifest generation and export. The current slice promotes
@@ -296,6 +299,13 @@ transitions; subagents own bounded work orders.
     `run_package_manifest.json` beside `probe_result.json`, categorizing
     RTL/script/report artifacts and preserving normalized artifact hashes for
     later agent context and replay.
+20. Done: add experiment-readiness usage telemetry. PRISM runs now emit
+    `usage_summary.json` with runtime, provider/model call counts, input/output
+    tokens, cached/cache-write/cache-read tokens, reasoning tokens when exposed,
+    and optional estimated API cost from a configured price table. The first
+    experiment track is Codex, Claude Code, PRISM+OpenAI, and PRISM+Anthropic;
+    local OpenAI-compatible models remain supported but excluded from the first
+    experiment track until local serving is configured.
 
 ## 9. Test Map
 

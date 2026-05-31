@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
+from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
@@ -47,6 +48,7 @@ class RunConfig(PrismBaseModel):
     synthesis_target_library: str | None = None
     synthesis_link_library: str | None = None
     synthesis_clock_period_ns: float | None = Field(default=None, gt=0)
+    price_table_path: str | None = None
 
     @classmethod
     def from_env(
@@ -70,6 +72,7 @@ class RunConfig(PrismBaseModel):
         synthesis_target_library: str | None = None,
         synthesis_link_library: str | None = None,
         synthesis_clock_period_ns: float | None = None,
+        price_table_path: str | None = None,
     ) -> RunConfig:
         selected_provider = normalize_provider(provider or _env_value("PRISM_DEFAULT_PROVIDER"))
         if dry_run:
@@ -104,6 +107,7 @@ class RunConfig(PrismBaseModel):
             synthesis_clock_period_ns=synthesis_clock_period_ns
             if synthesis_clock_period_ns is not None
             else _float_from_env("PRISM_SYNTH_CLOCK_PERIOD_NS"),
+            price_table_path=price_table_path or _env_value("PRISM_PRICE_TABLE"),
         )
 
     @property
@@ -144,6 +148,27 @@ class ProviderSelectionIR(PrismBaseModel):
     provider: ProviderName
     model: str
     base_url: str | None = None
+
+
+def load_price_table(path: str | None) -> dict[str, dict[str, Decimal]] | None:
+    if path is None:
+        return None
+    import json
+
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError("price table must be a JSON object")
+    table: dict[str, dict[str, Decimal]] = {}
+    for model_key, raw_rates in payload.items():
+        if not isinstance(model_key, str) or not isinstance(raw_rates, Mapping):
+            raise ValueError("price table entries must map model strings to rate objects")
+        rates: dict[str, Decimal] = {}
+        for rate_key, raw_rate in raw_rates.items():
+            if not isinstance(rate_key, str):
+                raise ValueError("price table rate names must be strings")
+            rates[rate_key] = Decimal(str(raw_rate))
+        table[model_key] = rates
+    return table
 
 
 def _default_model(provider: str) -> str:

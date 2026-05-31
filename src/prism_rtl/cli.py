@@ -265,6 +265,13 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
     parser.add_argument("--synthesis-target-library")
     parser.add_argument("--synthesis-link-library")
     parser.add_argument("--synthesis-clock-period-ns", type=float)
+    parser.add_argument(
+        "--price-table",
+        help=(
+            "Optional JSON rates per provider/model for estimated API cost. "
+            "Use PRISM_PRICE_TABLE to configure this through the environment."
+        ),
+    )
     parser.add_argument("--allow-skip-missing-tools", action="store_true", default=True)
 
 
@@ -288,6 +295,7 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         synthesis_target_library=args.synthesis_target_library,
         synthesis_link_library=args.synthesis_link_library,
         synthesis_clock_period_ns=args.synthesis_clock_period_ns,
+        price_table_path=args.price_table,
     )
 
 
@@ -350,8 +358,20 @@ def _cmd_models(args: argparse.Namespace) -> int:
                         "base_url_env": "PRISM_LOCAL_BASE_URL",
                         "api_key_env": "PRISM_LOCAL_API_KEY",
                         "model_env": "PRISM_LOCAL_MODEL",
+                        "first_experiment_track": False,
                     },
                     "fake": {"model": "deterministic"},
+                },
+                "first_experiment_tracks": [
+                    "codex",
+                    "claude-code",
+                    "prism-openai",
+                    "prism-anthropic",
+                ],
+                "usage_tracking": {
+                    "price_table_env": "PRISM_PRICE_TABLE",
+                    "price_table_cli": "--price-table",
+                    "run_artifact": "usage_summary.json",
                 },
                 "role_overrides": {
                     "provider_env": "PRISM_ROLE_PROVIDERS",

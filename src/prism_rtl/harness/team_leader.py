@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -14,12 +15,13 @@ from prism_rtl.agents.program_analyzer import DeterministicProgramAnalyzer
 from prism_rtl.agents.repair_agent import DeterministicRepairAgent
 from prism_rtl.agents.rtl_generator import DeterministicRTLGenerator
 from prism_rtl.agents.verification_planner import DeterministicVerificationPlanner
-from prism_rtl.config import RunConfig
+from prism_rtl.config import RunConfig, load_price_table
 from prism_rtl.eda.evidence_ledger import evidence_replay_metadata_blockers
 from prism_rtl.eda.failure_normalizer import FailureNormalizer
 from prism_rtl.eda.tool_runner import adapter_for
 from prism_rtl.eda.tool_runner import tool_config_hash as compute_tool_config_hash
 from prism_rtl.experiments.metrics import evidence_confidence_from_statuses
+from prism_rtl.experiments.telemetry import summarize_run_usage
 from prism_rtl.harness.anchors import file_anchor, ir_anchor
 from prism_rtl.harness.dispatch_gate import DispatchGate
 from prism_rtl.harness.routing import TeamLeaderRoutingPolicy
@@ -64,6 +66,11 @@ class RunResult:
     memory_version: int | None = None
     memory_snapshot_path: str | None = None
     memory_promotions_path: str | None = None
+    usage_summary_path: str | None = None
+    runtime_seconds: float = 0.0
+    runtime_display: str = "0s"
+    model_call_count: int = 0
+    estimated_api_cost_usd: str | None = None
 
 
 class TeamLeader:
@@ -79,6 +86,7 @@ class TeamLeader:
         self.memory_gate = MemoryWriteGate()
 
     def run(self, task: ProgramTaskIR) -> RunResult:
+        run_started = time.perf_counter()
         workspace = RunWorkspace.create(self.config.run_root_path)
         run_state = RunState.start(workspace.run_id, task, self.config)
         telemetry = TelemetrySink(workspace)
@@ -614,18 +622,38 @@ class TeamLeader:
             "report.html",
             render_html(report, title=f"PRISM-RTL Run Report: {task.task_id}"),
         )
+        final_verdict = (
+            "pass"
+            if episodes and any(ep.review and ep.review.verdict == "pass" for ep in episodes)
+            else "fail"
+        )
+        usage_summary = summarize_run_usage(
+            run_id=workspace.run_id,
+            runtime_seconds=time.perf_counter() - run_started,
+            telemetry_events=telemetry.events,
+            price_table=load_price_table(self.config.price_table_path),
+        )
+        usage_summary_path = workspace.write_json("usage_summary.json", usage_summary)
+        telemetry.record(
+            "usage_summary",
+            {
+                "runtime_seconds": usage_summary.runtime_seconds,
+                "runtime_display": usage_summary.runtime_display,
+                "model_call_count": usage_summary.model_call_count,
+                "estimated_api_cost_usd": usage_summary.estimated_api_cost_usd,
+                "cost_source": usage_summary.cost_source,
+            },
+        )
         telemetry.record(
             "run_completed",
             {
                 "state_hash": run_state.state.state_hash,
                 "report": report_path.as_posix(),
                 "report_html": report_html_path.as_posix(),
+                "usage_summary": usage_summary_path.as_posix(),
+                "runtime_display": usage_summary.runtime_display,
+                "estimated_api_cost_usd": usage_summary.estimated_api_cost_usd,
             },
-        )
-        final_verdict = (
-            "pass"
-            if episodes and any(ep.review and ep.review.verdict == "pass" for ep in episodes)
-            else "fail"
         )
         return RunResult(
             run_id=workspace.run_id,
@@ -642,6 +670,11 @@ class TeamLeader:
             memory_promotions_path=memory_promotions_path.as_posix()
             if memory_promotions_path is not None
             else None,
+            usage_summary_path=usage_summary_path.as_posix(),
+            runtime_seconds=usage_summary.runtime_seconds,
+            runtime_display=usage_summary.runtime_display,
+            model_call_count=usage_summary.model_call_count,
+            estimated_api_cost_usd=usage_summary.estimated_api_cost_usd,
         )
 
 

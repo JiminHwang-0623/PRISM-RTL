@@ -56,6 +56,7 @@ REQUIRED_RUN_FILES = (
     "report.md",
     "report.html",
     "telemetry.jsonl",
+    "usage_summary.json",
 )
 REQUIRED_BENCHMARK_FILES = ("success_matrix.json", "report.md", "report.html")
 
@@ -687,6 +688,21 @@ def _direct_baseline_outcome_mismatches(
                 "model_telemetry.cached_tokens",
                 baseline_result.cached_tokens,
                 telemetry.cached_tokens,
+            ),
+            (
+                "model_telemetry.cache_creation_input_tokens",
+                baseline_result.cache_creation_input_tokens,
+                telemetry.cache_creation_input_tokens,
+            ),
+            (
+                "model_telemetry.cache_read_input_tokens",
+                baseline_result.cache_read_input_tokens,
+                telemetry.cache_read_input_tokens,
+            ),
+            (
+                "model_telemetry.reasoning_tokens",
+                baseline_result.reasoning_tokens,
+                telemetry.reasoning_tokens,
             ),
             (
                 "model_telemetry.request_ids_observed",

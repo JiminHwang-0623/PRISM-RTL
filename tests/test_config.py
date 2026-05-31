@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from prism_rtl.config import RunConfig
+from prism_rtl.config import RunConfig, load_price_table
 
 
 def test_run_config_ignores_blank_environment_values(
@@ -19,6 +19,7 @@ def test_run_config_ignores_blank_environment_values(
         "PRISM_SYNTH_TARGET_LIBRARY",
         "PRISM_SYNTH_LINK_LIBRARY",
         "PRISM_SYNTH_CLOCK_PERIOD_NS",
+        "PRISM_PRICE_TABLE",
     ):
         monkeypatch.setenv(name, "")
 
@@ -33,6 +34,7 @@ def test_run_config_ignores_blank_environment_values(
     assert config.synthesis_target_library is None
     assert config.synthesis_link_library is None
     assert config.synthesis_clock_period_ns is None
+    assert config.price_table_path is None
     assert openai_config.model == "gpt-5.5"
 
 
@@ -122,3 +124,22 @@ def test_run_config_cli_synthesis_settings_override_env(
 
     assert config.synthesis_target_library == "/pdk/cli.db"
     assert config.synthesis_clock_period_ns == 1.25
+
+
+def test_run_config_reads_price_table_path_and_loads_decimal_rates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    price_table = tmp_path / "prices.json"
+    price_table.write_text(
+        '{"openai/gpt-test": {"input_per_mtok": "2.5", "output_per_mtok": 10}}',
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PRISM_PRICE_TABLE", price_table.as_posix())
+
+    config = RunConfig.from_env()
+    loaded = load_price_table(config.price_table_path)
+
+    assert config.price_table_path == price_table.as_posix()
+    assert loaded is not None
+    assert str(loaded["openai/gpt-test"]["input_per_mtok"]) == "2.5"
+    assert str(loaded["openai/gpt-test"]["output_per_mtok"]) == "10"

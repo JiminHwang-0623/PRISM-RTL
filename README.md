@@ -159,6 +159,11 @@ Canonical provider names are `openai`, `anthropic`, `local`, and `fake`; CLI and
 `PRISM_DEFAULT_PROVIDER` also accept user-facing aliases such as `chatgpt`,
 `claude`, and `local-llm`.
 
+The first experiment track is scoped to Codex, Claude Code, PRISM with OpenAI
+models, and PRISM with Anthropic models. Local OpenAI-compatible endpoints stay
+available as an extension point, but they are not required for the first
+experiment setup.
+
 ```bash
 export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
@@ -201,7 +206,7 @@ uv run prism dry-call --provider openai --model gpt-5.5
 uv run prism dry-call --provider anthropic
 ```
 
-Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned.
+Use `--dry-run` when you want deterministic local behavior without model calls. Secrets are never written to telemetry; provider logs keep only provider name, model name, redacted endpoint host, token counts when available, latency, and request identifiers when returned. Each run also writes `usage_summary.json` with elapsed runtime, model-call counts, token totals, cached/cache-write/cache-read tokens when providers expose them, reasoning tokens when exposed, and optional estimated API cost when `--price-table` or `PRISM_PRICE_TABLE` points to a local pricing JSON file.
 
 ## Tool Flows
 

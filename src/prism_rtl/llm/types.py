@@ -14,6 +14,16 @@ class TokenUsageIR(PrismBaseModel):
     output_tokens: int | None = Field(default=None, ge=0)
     total_tokens: int | None = Field(default=None, ge=0)
     cached_tokens: int | None = Field(default=None, ge=0)
+    cache_creation_input_tokens: int | None = Field(default=None, ge=0)
+    cache_read_input_tokens: int | None = Field(default=None, ge=0)
+    reasoning_tokens: int | None = Field(default=None, ge=0)
+
+    @property
+    def billable_input_tokens(self) -> int | None:
+        if self.input_tokens is None:
+            return None
+        cached = self.cached_tokens or 0
+        return max(self.input_tokens - cached, 0)
 
 
 class StructuredPromptIR(PrismBaseModel):

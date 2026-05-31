@@ -141,6 +141,10 @@ OpenAI, Anthropic, local OpenAI-compatible endpoint를 같은 provider contract 
 이름은 `openai`, `anthropic`, `local`, `fake`이며 CLI와 `PRISM_DEFAULT_PROVIDER`는
 `chatgpt`, `claude`, `local-llm` 같은 alias도 입력으로 받습니다.
 
+첫 실험 비교축은 Codex, Claude Code, PRISM+OpenAI, PRISM+Anthropic으로 둡니다.
+local OpenAI-compatible endpoint는 확장점으로 유지하지만, 첫 실험 준비에는 요구하지
+않습니다.
+
 ```bash
 export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"
@@ -177,7 +181,10 @@ uv run prism dry-call --provider openai --model gpt-5.5
 uv run prism dry-call --provider anthropic
 ```
 
-API 키나 secret 값은 telemetry에 기록하지 않습니다.
+API 키나 secret 값은 telemetry에 기록하지 않습니다. 각 run은 `usage_summary.json`도
+남기며 runtime, model-call 수, input/output token, provider가 제공하는 cached/cache
+write/cache read token, reasoning token, 그리고 `--price-table` 또는
+`PRISM_PRICE_TABLE`로 가격표를 지정한 경우 추정 API cost를 기록합니다.
 
 ## Tool Flow
 

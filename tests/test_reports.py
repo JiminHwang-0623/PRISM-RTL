@@ -137,6 +137,7 @@ def test_model_telemetry_summary_redacts_to_provider_model_schema_usage() -> Non
                         "output_tokens": 7,
                         "total_tokens": 18,
                         "cached_tokens": 3,
+                        "reasoning_tokens": 2,
                     },
                     "raw_prompt": "must not be copied",
                 },
@@ -153,6 +154,8 @@ def test_model_telemetry_summary_redacts_to_provider_model_schema_usage() -> Non
                         "input_tokens": 13,
                         "output_tokens": 5,
                         "total_tokens": 18,
+                        "cache_creation_input_tokens": 4,
+                        "cache_read_input_tokens": 6,
                     },
                     "api_key": "must not be copied",
                 },
@@ -172,6 +175,9 @@ def test_model_telemetry_summary_redacts_to_provider_model_schema_usage() -> Non
     assert summary.output_tokens == 12
     assert summary.total_tokens == 36
     assert summary.cached_tokens == 3
+    assert summary.cache_creation_input_tokens == 4
+    assert summary.cache_read_input_tokens == 6
+    assert summary.reasoning_tokens == 2
     assert summary.request_ids_observed == 1
     assert "api_key" not in summary.model_dump_json()
     assert "raw_prompt" not in summary.model_dump_json()

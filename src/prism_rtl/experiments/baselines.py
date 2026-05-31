@@ -48,6 +48,9 @@ class _BaselineTelemetryFields(TypedDict):
     output_tokens: int | None
     total_tokens: int | None
     cached_tokens: int | None
+    cache_creation_input_tokens: int | None
+    cache_read_input_tokens: int | None
+    reasoning_tokens: int | None
     request_ids_observed: int
 
 
@@ -70,6 +73,9 @@ class BaselineResultIR(PrismBaseModel):
     output_tokens: int | None = Field(default=None, ge=0)
     total_tokens: int | None = Field(default=None, ge=0)
     cached_tokens: int | None = Field(default=None, ge=0)
+    cache_creation_input_tokens: int | None = Field(default=None, ge=0)
+    cache_read_input_tokens: int | None = Field(default=None, ge=0)
+    reasoning_tokens: int | None = Field(default=None, ge=0)
     request_ids_observed: int = Field(default=0, ge=0)
     notes: str = ""
 
@@ -331,6 +337,9 @@ def _model_telemetry_fields(
         "output_tokens": model_call.usage.output_tokens,
         "total_tokens": model_call.usage.total_tokens,
         "cached_tokens": model_call.usage.cached_tokens,
+        "cache_creation_input_tokens": model_call.usage.cache_creation_input_tokens,
+        "cache_read_input_tokens": model_call.usage.cache_read_input_tokens,
+        "reasoning_tokens": model_call.usage.reasoning_tokens,
         "request_ids_observed": 1 if model_call.request_id else 0,
     }
 
