@@ -16,6 +16,7 @@ TOP_LEVEL_IR_SNAPSHOTS = (
     "episode.json",
     "artifacts.json",
     "work_orders.json",
+    "work_order_agent_contexts.json",
     "state.json",
 )
 TOP_LEVEL_REPORTS = ("report.md", "report.html")

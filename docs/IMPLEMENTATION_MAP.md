@@ -46,7 +46,8 @@ src/prism_rtl/
     WorkOrderIR construction. The current TeamLeader slice records dynamic
     role-routing decisions before structured model calls and now issues bounded
     work orders for model, reasoning, RTL, verification, EDA, repair, and
-    package-review stages.
+    package-review stages. Each work order can be rendered into an AgentCallIR
+    context manifest with role-scoped tools and prompt-layout audit evidence.
 
   prompts/
     Provider-neutral prompt blocks and provider-specific prompt profile
@@ -113,7 +114,9 @@ src/prism_rtl/
     report/IR/telemetry/summary artifacts and normalized hashes. Completed
     runs also persist `work_orders.json` so the RunPackage shows which roles
     the TeamLeader assigned, their allowed tools, read/write scope, and
-    completion status.
+    completion status. `work_order_agent_contexts.json` records the provider,
+    model, visible tool catalog, context slice IDs, prompt-cache key, and
+    layout audit for each issued work order.
 ```
 
 ## 2. Top-Level Call Order
@@ -378,6 +381,13 @@ transitions; subagents own bounded work orders.
     `work_orders.json`, `state.json`, telemetry events, and RunPackage manifests
     now expose dynamic role assignment, allowed tool scope, expected artifacts,
     read/write anchors, and completion status.
+28. Done: render work orders into cache-aware agent-call context manifests.
+    Each WorkOrderIR can now produce an AgentCallIR-shaped context using the
+    selected provider/model, role mode, stable role blocks, dynamic work-order
+    and RunBoard slices, and the role-scoped visible tools. Completed runs write
+    `work_order_agent_contexts.json` and telemetry with prompt-layout audit
+    readiness so the user can inspect whether a future LLM worker would receive
+    a cache-friendly tool/system/context layout.
 
 ## 9. Test Map
 

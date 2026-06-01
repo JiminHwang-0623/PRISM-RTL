@@ -28,6 +28,7 @@ from prism_rtl.harness.routing import TeamLeaderRoutingPolicy
 from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager, TransactionRejected
+from prism_rtl.harness.work_order_context import build_work_order_agent_context
 from prism_rtl.harness.work_orders import (
     complete_team_leader_work_order,
     issue_team_leader_work_order,
@@ -55,6 +56,7 @@ from prism_rtl.package.manifest import build_run_package_manifest
 from prism_rtl.reasoning.templates import write_reasoning_artifacts
 from prism_rtl.reports.html import render_html
 from prism_rtl.reports.markdown import render_run_report
+from prism_rtl.tools import build_default_registry
 
 T = TypeVar("T", bound=PrismBaseModel)
 
@@ -785,6 +787,46 @@ class TeamLeader:
             work_order=package_work_order,
             completion_event="runpackage_inputs_prepared",
             output_refs=["episode.json", "artifacts.json", "state.json"],
+        )
+        tool_specs = build_default_registry().specs()
+        work_order_context_manifests = [
+            build_work_order_agent_context(
+                work_order=work_order,
+                run_state=run_state,
+                config=self.config,
+                tool_specs=tool_specs,
+            )[1]
+            for work_order in run_state.state.work_orders
+        ]
+        workspace.write_json(
+            "work_order_agent_contexts.json",
+            {
+                "run_id": workspace.run_id,
+                "contexts": [
+                    manifest.model_dump(mode="json") for manifest in work_order_context_manifests
+                ],
+            },
+        )
+        telemetry.record(
+            "work_order_agent_contexts",
+            {
+                "contexts": len(work_order_context_manifests),
+                "ready": sum(
+                    1
+                    for manifest in work_order_context_manifests
+                    if manifest.layout_audit.readiness == "ready"
+                ),
+                "warning": sum(
+                    1
+                    for manifest in work_order_context_manifests
+                    if manifest.layout_audit.readiness == "warning"
+                ),
+                "blocked": sum(
+                    1
+                    for manifest in work_order_context_manifests
+                    if manifest.layout_audit.readiness == "blocked"
+                ),
+            },
         )
         workspace.write_json(
             "work_orders.json",

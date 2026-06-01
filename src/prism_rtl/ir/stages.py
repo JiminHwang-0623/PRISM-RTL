@@ -41,5 +41,8 @@ class AgentRole(PrismStrEnum):
     VERIFICATION_PLANNER = "verification_planner"
     EDA_DRIVER = "eda_driver"
     EDA_TRIAGE = "eda_triage"
+    FAILURE_ROUTER = "failure_router"
     REPAIR_AGENT = "repair_agent"
+    REVIEWER = "reviewer"
     PACKAGE_REVIEWER = "package_reviewer"
+    MEMORY_CURATOR = "memory_curator"
