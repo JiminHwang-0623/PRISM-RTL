@@ -354,6 +354,12 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         for _ in range(count)
     )
     evidence_statuses.update(item.status for item in direct_baseline_evidence)
+    prompt_layout_readiness = Counter(
+        status
+        for nested in nested_audits
+        for status, count in nested.prompt_layout_readiness.items()
+        for _ in range(count)
+    )
     ok = not blockers
     return RunAuditIR(
         audit_kind="benchmark",
@@ -387,6 +393,11 @@ def _audit_benchmark_directory(root: Path) -> RunAuditIR:
         telemetry_events=sum(nested.telemetry_events for nested in nested_audits)
         + direct_baseline_telemetry_events
         + generic_agent_telemetry_events,
+        work_orders=sum(nested.work_orders for nested in nested_audits),
+        active_work_orders=sum(nested.active_work_orders for nested in nested_audits),
+        completed_work_orders=sum(nested.completed_work_orders for nested in nested_audits),
+        agent_contexts=sum(nested.agent_contexts for nested in nested_audits),
+        prompt_layout_readiness=dict(sorted(prompt_layout_readiness.items())),
     )
 
 

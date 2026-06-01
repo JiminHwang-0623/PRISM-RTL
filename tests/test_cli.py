@@ -134,17 +134,17 @@ def test_cli_bench_preflight_can_pass_when_first_experiment_axes_are_configured(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     manifest_path = _write_ready_preflight_manifest(tmp_path)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-anthropic-secret")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-anthropic-token")
     monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-paper-test")
     monkeypatch.setenv("PRISM_ANTHROPIC_MODEL", "claude-paper-test")
     monkeypatch.setenv(
         "PRISM_CODEX_BASELINE_COMMAND",
-        "codex exec --input {prompt_path} --token baseline-secret",
+        "codex exec --input {prompt_path} --token fake-baseline-token",
     )
     monkeypatch.setenv(
         "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
-        "claude -p {prompt_path} --token baseline-secret",
+        "claude -p {prompt_path} --token fake-baseline-token",
     )
     monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:9999/v1")
     monkeypatch.setattr(
@@ -170,14 +170,68 @@ def test_cli_bench_preflight_can_pass_when_first_experiment_axes_are_configured(
     assert result == 0
     assert payload["ready"] is True
     assert payload["blockers"] == []
-    assert "sk-openai-secret" not in captured
-    assert "sk-anthropic-secret" not in captured
-    assert "baseline-secret" not in captured
+    assert "fake-openai-token" not in captured
+    assert "fake-anthropic-token" not in captured
+    assert "fake-baseline-token" not in captured
     assert "127.0.0.1" not in captured
     assert "/pdk/slow.db" not in captured
     assert all(axis["ready"] for axis in payload["first_experiment_axes"])
     assert payload["benchmark"]["machsuite_aes_input"]["ready"] is True
     assert payload["tool_flow"]["requested_tool_flow"] == "commercial"
+
+
+def test_cli_bench_preflight_can_run_fake_harness_rehearsal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manifest_path = _write_ready_preflight_manifest(tmp_path)
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-anthropic-token")
+    monkeypatch.setenv(
+        "PRISM_CODEX_BASELINE_COMMAND",
+        "codex exec --input {prompt_path} --token fake-baseline-token",
+    )
+    monkeypatch.setenv(
+        "PRISM_CLAUDE_CODE_BASELINE_COMMAND",
+        "claude -p {prompt_path} --token fake-baseline-token",
+    )
+    monkeypatch.setattr(
+        "prism_rtl.experiments.preflight.shutil.which",
+        lambda tool: f"/eda/{tool}",
+    )
+
+    result = main(
+        [
+            "bench",
+            "preflight",
+            manifest_path.as_posix(),
+            "--tool-flow",
+            "commercial",
+            "--synthesis-target-library",
+            "/pdk/slow.db",
+            "--run-rehearsal",
+            "--rehearsal-root",
+            (tmp_path / "rehearsal").as_posix(),
+        ]
+    )
+
+    captured = capsys.readouterr().out
+    payload = json.loads(captured)
+    rehearsal = payload["harness_rehearsal"]
+
+    assert result == 0
+    assert payload["ready"] is True
+    assert rehearsal["enabled"] is True
+    assert rehearsal["audit_ok"] is True
+    assert rehearsal["nested_runs_checked"] == 1
+    assert rehearsal["work_orders"] > 0
+    assert rehearsal["agent_contexts"] == rehearsal["work_orders"]
+    assert rehearsal["prompt_layout_readiness"]["ready"] == rehearsal["agent_contexts"]
+    assert Path(rehearsal["run_dir"]).exists()
+    assert all(check["status"] == "ready" for check in rehearsal["checks"])
+    assert "fake-openai-token" not in captured
+    assert "fake-anthropic-token" not in captured
+    assert "fake-baseline-token" not in captured
+    assert "/pdk/slow.db" not in captured
 
 
 @pytest.mark.parametrize(
@@ -221,8 +275,8 @@ def test_cli_nested_help_paths_build(argv: list[str], capsys: pytest.CaptureFixt
 def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-secret")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic-secret")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-anthropic-token")
     monkeypatch.setenv("PRISM_LOCAL_BASE_URL", "http://127.0.0.1:8000/v1")
     monkeypatch.delenv("PRISM_SYNTH_TARGET_LIBRARY", raising=False)
 
@@ -233,8 +287,8 @@ def test_cli_doctor_reports_clone_readiness_without_leaking_config_values(
     required_paths = {row["path"]: row for row in payload["required_paths"]}
 
     assert result == 0
-    assert "sk-test-openai-secret" not in captured
-    assert "sk-test-anthropic-secret" not in captured
+    assert "fake-openai-token" not in captured
+    assert "fake-anthropic-token" not in captured
     assert "127.0.0.1" not in captured
     assert payload["readiness"] == "ready"
     assert payload["clone_smoke_ready"] is True
@@ -1535,8 +1589,8 @@ def test_cli_memory_list_initializes_base_version(
 def test_cli_providers_doctor_reports_redacted_readiness(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-openai-secret")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-anthropic-secret")
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-openai-token")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-anthropic-token")
     monkeypatch.setenv("PRISM_OPENAI_MODEL", "gpt-test")
     monkeypatch.delenv("PRISM_LOCAL_BASE_URL", raising=False)
     monkeypatch.delenv("PRISM_LOCAL_API_KEY", raising=False)
@@ -1549,8 +1603,8 @@ def test_cli_providers_doctor_reports_redacted_readiness(
     by_provider = {row["provider"]: row for row in payload["providers"]}
 
     assert result == 0
-    assert "sk-test-openai-secret" not in captured
-    assert "sk-test-anthropic-secret" not in captured
+    assert "fake-openai-token" not in captured
+    assert "fake-anthropic-token" not in captured
     assert payload["summary"] == {"missing_config": 1, "ready": 3}
     assert by_provider["openai"]["readiness"] == "ready"
     assert by_provider["openai"]["api_key_configured"] is True

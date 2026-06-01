@@ -217,6 +217,15 @@ def test_repository_doctor_run_smoke_records_harness_and_import_evidence(tmp_pat
     assert by_name["smoke_benchmark_audit"].details["audit_kind"] == "benchmark"
     assert by_name["smoke_benchmark_audit"].details["benchmark_rows"] == 1
     assert by_name["smoke_benchmark_audit"].details["nested_runs_checked"] == 1
+    assert by_name["smoke_benchmark_audit"].details["work_orders"] > 0
+    assert (
+        by_name["smoke_benchmark_audit"].details["agent_contexts"]
+        == (by_name["smoke_benchmark_audit"].details["work_orders"])
+    )
+    assert (
+        by_name["smoke_benchmark_audit"].details["prompt_layout_readiness"]["ready"]
+        == (by_name["smoke_benchmark_audit"].details["agent_contexts"])
+    )
     assert by_name["benchmark_fetch_dry_run"].status == "pass"
     assert by_name["benchmark_fetch_dry_run"].command == [
         "uv",

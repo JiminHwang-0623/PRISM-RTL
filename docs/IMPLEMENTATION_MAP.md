@@ -106,8 +106,10 @@ src/prism_rtl/
     runtime, exit status, and local reports without treating those outputs as
     PRISM stage-aware evidence. First-experiment preflight checks the required
     Codex, Claude Code, PRISM+OpenAI, and PRISM+Anthropic axes before real API
-    or EDA runs are launched. First-experiment comparison then merges completed
-    OpenAI and Anthropic benchmark matrices into a single auditable report with
+    or EDA runs are launched, and can optionally run a fake smoke benchmark
+    rehearsal that generates and audits a RunPackage in the same preflight
+    report. First-experiment comparison then merges completed OpenAI and
+    Anthropic benchmark matrices into a single auditable report with
     direct-model ablations, PRISM ablations, runtime, token, and cost evidence
     where available.
 
@@ -433,6 +435,12 @@ transitions; subagents own bounded work orders.
     work-order suffix into `ProviderRouter` so real OpenAI, Anthropic, local,
     and fake model calls are shaped by the same context contract that the
     RunPackage later audits.
+31. Done: add first-experiment fake harness rehearsal. `prism bench preflight`
+    now accepts `--run-rehearsal` and `--rehearsal-root` to run a no-API,
+    no-commercial-EDA smoke benchmark through the fake backend, audit the
+    generated benchmark RunPackage, and report nested run, work-order,
+    agent-context, and prompt-layout readiness counts beside the real
+    first-experiment blockers.
 
 ## 9. Test Map
 

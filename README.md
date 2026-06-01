@@ -170,6 +170,20 @@ slots for Codex and Claude Code. Configure those external CLIs with
 Command templates may use `{task_path}`, `{run_dir}`, `{prompt_path}`,
 `{output_dir}`, and `{top_module}` placeholders.
 
+Before launching a real first experiment, run the preflight gate. Add
+`--run-rehearsal` when you want PRISM to generate and audit a fake smoke
+RunPackage in the same preflight JSON, proving the harness, RunPackage audit,
+work-order contexts, prompt-layout checks, usage summary, and benchmark report
+plumbing without making API calls or consuming EDA licenses:
+
+```bash
+uv run prism bench preflight benchmarks/manifests/professor_seed.yaml \
+  --tool-flow commercial \
+  --synthesis-target-library "$PRISM_SYNTH_TARGET_LIBRARY" \
+  --run-rehearsal \
+  --rehearsal-root /tmp/prism-first-experiment-preflight
+```
+
 ```bash
 export OPENAI_API_KEY=...
 uv run prism run examples/fir_16tap/task.yaml --provider chatgpt --model "$PRISM_OPENAI_MODEL"

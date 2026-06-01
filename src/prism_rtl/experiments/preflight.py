@@ -7,11 +7,12 @@ from typing import Literal
 
 from pydantic import Field
 
+from prism_rtl.audit import audit_run_directory
 from prism_rtl.benchmarks.input import PreparedProgramInputIR, prepare_program_input
 from prism_rtl.config import GenericAgentBaselineName, RunConfig
 from prism_rtl.datasets.splits import BenchmarkSplitRunIR, SplitName
 from prism_rtl.eda import tool_specs_for_flow
-from prism_rtl.experiments.manifest_runner import load_manifest
+from prism_rtl.experiments.manifest_runner import load_manifest, run_benchmark_manifest
 from prism_rtl.harness.task_loader import load_task
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.llm.provider_doctor import ProviderReadinessIR, provider_doctor_report
@@ -68,6 +69,19 @@ class UsageTrackingPreflightIR(PrismBaseModel):
     checks: list[PreflightCheckIR] = Field(default_factory=list)
 
 
+class HarnessRehearsalPreflightIR(PrismBaseModel):
+    enabled: bool
+    run_root: str | None = None
+    run_dir: str | None = None
+    benchmark_run_id: str | None = None
+    audit_ok: bool | None = None
+    nested_runs_checked: int = 0
+    work_orders: int = 0
+    agent_contexts: int = 0
+    prompt_layout_readiness: dict[str, int] = Field(default_factory=dict)
+    checks: list[PreflightCheckIR] = Field(default_factory=list)
+
+
 class FirstExperimentPreflightIR(PrismBaseModel):
     ready: bool
     manifest_id: str
@@ -76,6 +90,7 @@ class FirstExperimentPreflightIR(PrismBaseModel):
     benchmark: BenchmarkPreflightIR
     tool_flow: ToolFlowPreflightIR
     usage_tracking: UsageTrackingPreflightIR
+    harness_rehearsal: HarnessRehearsalPreflightIR
     blockers: list[str] = Field(default_factory=list)
 
 
@@ -85,6 +100,8 @@ def first_experiment_preflight(
     *,
     split_manifest_path: str | Path | None = None,
     split: SplitName | None = None,
+    run_rehearsal: bool = False,
+    rehearsal_root: str | Path = "/tmp/prism-first-experiment-preflight",
 ) -> FirstExperimentPreflightIR:
     benchmark = _benchmark_preflight(
         manifest_path,
@@ -94,6 +111,10 @@ def first_experiment_preflight(
     axes = _first_experiment_axes(config)
     tool_flow = _tool_flow_preflight(config)
     usage_tracking = _usage_tracking_preflight(config)
+    harness_rehearsal = _harness_rehearsal_preflight(
+        enabled=run_rehearsal,
+        rehearsal_root=rehearsal_root,
+    )
     excluded_tracks = [
         ExcludedExperimentTrackIR(
             track="prism-local",
@@ -108,6 +129,7 @@ def first_experiment_preflight(
         benchmark.checks
         + tool_flow.checks
         + usage_tracking.checks
+        + harness_rehearsal.checks
         + [check for axis in axes for check in axis.checks]
     )
     return FirstExperimentPreflightIR(
@@ -118,6 +140,7 @@ def first_experiment_preflight(
         benchmark=benchmark,
         tool_flow=tool_flow,
         usage_tracking=usage_tracking,
+        harness_rehearsal=harness_rehearsal,
         blockers=blockers,
     )
 
@@ -591,6 +614,143 @@ def _usage_tracking_preflight(config: RunConfig) -> UsageTrackingPreflightIR:
             )
         )
     return UsageTrackingPreflightIR(checks=checks)
+
+
+def _harness_rehearsal_preflight(
+    *,
+    enabled: bool,
+    rehearsal_root: str | Path,
+) -> HarnessRehearsalPreflightIR:
+    root = Path(rehearsal_root)
+    if not enabled:
+        return HarnessRehearsalPreflightIR(
+            enabled=False,
+            run_root=root.as_posix(),
+            checks=[
+                PreflightCheckIR(
+                    check_id="harness_rehearsal.selection",
+                    status="skipped",
+                    summary=(
+                        "No fake harness rehearsal was requested; pass --run-rehearsal to "
+                        "generate and audit a smoke RunPackage before live experiments."
+                    ),
+                    required=False,
+                    details={"run_rehearsal": False},
+                )
+            ],
+        )
+
+    smoke_manifest = Path("benchmarks/manifests/smoke.yaml")
+    checks: list[PreflightCheckIR] = []
+    if not smoke_manifest.exists():
+        checks.append(
+            PreflightCheckIR(
+                check_id="harness_rehearsal.smoke_manifest",
+                status="blocked",
+                summary="Fake harness rehearsal requires benchmarks/manifests/smoke.yaml.",
+                details={"manifest_path": smoke_manifest.as_posix()},
+            )
+        )
+        return HarnessRehearsalPreflightIR(
+            enabled=True,
+            run_root=root.as_posix(),
+            checks=checks,
+        )
+
+    checks.append(
+        PreflightCheckIR(
+            check_id="harness_rehearsal.smoke_manifest",
+            status="ready",
+            summary="Fake harness rehearsal smoke manifest is available.",
+            details={"manifest_path": smoke_manifest.as_posix()},
+        )
+    )
+    try:
+        result = run_benchmark_manifest(
+            smoke_manifest,
+            RunConfig.from_env(
+                provider="fake",
+                tool_flow="fake",
+                run_root=root.as_posix(),
+                dry_run=True,
+                max_candidates=1,
+                max_repairs=0,
+            ),
+            limit=1,
+        )
+        checks.append(
+            PreflightCheckIR(
+                check_id="harness_rehearsal.fake_benchmark",
+                status="ready",
+                summary="Fake benchmark rehearsal completed without live model or EDA calls.",
+                details={
+                    "manifest_id": result.manifest_id,
+                    "attempted_cases": result.attempted_cases,
+                    "skipped_cases": result.skipped_cases,
+                },
+            )
+        )
+        audit = audit_run_directory(result.run_dir)
+    except Exception as exc:
+        checks.append(
+            PreflightCheckIR(
+                check_id="harness_rehearsal.execution",
+                status="blocked",
+                summary="Fake harness rehearsal failed before audit.",
+                details={"error": f"{type(exc).__name__}: {exc}"},
+            )
+        )
+        return HarnessRehearsalPreflightIR(
+            enabled=True,
+            run_root=root.as_posix(),
+            checks=checks,
+        )
+
+    blocked_layouts = audit.prompt_layout_readiness.get("blocked", 0)
+    checks.append(
+        PreflightCheckIR(
+            check_id="harness_rehearsal.audit",
+            status="ready" if audit.ok else "blocked",
+            summary=(
+                "Fake benchmark rehearsal RunPackage audit passed."
+                if audit.ok
+                else "Fake benchmark rehearsal RunPackage audit failed."
+            ),
+            details={
+                "audit_kind": audit.audit_kind,
+                "nested_runs_checked": audit.nested_runs_checked,
+                "agent_contexts": audit.agent_contexts,
+                "work_orders": audit.work_orders,
+            },
+        )
+    )
+    checks.append(
+        PreflightCheckIR(
+            check_id="harness_rehearsal.agent_contexts",
+            status="ready" if audit.agent_contexts > 0 and blocked_layouts == 0 else "blocked",
+            summary=(
+                "Fake rehearsal produced auditable work-order agent contexts."
+                if audit.agent_contexts > 0 and blocked_layouts == 0
+                else "Fake rehearsal lacks auditable work-order agent contexts."
+            ),
+            details={
+                "agent_contexts": audit.agent_contexts,
+                "blocked_prompt_layouts": blocked_layouts,
+            },
+        )
+    )
+    return HarnessRehearsalPreflightIR(
+        enabled=True,
+        run_root=root.as_posix(),
+        run_dir=result.run_dir,
+        benchmark_run_id=result.run_id,
+        audit_ok=audit.ok,
+        nested_runs_checked=audit.nested_runs_checked,
+        work_orders=audit.work_orders,
+        agent_contexts=audit.agent_contexts,
+        prompt_layout_readiness=audit.prompt_layout_readiness,
+        checks=checks,
+    )
 
 
 def _string_list(value: object) -> list[str]:

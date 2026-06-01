@@ -217,6 +217,18 @@ def _build_parser() -> argparse.ArgumentParser:
     preflight_p.add_argument("manifest")
     preflight_p.add_argument("--split-manifest")
     preflight_p.add_argument("--split", choices=["train", "validation", "holdout"])
+    preflight_p.add_argument(
+        "--run-rehearsal",
+        action="store_true",
+        help=(
+            "Run and audit a fake smoke benchmark RunPackage as a no-API, no-EDA harness rehearsal."
+        ),
+    )
+    preflight_p.add_argument(
+        "--rehearsal-root",
+        default="/tmp/prism-first-experiment-preflight",
+        help="Output root for --run-rehearsal artifacts.",
+    )
     _add_run_options(preflight_p, include_task=False)
     preflight_p.set_defaults(handler=_cmd_bench_preflight)
 
@@ -781,6 +793,8 @@ def _cmd_bench_preflight(args: argparse.Namespace) -> int:
         config,
         split_manifest_path=args.split_manifest,
         split=args.split,
+        run_rehearsal=args.run_rehearsal,
+        rehearsal_root=args.rehearsal_root,
     )
     print(json.dumps(result.model_dump(mode="json"), indent=2, sort_keys=True))
     return 0 if result.ready else 1
