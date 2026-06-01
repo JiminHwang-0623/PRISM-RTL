@@ -445,6 +445,10 @@ transitions; subagents own bounded work orders.
     reports candidate count, evidence item count, max evidence gate, and
     paper-claimable evidence count, and blocks the rehearsal check if the fake
     path did not actually exercise stage-aware candidates and EDA evidence.
+33. Done: add RunPackage traceability summaries. `run_package_manifest.json`
+    now records microarchitecture candidate IDs, evidence gate/status counts,
+    tool-flow coverage, and max evidence gate, and `prism audit` rejects a
+    manifest whose summaries drift from the persisted episode evidence.
 
 ## 9. Test Map
 

@@ -9,6 +9,11 @@ class RunPackageManifestIR(PrismBaseModel):
     run_id: str
     runboard_hash: str
     root: str
+    microarchitecture_candidate_ids: list[str] = Field(default_factory=list)
+    evidence_by_gate: dict[str, int] = Field(default_factory=dict)
+    evidence_statuses: dict[str, int] = Field(default_factory=dict)
+    evidence_tool_flows: list[str] = Field(default_factory=list)
+    max_gate: str = "none"
     rtl_files: list[str] = Field(default_factory=list)
     testbench_files: list[str] = Field(default_factory=list)
     script_files: list[str] = Field(default_factory=list)

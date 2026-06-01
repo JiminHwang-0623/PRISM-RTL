@@ -859,6 +859,45 @@ def test_cli_audit_run_directory_checks_run_package_manifest_hashes(
     )
 
 
+def test_cli_audit_run_directory_validates_run_package_manifest_traceability(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    package_path = run_dir / "run_package_manifest.json"
+    package = json.loads(package_path.read_text(encoding="utf-8"))
+    package["microarchitecture_candidate_ids"] = []
+    package["evidence_by_gate"] = {}
+    package["evidence_statuses"] = {}
+    package["evidence_tool_flows"] = []
+    package["max_gate"] = "none"
+    package_path.write_text(json.dumps(package, indent=2) + "\n", encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    blockers = "\n".join(audit_payload["blockers"])
+    assert "microarchitecture candidate IDs mismatch" in blockers
+    assert "evidence gate summary mismatch" in blockers
+    assert "evidence status summary mismatch" in blockers
+    assert "evidence tool flow summary mismatch" in blockers
+    assert "max evidence gate mismatch" in blockers
+
+
 def test_cli_audit_run_directory_validates_work_order_completion_and_contexts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

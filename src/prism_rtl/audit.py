@@ -223,6 +223,8 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
             root=root,
             run_id=run_id,
             state_hash=state_hash,
+            candidates=candidates,
+            evidence=evidence,
         )
     )
     blockers.extend(
@@ -545,6 +547,8 @@ def _run_package_manifest_blockers(
     root: Path,
     run_id: str | None,
     state_hash: str | None,
+    candidates: list[CandidateEpisodeIR],
+    evidence: list[ToolRunEvidenceIR],
 ) -> list[str]:
     if manifest is None:
         return []
@@ -568,6 +572,37 @@ def _run_package_manifest_blockers(
         blockers.append(
             "run_package_manifest.json root mismatch: "
             f"manifest={manifest.root!r} run={root.as_posix()!r}."
+        )
+    expected_candidate_ids = [candidate.candidate_id for candidate in candidates]
+    if manifest.microarchitecture_candidate_ids != expected_candidate_ids:
+        blockers.append(
+            "run_package_manifest.json microarchitecture candidate IDs mismatch: "
+            f"manifest={manifest.microarchitecture_candidate_ids!r} "
+            f"episode={expected_candidate_ids!r}."
+        )
+    expected_by_gate = dict(sorted(Counter(item.gate_level for item in evidence).items()))
+    if manifest.evidence_by_gate != expected_by_gate:
+        blockers.append(
+            "run_package_manifest.json evidence gate summary mismatch: "
+            f"manifest={manifest.evidence_by_gate!r} episode={expected_by_gate!r}."
+        )
+    expected_statuses = dict(sorted(Counter(item.status for item in evidence).items()))
+    if manifest.evidence_statuses != expected_statuses:
+        blockers.append(
+            "run_package_manifest.json evidence status summary mismatch: "
+            f"manifest={manifest.evidence_statuses!r} episode={expected_statuses!r}."
+        )
+    expected_tool_flows = sorted({item.tool_flow for item in evidence})
+    if manifest.evidence_tool_flows != expected_tool_flows:
+        blockers.append(
+            "run_package_manifest.json evidence tool flow summary mismatch: "
+            f"manifest={manifest.evidence_tool_flows!r} episode={expected_tool_flows!r}."
+        )
+    expected_max_gate = _max_gate(item.gate_level for item in evidence if item.status != "skipped")
+    if manifest.max_gate != expected_max_gate:
+        blockers.append(
+            "run_package_manifest.json max evidence gate mismatch: "
+            f"manifest={manifest.max_gate!r} episode={expected_max_gate!r}."
         )
     return blockers
 

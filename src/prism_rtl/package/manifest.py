@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
@@ -8,6 +9,7 @@ from prism_rtl.ir.base import sha256_file, stable_json_hash
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
 from prism_rtl.ir.package import RunPackageManifestIR
+from prism_rtl.reports.markdown import GATE_ORDER
 
 RTL_SUFFIXES = {".sv", ".svh", ".v", ".vh"}
 SCRIPT_SUFFIXES = {".tcl", ".sh", ".mk"}
@@ -147,6 +149,7 @@ def build_run_package_manifest(
     evidence_ids: list[str] = []
     failure_ids: list[str] = []
     repair_ids: list[str] = []
+    evidence_items: list[ToolRunEvidenceIR] = []
     for episode in episodes:
         _add_existing_file(
             root=run_root,
@@ -178,6 +181,7 @@ def build_run_package_manifest(
                 )
         for index, evidence in enumerate(episode.evidence):
             evidence_ids.append(_evidence_id(evidence, index))
+            evidence_items.append(evidence)
             _add_evidence_artifacts(
                 root=run_root,
                 evidence=evidence,
@@ -198,6 +202,11 @@ def build_run_package_manifest(
         run_id=run_id,
         runboard_hash=runboard_hash,
         root=run_root.as_posix(),
+        microarchitecture_candidate_ids=[episode.candidate_id for episode in episodes],
+        evidence_by_gate=_count_by_gate(evidence_items),
+        evidence_statuses=_count_by_status(evidence_items),
+        evidence_tool_flows=sorted({item.tool_flow for item in evidence_items}),
+        max_gate=_max_gate(item.gate_level for item in evidence_items if item.status != "skipped"),
         rtl_files=sorted(rtl_files),
         testbench_files=sorted(testbench_files),
         script_files=sorted(script_files),
@@ -302,3 +311,19 @@ def _iter_evidence_artifact_hashes(evidence: ToolRunEvidenceIR) -> Iterable[tupl
 
 def _evidence_id(evidence: ToolRunEvidenceIR, index: int) -> str:
     return f"{evidence.candidate_id}:{evidence.gate_level}:{evidence.tool_name}:{index}"
+
+
+def _count_by_gate(evidence: Iterable[ToolRunEvidenceIR]) -> dict[str, int]:
+    return dict(sorted(Counter(item.gate_level for item in evidence).items()))
+
+
+def _count_by_status(evidence: Iterable[ToolRunEvidenceIR]) -> dict[str, int]:
+    return dict(sorted(Counter(item.status for item in evidence).items()))
+
+
+def _max_gate(gates: Iterable[str]) -> str:
+    gate_list = list(gates)
+    return max(
+        gate_list or ["none"],
+        key=lambda gate: GATE_ORDER.index(gate) if gate in GATE_ORDER else 0,
+    )

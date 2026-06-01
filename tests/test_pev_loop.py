@@ -40,6 +40,7 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     )
     episode = json.loads((run_dir / "episode.json").read_text(encoding="utf-8"))
     assert episode["candidates"]
+    candidate_ids = [candidate["candidate_id"] for candidate in episode["candidates"]]
     assert result.usage_summary_path == (run_dir / "usage_summary.json").as_posix()
     assert result.run_package_manifest_path == (run_dir / "run_package_manifest.json").as_posix()
     assert result.runtime_seconds >= 0
@@ -59,6 +60,11 @@ def test_dry_run_pev_loop_writes_report_and_episode(tmp_path: Path) -> None:
     assert package_manifest["rtl_files"]
     assert package_manifest["testbench_files"]
     assert package_manifest["evidence_ids"]
+    assert package_manifest["microarchitecture_candidate_ids"] == candidate_ids
+    assert package_manifest["evidence_by_gate"]["sim_gold"] > 0
+    assert package_manifest["evidence_statuses"]["fake-only"] > 0
+    assert package_manifest["evidence_tool_flows"] == ["fake"]
+    assert package_manifest["max_gate"] == "sim_gold"
     assert "run_package_manifest.json" not in package_manifest["artifact_hashes"]
     telemetry_lines = [
         json.loads(line)
