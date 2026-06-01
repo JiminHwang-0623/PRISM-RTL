@@ -68,6 +68,7 @@ class RunConfig(PrismBaseModel):
     synthesis_target_library: str | None = None
     synthesis_link_library: str | None = None
     synthesis_clock_period_ns: float | None = Field(default=None, gt=0)
+    memory_compiler_command: str | None = None
     price_table_path: str | None = None
     generic_agent_baselines: list[GenericAgentBaselineName] = Field(
         default_factory=lambda: _default_generic_agent_baselines()
@@ -100,6 +101,7 @@ class RunConfig(PrismBaseModel):
         synthesis_target_library: str | None = None,
         synthesis_link_library: str | None = None,
         synthesis_clock_period_ns: float | None = None,
+        memory_compiler_command: str | None = None,
         price_table_path: str | None = None,
         generic_agent_baselines: list[str] | None = None,
         codex_baseline_command: str | None = None,
@@ -139,6 +141,8 @@ class RunConfig(PrismBaseModel):
             synthesis_clock_period_ns=synthesis_clock_period_ns
             if synthesis_clock_period_ns is not None
             else _float_from_env("PRISM_SYNTH_CLOCK_PERIOD_NS"),
+            memory_compiler_command=memory_compiler_command
+            or _env_value("PRISM_MEMORY_COMPILER_COMMAND"),
             price_table_path=price_table_path or _env_value("PRISM_PRICE_TABLE"),
             generic_agent_baselines=_generic_agent_baselines(generic_agent_baselines),
             codex_baseline_command=codex_baseline_command

@@ -549,6 +549,27 @@ def _tool_flow_preflight(config: RunConfig) -> ToolFlowPreflightIR:
             details={"env": "PRISM_SYNTH_LINK_LIBRARY", "configured": link_library_configured},
         )
     )
+    memory_compiler_configured = bool(config.memory_compiler_command)
+    checks.append(
+        PreflightCheckIR(
+            check_id="tool_flow.commercial.memory_compiler",
+            status="ready" if memory_compiler_configured else "optional",
+            summary=(
+                "Commercial memory compiler command is configured."
+                if memory_compiler_configured
+                else (
+                    "Commercial memory compiler command is unset; required only when "
+                    "memory binding needs generated SRAM macros."
+                )
+            ),
+            required=False,
+            details={
+                "env": "PRISM_MEMORY_COMPILER_COMMAND",
+                "configured": memory_compiler_configured,
+                "required_when": "memory binding requires generated SRAM macros",
+            },
+        )
+    )
     return ToolFlowPreflightIR(
         requested_tool_flow=config.tool_flow,
         checks=[

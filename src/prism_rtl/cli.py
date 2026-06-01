@@ -145,6 +145,7 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_p.add_argument("--synthesis-target-library")
     doctor_p.add_argument("--synthesis-link-library")
     doctor_p.add_argument("--synthesis-clock-period-ns", type=float)
+    doctor_p.add_argument("--memory-compiler-command")
     doctor_p.set_defaults(handler=_cmd_tools_doctor)
 
     probe_p = tools_sub.add_parser(
@@ -306,6 +307,7 @@ def _add_run_options(parser: argparse.ArgumentParser, *, include_task: bool = Tr
     parser.add_argument("--synthesis-target-library")
     parser.add_argument("--synthesis-link-library")
     parser.add_argument("--synthesis-clock-period-ns", type=float)
+    parser.add_argument("--memory-compiler-command")
     parser.add_argument(
         "--price-table",
         help=(
@@ -368,6 +370,7 @@ def _config_from_args(args: argparse.Namespace) -> RunConfig:
         synthesis_target_library=args.synthesis_target_library,
         synthesis_link_library=args.synthesis_link_library,
         synthesis_clock_period_ns=args.synthesis_clock_period_ns,
+        memory_compiler_command=args.memory_compiler_command,
         price_table_path=args.price_table,
         generic_agent_baselines=args.agent_baseline,
         codex_baseline_command=args.codex_baseline_command,
@@ -534,6 +537,7 @@ def _cmd_tools_doctor(args: argparse.Namespace) -> int:
         synthesis_target_library=args.synthesis_target_library,
         synthesis_link_library=args.synthesis_link_library,
         synthesis_clock_period_ns=args.synthesis_clock_period_ns,
+        memory_compiler_command=args.memory_compiler_command,
     )
     rows = []
     for spec in tool_specs_for_flow(tool_flow):
@@ -703,6 +707,7 @@ def _commercial_doctor_config(config: RunConfig) -> dict[str, bool]:
         "synthesis_target_library_configured": bool(config.synthesis_target_library),
         "synthesis_link_library_configured": bool(config.synthesis_link_library),
         "synthesis_clock_period_ns_configured": config.synthesis_clock_period_ns is not None,
+        "memory_compiler_command_configured": bool(config.memory_compiler_command),
     }
 
 

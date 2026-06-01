@@ -90,6 +90,9 @@ src/prism_rtl/
     also be promoted into evidence bundles. The current probe slice adds opt-in VCS,
     Design Compiler, Formality, and PrimeTime minimal smoke workspaces under
     `/tmp`, each with a durable `probe_result.json` manifest.
+    Commercial readiness also tracks an optional memory compiler command in
+    config, doctor, and first-experiment preflight without exposing the command
+    text in shareable JSON.
 
   benchmarks/
     Benchmark acquisition and preparation, starting with MachSuite AES.
@@ -449,6 +452,11 @@ transitions; subagents own bounded work orders.
     now records microarchitecture candidate IDs, evidence gate/status counts,
     tool-flow coverage, and max evidence gate, and `prism audit` rejects a
     manifest whose summaries drift from the persisted episode evidence.
+34. Done: expose memory compiler readiness. `RunConfig`,
+    `tools doctor --commercial`, and `bench preflight` now understand
+    `PRISM_MEMORY_COMPILER_COMMAND` or `--memory-compiler-command` as an
+    optional commercial memory-generation readiness signal, reported only as a
+    configured boolean.
 
 ## 9. Test Map
 

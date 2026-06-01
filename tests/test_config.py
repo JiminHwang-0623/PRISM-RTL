@@ -19,6 +19,7 @@ def test_run_config_ignores_blank_environment_values(
         "PRISM_SYNTH_TARGET_LIBRARY",
         "PRISM_SYNTH_LINK_LIBRARY",
         "PRISM_SYNTH_CLOCK_PERIOD_NS",
+        "PRISM_MEMORY_COMPILER_COMMAND",
         "PRISM_PRICE_TABLE",
         "PRISM_GENERIC_AGENT_BASELINES",
         "PRISM_ABLATIONS",
@@ -38,6 +39,7 @@ def test_run_config_ignores_blank_environment_values(
     assert config.synthesis_target_library is None
     assert config.synthesis_link_library is None
     assert config.synthesis_clock_period_ns is None
+    assert config.memory_compiler_command is None
     assert config.price_table_path is None
     assert config.generic_agent_baselines == ["codex", "claude-code"]
     assert config.prism_ablations == ["prism-without-plan", "prism-without-repair"]
@@ -110,12 +112,14 @@ def test_run_config_reads_synthesis_settings_from_env(
     monkeypatch.setenv("PRISM_SYNTH_TARGET_LIBRARY", "/pdk/slow.db")
     monkeypatch.setenv("PRISM_SYNTH_LINK_LIBRARY", "/pdk/slow.db /pdk/io.db")
     monkeypatch.setenv("PRISM_SYNTH_CLOCK_PERIOD_NS", "2.5")
+    monkeypatch.setenv("PRISM_MEMORY_COMPILER_COMMAND", "sramgen --family test")
 
     config = RunConfig.from_env(tool_flow="commercial")
 
     assert config.synthesis_target_library == "/pdk/slow.db"
     assert config.synthesis_link_library == "/pdk/slow.db /pdk/io.db"
     assert config.synthesis_clock_period_ns == 2.5
+    assert config.memory_compiler_command == "sramgen --family test"
 
 
 def test_run_config_cli_synthesis_settings_override_env(
@@ -128,10 +132,12 @@ def test_run_config_cli_synthesis_settings_override_env(
         tool_flow="commercial",
         synthesis_target_library="/pdk/cli.db",
         synthesis_clock_period_ns=1.25,
+        memory_compiler_command="sramgen --family cli",
     )
 
     assert config.synthesis_target_library == "/pdk/cli.db"
     assert config.synthesis_clock_period_ns == 1.25
+    assert config.memory_compiler_command == "sramgen --family cli"
 
 
 def test_run_config_reads_price_table_path_and_loads_decimal_rates(

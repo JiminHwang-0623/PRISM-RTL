@@ -178,6 +178,12 @@ def test_cli_bench_preflight_can_pass_when_first_experiment_axes_are_configured(
     assert all(axis["ready"] for axis in payload["first_experiment_axes"])
     assert payload["benchmark"]["machsuite_aes_input"]["ready"] is True
     assert payload["tool_flow"]["requested_tool_flow"] == "commercial"
+    memory_compiler_check = {check["check_id"]: check for check in payload["tool_flow"]["checks"]}[
+        "tool_flow.commercial.memory_compiler"
+    ]
+    assert memory_compiler_check["status"] == "optional"
+    assert memory_compiler_check["required"] is False
+    assert memory_compiler_check["details"]["env"] == "PRISM_MEMORY_COMPILER_COMMAND"
 
 
 def test_cli_bench_preflight_can_run_fake_harness_rehearsal(
@@ -1781,6 +1787,7 @@ def test_cli_tools_doctor_commercial_reports_config_readiness(
     assert result == 0
     assert "/eda/" not in captured
     assert payload["config"]["synthesis_target_library_configured"] is False
+    assert payload["config"]["memory_compiler_command_configured"] is False
     assert all("path" not in row for row in payload["tools"])
     assert by_tool["vcs"]["tool_path_kind"] == "path"
     assert by_tool["vcs"]["tool_path_sha256"]
@@ -1808,6 +1815,8 @@ def test_cli_tools_doctor_commercial_accepts_synthesis_config_flags(
             "/pdk/slow.db",
             "--synthesis-clock-period-ns",
             "2.5",
+            "--memory-compiler-command",
+            "sramgen --config hidden-sram-config",
         ]
     )
 
@@ -1817,8 +1826,10 @@ def test_cli_tools_doctor_commercial_accepts_synthesis_config_flags(
 
     assert result == 0
     assert "/pdk/slow.db" not in captured
+    assert "hidden-sram-config" not in captured
     assert payload["config"]["synthesis_target_library_configured"] is True
     assert payload["config"]["synthesis_clock_period_ns_configured"] is True
+    assert payload["config"]["memory_compiler_command_configured"] is True
     assert by_tool["dc_shell"]["readiness"] == "ready"
     assert by_tool["pt_shell"]["readiness"] == "requires_run_artifact"
     assert by_tool["pt_shell"]["missing_config"] == []

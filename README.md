@@ -51,7 +51,8 @@ The main knobs are:
   `PRISM_MEMORY_VERSION`. If `PRISM_MEMORY_DB` is unset, memory defaults to
   `runs/prism_memory.sqlite`.
 - Commercial backend inputs: `PRISM_SYNTH_TARGET_LIBRARY`,
-  `PRISM_SYNTH_LINK_LIBRARY`, and `PRISM_SYNTH_CLOCK_PERIOD_NS`.
+  `PRISM_SYNTH_LINK_LIBRARY`, `PRISM_SYNTH_CLOCK_PERIOD_NS`, and optional
+  `PRISM_MEMORY_COMPILER_COMMAND` for SRAM macro generation flows.
 
 ## Quickstart
 
@@ -244,19 +245,25 @@ uv run prism tools doctor --open
 ```
 
 Use `--timeout-seconds N` on `prism run` or `prism bench run` to bound external tool invocations.
-For commercial synthesis and timing, configure library inputs through environment variables or CLI flags:
+For commercial synthesis, timing, and memory-generation readiness, configure
+library inputs through environment variables or CLI flags:
 
 ```bash
 export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
 export PRISM_SYNTH_LINK_LIBRARY="/path/to/slow.db /path/to/io.db"
 export PRISM_SYNTH_CLOCK_PERIOD_NS=2.5
+export PRISM_MEMORY_COMPILER_COMMAND="sramgen --config /path/to/sram.yaml"
 uv run prism run examples/gcd/task.yaml --tool-flow commercial
-uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.db
+uv run prism tools doctor --commercial \
+  --synthesis-target-library /path/to/slow.db \
+  --memory-compiler-command "sramgen --config /path/to/sram.yaml"
 ```
 
 `tools doctor --commercial` reports both binary availability and readiness blockers such as
 missing `PRISM_SYNTH_TARGET_LIBRARY` or the run-artifact prerequisite that Formality and
-PrimeTime need a synthesized netlist from a prior `dc_shell` gate.
+PrimeTime need a synthesized netlist from a prior `dc_shell` gate. It reports
+whether a memory compiler command is configured without echoing the command
+text, since those commands often contain foundry or license-server details.
 `tools doctor --open` runs lightweight version probes so a tool found on `PATH`
 can still be reported as `unusable_tool` when its runtime environment is broken.
 `tools doctor` output is designed to be shareable: it reports availability,
