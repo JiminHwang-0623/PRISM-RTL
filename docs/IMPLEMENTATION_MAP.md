@@ -441,6 +441,10 @@ transitions; subagents own bounded work orders.
     generated benchmark RunPackage, and report nested run, work-order,
     agent-context, and prompt-layout readiness counts beside the real
     first-experiment blockers.
+32. Done: surface stage/evidence rehearsal readiness. The same rehearsal now
+    reports candidate count, evidence item count, max evidence gate, and
+    paper-claimable evidence count, and blocks the rehearsal check if the fake
+    path did not actually exercise stage-aware candidates and EDA evidence.
 
 ## 9. Test Map
 

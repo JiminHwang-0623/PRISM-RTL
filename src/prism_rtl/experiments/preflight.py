@@ -76,6 +76,10 @@ class HarnessRehearsalPreflightIR(PrismBaseModel):
     benchmark_run_id: str | None = None
     audit_ok: bool | None = None
     nested_runs_checked: int = 0
+    candidates: int = 0
+    evidence_items: int = 0
+    max_gate: str = "none"
+    paper_claimable_evidence: int = 0
     work_orders: int = 0
     agent_contexts: int = 0
     prompt_layout_readiness: dict[str, int] = Field(default_factory=dict)
@@ -719,8 +723,32 @@ def _harness_rehearsal_preflight(
             details={
                 "audit_kind": audit.audit_kind,
                 "nested_runs_checked": audit.nested_runs_checked,
+                "candidates": audit.candidates,
+                "evidence_items": audit.evidence_items,
+                "max_gate": audit.max_gate,
+                "paper_claimable_evidence": audit.paper_claimable_evidence,
                 "agent_contexts": audit.agent_contexts,
                 "work_orders": audit.work_orders,
+            },
+        )
+    )
+    stage_evidence_ready = (
+        audit.candidates > 0 and audit.evidence_items > 0 and audit.max_gate != "none"
+    )
+    checks.append(
+        PreflightCheckIR(
+            check_id="harness_rehearsal.stage_evidence",
+            status="ready" if stage_evidence_ready else "blocked",
+            summary=(
+                "Fake rehearsal exercised stage-aware candidates and EDA evidence."
+                if stage_evidence_ready
+                else "Fake rehearsal did not produce stage-aware candidates and EDA evidence."
+            ),
+            details={
+                "candidates": audit.candidates,
+                "evidence_items": audit.evidence_items,
+                "max_gate": audit.max_gate,
+                "paper_claimable_evidence": audit.paper_claimable_evidence,
             },
         )
     )
@@ -746,6 +774,10 @@ def _harness_rehearsal_preflight(
         benchmark_run_id=result.run_id,
         audit_ok=audit.ok,
         nested_runs_checked=audit.nested_runs_checked,
+        candidates=audit.candidates,
+        evidence_items=audit.evidence_items,
+        max_gate=audit.max_gate,
+        paper_claimable_evidence=audit.paper_claimable_evidence,
         work_orders=audit.work_orders,
         agent_contexts=audit.agent_contexts,
         prompt_layout_readiness=audit.prompt_layout_readiness,

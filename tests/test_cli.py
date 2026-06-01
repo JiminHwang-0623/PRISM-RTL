@@ -223,11 +223,20 @@ def test_cli_bench_preflight_can_run_fake_harness_rehearsal(
     assert rehearsal["enabled"] is True
     assert rehearsal["audit_ok"] is True
     assert rehearsal["nested_runs_checked"] == 1
+    assert rehearsal["candidates"] > 0
+    assert rehearsal["evidence_items"] > 0
+    assert rehearsal["max_gate"] != "none"
     assert rehearsal["work_orders"] > 0
     assert rehearsal["agent_contexts"] == rehearsal["work_orders"]
     assert rehearsal["prompt_layout_readiness"]["ready"] == rehearsal["agent_contexts"]
     assert Path(rehearsal["run_dir"]).exists()
     assert all(check["status"] == "ready" for check in rehearsal["checks"])
+    stage_evidence = {check["check_id"]: check for check in rehearsal["checks"]}[
+        "harness_rehearsal.stage_evidence"
+    ]
+    assert stage_evidence["details"]["candidates"] == rehearsal["candidates"]
+    assert stage_evidence["details"]["evidence_items"] == rehearsal["evidence_items"]
+    assert stage_evidence["details"]["max_gate"] == rehearsal["max_gate"]
     assert "fake-openai-token" not in captured
     assert "fake-anthropic-token" not in captured
     assert "fake-baseline-token" not in captured
