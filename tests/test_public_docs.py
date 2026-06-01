@@ -28,6 +28,7 @@ def test_env_example_documents_runtime_environment() -> None:
         "PRISM_SYNTH_TARGET_LIBRARY",
         "PRISM_SYNTH_LINK_LIBRARY",
         "PRISM_SYNTH_CLOCK_PERIOD_NS",
+        "PRISM_MEMORY_COMPILER_COMMAND",
     }
 
     assert expected.issubset(assignments)
@@ -44,6 +45,7 @@ def test_public_readmes_explain_env_example_and_memory_config() -> None:
         assert "PRISM_DEFAULT_PROVIDER=fake" in readme
         assert "PRISM_MEMORY_DB" in readme
         assert "PRISM_MEMORY_VERSION" in readme
+        assert "PRISM_MEMORY_COMPILER_COMMAND" in readme
 
 
 def test_public_readmes_explain_uv_install_and_locked_sync() -> None:

@@ -51,7 +51,8 @@ clone이 secret 없이 동작하도록 `PRISM_DEFAULT_PROVIDER=fake`를 유지�
   `PRISM_MEMORY_VERSION`. `PRISM_MEMORY_DB`가 unset이면 memory는
   `runs/prism_memory.sqlite`를 사용합니다.
 - Commercial backend 입력: `PRISM_SYNTH_TARGET_LIBRARY`,
-  `PRISM_SYNTH_LINK_LIBRARY`, `PRISM_SYNTH_CLOCK_PERIOD_NS`.
+  `PRISM_SYNTH_LINK_LIBRARY`, `PRISM_SYNTH_CLOCK_PERIOD_NS`, SRAM macro 생성 flow용
+  optional `PRISM_MEMORY_COMPILER_COMMAND`.
 
 ## 빠른 실행
 
@@ -201,19 +202,23 @@ replay/audit 경계로 사용할 수 있게 합니다.
 - `open`: Verilator, Icarus, `vvp`, Yosys가 있을 때 lint/compile/golden simulation/synthesis gate를 실행하고, 없는 도구는 skipped evidence로 기록합니다.
 
 `prism run`과 `prism bench run`에서는 `--timeout-seconds N`으로 외부 tool invocation 제한 시간을 지정할 수 있습니다.
-Commercial synthesis와 timing library 입력은 환경 변수나 CLI 인자로 지정할 수 있습니다.
+Commercial synthesis, timing, memory generation readiness 입력은 환경 변수나 CLI 인자로 지정할 수 있습니다.
 
 ```bash
 export PRISM_SYNTH_TARGET_LIBRARY=/path/to/slow.db
 export PRISM_SYNTH_LINK_LIBRARY="/path/to/slow.db /path/to/io.db"
 export PRISM_SYNTH_CLOCK_PERIOD_NS=2.5
+export PRISM_MEMORY_COMPILER_COMMAND="sramgen --config /path/to/sram.yaml"
 uv run prism run examples/gcd/task.yaml --tool-flow commercial
-uv run prism tools doctor --commercial --synthesis-target-library /path/to/slow.db
+uv run prism tools doctor --commercial \
+  --synthesis-target-library /path/to/slow.db \
+  --memory-compiler-command "sramgen --config /path/to/sram.yaml"
 ```
 
 `tools doctor --commercial`은 tool binary availability와 함께 `PRISM_SYNTH_TARGET_LIBRARY`
 누락, Formality/PrimeTime이 요구하는 prior `dc_shell` synthesized netlist 같은 readiness
-blocker를 함께 보고합니다.
+blocker를 함께 보고합니다. Memory compiler command는 foundry/license-server 세부 정보를
+포함할 수 있으므로 command text 대신 configured 여부만 보고합니다.
 `tools doctor --open`은 가벼운 version probe를 실행해서 `PATH`에서 발견된 tool이라도
 runtime 환경이 깨져 있으면 `unusable_tool`로 보고합니다.
 `tools doctor` 출력은 issue나 artifact bundle에 공유할 수 있게 availability,
