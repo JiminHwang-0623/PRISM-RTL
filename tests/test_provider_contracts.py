@@ -4,8 +4,11 @@ from prism_rtl.config import RunConfig
 from prism_rtl.ir.base import PrismBaseModel
 from prism_rtl.ir.program import ProgramAnalysisIR
 from prism_rtl.ir.routing import RoleRoutingDecisionIR
+from prism_rtl.ir.runboard import RunBoardIR
+from prism_rtl.ir.stages import AgentMode, AgentRole
 from prism_rtl.llm.model_outputs import ProgramAnalysisModelOutputIR
 from prism_rtl.llm.router import ProviderRouter
+from prism_rtl.runtime.context import ContextBuilder
 
 
 class HealthIR(PrismBaseModel):
@@ -76,6 +79,38 @@ def test_provider_router_builds_cache_aware_openai_prompt_without_calling_api() 
     profile = prompt.metadata["profile"]
     assert isinstance(profile, dict)
     assert profile["official_doc_refs"]
+
+
+def test_provider_router_embeds_agent_call_context_in_structured_prompt() -> None:
+    router = ProviderRouter(RunConfig(provider="openai", model="gpt-5.5"))
+    agent_call = ContextBuilder().build_agent_call(
+        call_id="call-work-order",
+        runboard=RunBoardIR(run_id="run-work-order", active_work_orders=["wo-analysis"]),
+        role=AgentRole.PROGRAM_ANALYZER,
+        mode=AgentMode.RESEARCH,
+        provider="openai",
+        model="gpt-5.5",
+        output_schema="HealthIR",
+        stable_blocks=[],
+        dynamic_blocks=[],
+        tools=[],
+    )
+    agent_call.metadata["work_order_id"] = "wo-analysis"
+
+    _selection, prompt = router.build_structured_prompt(
+        role="program_analyzer",
+        user_payload={"request": "analyze source"},
+        schema=HealthIR,
+        agent_call=agent_call,
+    )
+
+    assert "<agent_call_stable_prefix>" in prompt.system
+    assert "agent_call_dynamic_suffix" in prompt.user
+    assert prompt.metadata["agent_call_id"] == "call-work-order"
+    assert prompt.metadata["work_order_id"] == "wo-analysis"
+    assert prompt.metadata["context_slice_ids"] == agent_call.context_slice_ids
+    assert prompt.metadata["stable_prefix_hash"] == agent_call.stable_prefix_hash
+    assert prompt.metadata["dynamic_suffix_hash"] == agent_call.dynamic_suffix_hash
 
 
 def test_provider_router_builds_cache_control_anthropic_prompt_without_calling_api() -> None:

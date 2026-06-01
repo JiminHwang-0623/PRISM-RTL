@@ -65,6 +65,12 @@ def build_work_order_agent_context(
         tools=visible_tools,
         previous_response_id=previous_response_id,
     )
+    call.metadata.update(
+        {
+            "work_order_id": work_order.work_order_id,
+            "work_order_intent": work_order.inputs.get("intent"),
+        }
+    )
     audit = audit_agent_call_prompt_layout(call)
     manifest = WorkOrderAgentContextManifestIR(
         work_order_id=work_order.work_order_id,

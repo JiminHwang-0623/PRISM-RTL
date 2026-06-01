@@ -136,7 +136,16 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
     work_order_context_events = [
         line["payload"] for line in telemetry_lines if line["event"] == "work_order_agent_contexts"
     ]
+    model_call_agent_contexts = [
+        line["payload"] for line in telemetry_lines if line["event"] == "model_call_agent_context"
+    ]
     state = json.loads((Path(result.run_dir) / "state.json").read_text(encoding="utf-8"))
+    persisted_contexts = json.loads(
+        (Path(result.run_dir) / "work_order_agent_contexts.json").read_text(encoding="utf-8")
+    )
+    persisted_context_by_work_order = {
+        item["work_order_id"]: item for item in persisted_contexts["contexts"]
+    }
 
     assert [decision["role"] for decision in routing_decisions] == [
         "program_analyzer",
@@ -164,11 +173,30 @@ def test_pev_loop_routes_analysis_and_planning_through_provider(tmp_path: Path) 
         "model_call_completed",
         "model_call_completed",
     ]
+    assert [item["agent_role"] for item in model_call_agent_contexts] == [
+        "program_analyzer",
+        "microarchitecture_planner",
+    ]
+    assert [item["work_order_id"] for item in model_call_agent_contexts] == [
+        item["work_order_id"] for item in work_order_issued[:2]
+    ]
+    assert [
+        persisted_context_by_work_order[item["work_order_id"]]["call_id"]
+        for item in model_call_agent_contexts
+    ] == [item["call_id"] for item in model_call_agent_contexts]
+    assert all(item["layout_readiness"] == "ready" for item in model_call_agent_contexts)
+    assert "read_file" in model_call_agent_contexts[0]["visible_tools"]
     assert work_order_context_events
     assert work_order_context_events[-1]["blocked"] == 0
     assert [call["payload"]["schema_name"] for call in model_calls] == [
         "ProgramAnalysisModelOutputIR",
         "MicroarchitecturePlanSetIR",
+    ]
+    assert [call["payload"]["prompt_metadata"]["agent_call_id"] for call in model_calls] == [
+        item["call_id"] for item in model_call_agent_contexts
+    ]
+    assert [call["payload"]["prompt_metadata"]["work_order_id"] for call in model_calls] == [
+        item["work_order_id"] for item in model_call_agent_contexts
     ]
     assert {call["payload"]["provider"] for call in model_calls} == {"fake"}
     assert [call["payload"]["model"] for call in model_calls] == ["fake-analysis", "fake-plan"]

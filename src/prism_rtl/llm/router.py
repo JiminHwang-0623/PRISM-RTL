@@ -4,6 +4,7 @@ import json
 from typing import TypeVar
 
 from prism_rtl.config import ProviderSelectionIR, RunConfig
+from prism_rtl.ir.agent_call import AgentCallIR
 from prism_rtl.ir.base import PrismBaseModel, stable_json_hash
 from prism_rtl.ir.routing import RoleRoutingDecisionIR
 from prism_rtl.llm.anthropic_provider import AnthropicProvider
@@ -11,6 +12,7 @@ from prism_rtl.llm.openai_compatible_provider import OpenAICompatibleProvider
 from prism_rtl.llm.openai_provider import OpenAIProvider
 from prism_rtl.llm.prompt_profiles import profile_for
 from prism_rtl.llm.types import ModelCallResultIR, StructuredPromptIR, TokenUsageIR
+from prism_rtl.providers.rendering import render_dynamic_suffix, render_stable_prefix
 
 T = TypeVar("T", bound=PrismBaseModel)
 
@@ -69,6 +71,7 @@ class ProviderRouter:
         schema: type[T],
         fake_value: T | None = None,
         routing_decision: RoleRoutingDecisionIR | None = None,
+        agent_call: AgentCallIR | None = None,
     ) -> ModelCallResultIR[T]:
         selection, prompt = self.build_structured_prompt(
             role=role,
@@ -76,6 +79,7 @@ class ProviderRouter:
             schema=schema,
             fake_value=fake_value,
             routing_decision=routing_decision,
+            agent_call=agent_call,
         )
         return self._provider_for(selection).call_structured(prompt, schema)
 
@@ -87,37 +91,46 @@ class ProviderRouter:
         schema: type[T],
         fake_value: T | None = None,
         routing_decision: RoleRoutingDecisionIR | None = None,
+        agent_call: AgentCallIR | None = None,
     ) -> tuple[ProviderSelectionIR, StructuredPromptIR]:
         selection = self.selection_for_role(role, routing_decision)
         profile = profile_for(selection.provider, role)
         fake_json = fake_value.model_dump_json() if fake_value is not None else "{}"
+        system, user = _render_structured_prompt_content(
+            profile_system=profile.system,
+            user_payload=user_payload,
+            agent_call=agent_call,
+        )
         prompt_cache_key = _prompt_cache_key(
             provider=selection.provider,
             model=selection.model,
             profile_version=profile.version,
             role=role,
-            system=profile.system,
+            system=system,
         )
         cache_control = {"type": "ephemeral"} if selection.provider == "anthropic" else None
+        metadata: dict[str, object] = {
+            "fake_json": fake_json,
+            "provider": selection.provider,
+            "model": selection.model,
+            "profile": profile.metadata(),
+            "prompt_cache_key": prompt_cache_key,
+            "cache_control": cache_control,
+            "routing_decision_id": (
+                routing_decision.decision_id if routing_decision is not None else None
+            ),
+        }
+        if agent_call is not None:
+            metadata.update(_agent_call_prompt_metadata(agent_call))
         prompt = StructuredPromptIR(
             role=role,
-            system=profile.system,
-            user=json.dumps(user_payload, indent=2, sort_keys=True),
+            system=system,
+            user=user,
             schema_name=schema.__name__,
             prompt_profile_version=profile.version,
             prompt_cache_key=prompt_cache_key if selection.provider == "openai" else None,
             cache_control=cache_control,
-            metadata={
-                "fake_json": fake_json,
-                "provider": selection.provider,
-                "model": selection.model,
-                "profile": profile.metadata(),
-                "prompt_cache_key": prompt_cache_key,
-                "cache_control": cache_control,
-                "routing_decision_id": (
-                    routing_decision.decision_id if routing_decision is not None else None
-                ),
-            },
+            metadata=metadata,
         )
         return selection, prompt
 
@@ -156,3 +169,48 @@ def _prompt_cache_key(
             "system": system,
         }
     )[:64]
+
+
+def _render_structured_prompt_content(
+    *,
+    profile_system: str,
+    user_payload: dict[str, object],
+    agent_call: AgentCallIR | None,
+) -> tuple[str, str]:
+    if agent_call is None:
+        return profile_system, json.dumps(user_payload, indent=2, sort_keys=True)
+    system = "\n\n".join(
+        [
+            profile_system,
+            "<agent_call_stable_prefix>",
+            render_stable_prefix(agent_call),
+            "</agent_call_stable_prefix>",
+        ]
+    )
+    user = json.dumps(
+        {
+            "agent_call_dynamic_suffix": render_dynamic_suffix(agent_call),
+            "context_slice_ids": agent_call.context_slice_ids,
+            "requested_output_schema": agent_call.output_schema,
+            "user_payload": user_payload,
+        },
+        indent=2,
+        sort_keys=True,
+    )
+    return system, user
+
+
+def _agent_call_prompt_metadata(agent_call: AgentCallIR) -> dict[str, object]:
+    return {
+        "agent_call_id": agent_call.call_id,
+        "agent_call_profile_id": agent_call.profile.profile_id,
+        "agent_call_provider": agent_call.provider,
+        "agent_call_model": agent_call.model,
+        "agent_call_role": str(agent_call.role),
+        "agent_call_mode": str(agent_call.mode),
+        "work_order_id": agent_call.metadata.get("work_order_id"),
+        "context_slice_ids": agent_call.context_slice_ids,
+        "stable_prefix_hash": agent_call.stable_prefix_hash,
+        "dynamic_suffix_hash": agent_call.dynamic_suffix_hash,
+        "tool_names": agent_call.tool_names,
+    }

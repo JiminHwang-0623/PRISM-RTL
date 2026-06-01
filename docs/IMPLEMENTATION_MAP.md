@@ -40,7 +40,10 @@ src/prism_rtl/
     model calls now carry provider-specific prompt profile metadata, cache
     policy, official-doc provenance, and sanitized prompt metadata into
     telemetry so TeamLeader dispatch traces reveal how OpenAI, Anthropic, local,
-    and fake calls were shaped.
+    and fake calls were shaped. Structured model calls can now receive the
+    active `AgentCallIR` work-order context so the actual provider prompt
+    includes the stable prefix, dynamic suffix, context slice IDs, and
+    role-scoped tool catalog.
 
   agents/
     Role definitions, team-leader logic, prompt profile selection, and
@@ -146,10 +149,12 @@ TeamLeader then drives the stage-aware flow:
 program analysis
   -> harness.routing.TeamLeaderRoutingPolicy.decide
   -> harness.work_orders.issue_team_leader_work_order
+  -> harness.work_order_context.build_work_order_agent_context
   -> llm.router.ProviderRouter.call_structured
   -> harness.transaction.TransactionManager.commit
 
 microarchitecture planning
+  -> harness.work_order_context.build_work_order_agent_context
   -> ProviderRouter.call_structured
   -> accept MicroarchitecturePlanIR candidates
 
@@ -191,18 +196,19 @@ flowchart TD
     C --> D["Initialize RunBoardIR"]
     D --> E["TeamLeader routing policy"]
     E --> F["Issue WorkOrderIR"]
-    F --> G["ProviderRouter structured call or bounded local agent"]
-    G --> H["Validate typed IR"]
-    H --> I["TransactionManager commit"]
-    I --> J["Candidate reasoning / RTL / verification"]
-    J --> K["Generic EDA adapter execution"]
-    K --> L["Normalize evidence and failures"]
-    L --> M{"Repair needed?"}
-    M -->|"yes"| N["Repair WorkOrderIR"]
-    N --> I
-    M -->|"no"| O["RunPackage finalization"]
-    O --> P["Work-order AgentCallIR context manifests"]
-    P --> Q["Usage summary and package manifest"]
+    F --> G["Build AgentCallIR work-order context"]
+    G --> H["ProviderRouter structured call or bounded local agent"]
+    H --> I["Validate typed IR"]
+    I --> J["TransactionManager commit"]
+    J --> K["Candidate reasoning / RTL / verification"]
+    K --> L["Generic EDA adapter execution"]
+    L --> M["Normalize evidence and failures"]
+    M --> N{"Repair needed?"}
+    N -->|"yes"| O["Repair WorkOrderIR"]
+    O --> J
+    N -->|"no"| P["RunPackage finalization"]
+    P --> Q["Work-order AgentCallIR context manifests"]
+    Q --> R["Usage summary and package manifest"]
 ```
 
 ## 4. Tool Call Lifecycle
@@ -420,6 +426,13 @@ transitions; subagents own bounded work orders.
     cache-aware context manifest, rejects omitted allowed tools and blocked
     prompt layouts, and reports prompt-layout readiness counts in the audit
     JSON.
+30. Done: feed model-call work orders through AgentCallIR context. TeamLeader
+    now builds a work-order `AgentCallIR` before structured provider calls for
+    program analysis and microarchitecture planning, records the dispatch-time
+    context manifest in telemetry, and passes the stable prefix plus dynamic
+    work-order suffix into `ProviderRouter` so real OpenAI, Anthropic, local,
+    and fake model calls are shaped by the same context contract that the
+    RunPackage later audits.
 
 ## 9. Test Map
 

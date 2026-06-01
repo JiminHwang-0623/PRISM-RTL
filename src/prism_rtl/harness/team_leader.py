@@ -28,7 +28,10 @@ from prism_rtl.harness.routing import TeamLeaderRoutingPolicy
 from prism_rtl.harness.run_state import RunState
 from prism_rtl.harness.telemetry import TelemetrySink
 from prism_rtl.harness.transaction import TransactionManager, TransactionRejected
-from prism_rtl.harness.work_order_context import build_work_order_agent_context
+from prism_rtl.harness.work_order_context import (
+    WorkOrderAgentContextManifestIR,
+    build_work_order_agent_context,
+)
 from prism_rtl.harness.work_orders import (
     complete_team_leader_work_order,
     issue_team_leader_work_order,
@@ -102,6 +105,7 @@ class TeamLeader:
         dispatch_gate = DispatchGate(workspace.run_id)
         provider_router = ProviderRouter(self.config)
         routing_policy = TeamLeaderRoutingPolicy()
+        work_order_context_manifests: dict[str, WorkOrderAgentContextManifestIR] = {}
         memory_snapshot: MemorySnapshotIR | None = None
         memory_snapshot_path: Path | None = None
         memory_promotions_path: Path | None = None
@@ -158,6 +162,7 @@ class TeamLeader:
             user_payload=analysis_payload,
             schema=ProgramAnalysisModelOutputIR,
             fake_value=model_analysis,
+            work_order_context_manifests=work_order_context_manifests,
         )
         telemetry.record("model_call", analysis_call.telemetry_payload())
         analysis = analysis_call.parsed.to_program_analysis()
@@ -215,6 +220,7 @@ class TeamLeader:
             user_payload=plan_payload,
             schema=MicroarchitecturePlanSetIR,
             fake_value=plan_set,
+            work_order_context_manifests=work_order_context_manifests,
         )
         telemetry.record("model_call", plan_call.telemetry_payload())
         plans = plan_call.parsed.candidates
@@ -789,8 +795,9 @@ class TeamLeader:
             output_refs=["episode.json", "artifacts.json", "state.json"],
         )
         tool_specs = build_default_registry().specs()
-        work_order_context_manifests = [
-            build_work_order_agent_context(
+        final_work_order_context_manifests = [
+            work_order_context_manifests.get(work_order.work_order_id)
+            or build_work_order_agent_context(
                 work_order=work_order,
                 run_state=run_state,
                 config=self.config,
@@ -803,27 +810,28 @@ class TeamLeader:
             {
                 "run_id": workspace.run_id,
                 "contexts": [
-                    manifest.model_dump(mode="json") for manifest in work_order_context_manifests
+                    manifest.model_dump(mode="json")
+                    for manifest in final_work_order_context_manifests
                 ],
             },
         )
         telemetry.record(
             "work_order_agent_contexts",
             {
-                "contexts": len(work_order_context_manifests),
+                "contexts": len(final_work_order_context_manifests),
                 "ready": sum(
                     1
-                    for manifest in work_order_context_manifests
+                    for manifest in final_work_order_context_manifests
                     if manifest.layout_audit.readiness == "ready"
                 ),
                 "warning": sum(
                     1
-                    for manifest in work_order_context_manifests
+                    for manifest in final_work_order_context_manifests
                     if manifest.layout_audit.readiness == "warning"
                 ),
                 "blocked": sum(
                     1
-                    for manifest in work_order_context_manifests
+                    for manifest in final_work_order_context_manifests
                     if manifest.layout_audit.readiness == "blocked"
                 ),
             },
@@ -969,6 +977,7 @@ def _call_structured_with_gate(
     run_state: RunState,
     dispatch_gate: DispatchGate,
     telemetry: TelemetrySink,
+    work_order_context_manifests: dict[str, WorkOrderAgentContextManifestIR],
     *,
     role: str,
     intent: str,
@@ -1036,9 +1045,32 @@ def _call_structured_with_gate(
             "prompt_profile_version": profile.version,
             "input_hash": input_hash,
         },
-        allowed_tools=[],
         expected_artifacts=[schema.__name__],
         merge_policy="proposal_only",
+    )
+    agent_call, context_manifest = build_work_order_agent_context(
+        work_order=work_order,
+        run_state=run_state,
+        config=run_state.config,
+        tool_specs=build_default_registry().specs(),
+    )
+    work_order_context_manifests[work_order.work_order_id] = context_manifest
+    telemetry.record(
+        "model_call_agent_context",
+        {
+            "work_order_id": context_manifest.work_order_id,
+            "call_id": context_manifest.call_id,
+            "provider": context_manifest.provider,
+            "model": context_manifest.model,
+            "agent_role": context_manifest.agent_role,
+            "mode": context_manifest.mode,
+            "visible_tools": context_manifest.visible_tools,
+            "context_slice_ids": context_manifest.context_slice_ids,
+            "prompt_cache_key": context_manifest.prompt_cache_key,
+            "layout_readiness": context_manifest.layout_audit.readiness,
+            "stable_prefix_hash": context_manifest.stable_prefix_hash,
+            "dynamic_suffix_hash": context_manifest.dynamic_suffix_hash,
+        },
     )
     try:
         result = provider_router.call_structured(
@@ -1047,6 +1079,7 @@ def _call_structured_with_gate(
             schema=schema,
             fake_value=fake_value,
             routing_decision=decision,
+            agent_call=agent_call,
         )
     except Exception:
         dispatch_gate.release(key)
