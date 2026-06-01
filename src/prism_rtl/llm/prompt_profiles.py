@@ -7,7 +7,10 @@ from prism_rtl.ir.base import PrismBaseModel
 
 OPENAI_DOC_REFS = [
     "https://developers.openai.com/api/docs/guides/latest-model#using-reasoning-models",
+    "https://developers.openai.com/api/docs/guides/prompt-caching",
     "https://developers.openai.com/api/docs/guides/tools",
+    "https://developers.openai.com/api/docs/guides/tools-tool-search",
+    "https://developers.openai.com/api/docs/guides/conversation-state",
 ]
 ANTHROPIC_DOC_REFS = [
     "https://platform.claude.com/docs/en/api/messages",

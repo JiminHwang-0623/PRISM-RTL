@@ -1,7 +1,8 @@
 # PRISM-RTL Implementation Map
 
-This document maps the intended clean implementation. It is a planning map for
-the new PRISM-RTL architecture, not a description of the current legacy source.
+This document maps the current clean implementation: the package layout, major
+runtime calls, and artifact flow a reader should follow when inspecting a
+completed PRISM-RTL run.
 
 ## 1. Package Map
 
@@ -116,7 +117,10 @@ src/prism_rtl/
     the TeamLeader assigned, their allowed tools, read/write scope, and
     completion status. `work_order_agent_contexts.json` records the provider,
     model, visible tool catalog, context slice IDs, prompt-cache key, and
-    layout audit for each issued work order.
+    layout audit for each issued work order. `prism audit` treats both
+    work-order files as required RunPackage state and validates that completed
+    work orders, role-scoped visible tools, provider cache metadata, and
+    prompt-layout readiness are internally consistent.
 ```
 
 ## 2. Top-Level Call Order
@@ -124,35 +128,58 @@ src/prism_rtl/
 ```text
 prism-rtl run <program> --intent <intent>
   -> cli.main
-  -> config.load_config
-  -> runtime.harness.HarnessRuntime.start_run
-  -> runtime.doctor.run_doctor_checks
-  -> runtime.artifacts.create_run_workspace
-  -> ir.runboard.RunBoardIR.create
-  -> tools.registry.build_tool_registry
-  -> agents.team_leader.create_initial_work_order
-  -> runtime.loop.run_until_done
+  -> cli._cmd_run
+  -> harness.task_loader.load_task
+  -> cli._config_from_args / config.RunConfig.from_env
+  -> harness.team_leader.TeamLeader.run
+  -> harness.workspace.RunWorkspace.create
+  -> harness.run_state.RunState.start
+  -> harness.telemetry.TelemetrySink
+  -> harness.transaction.TransactionManager
+  -> harness.dispatch_gate.DispatchGate
+  -> llm.router.ProviderRouter
 ```
 
-The loop then repeats:
+TeamLeader then drives the stage-aware flow:
 
 ```text
-runtime.context.ContextBuilder.build_agent_call
-  -> providers.ProviderAdapter.create_response
-  -> runtime.loop.consume_model_events
-  -> tools.executor.ToolExecutor.run_tool_calls
-  -> runtime.transactions.commit_tool_results
-  -> eda.failure_router.update_failure_cards
-  -> agents.team_leader.decide_next_stage
+program analysis
+  -> harness.routing.TeamLeaderRoutingPolicy.decide
+  -> harness.work_orders.issue_team_leader_work_order
+  -> llm.router.ProviderRouter.call_structured
+  -> harness.transaction.TransactionManager.commit
+
+microarchitecture planning
+  -> ProviderRouter.call_structured
+  -> accept MicroarchitecturePlanIR candidates
+
+candidate rollout
+  -> issue reviewer WorkOrderIR
+  -> reasoning.templates.write_reasoning_artifacts
+  -> issue rtl_generator WorkOrderIR
+  -> agents.rtl_generator.DeterministicRTLGenerator.generate
+  -> issue verification_planner WorkOrderIR
+  -> agents.verification_planner.DeterministicVerificationPlanner.plan
+  -> issue eda_driver WorkOrderIR
+  -> eda.tool_runner.adapter_for(config).run
+  -> eda.evidence_ledger.evidence_replay_metadata_blockers
+  -> eda.failure_normalizer.FailureNormalizer.normalize
+  -> optional repair_agent WorkOrderIR
+  -> agents.repair_agent.DeterministicRepairAgent.propose_repair
 ```
 
 Finalization:
 
 ```text
-agents.team_leader.emit_done_decision
+TeamLeader package_reviewer WorkOrderIR
+  -> write episode.json / artifacts.json
+  -> harness.work_order_context.build_work_order_agent_context
+  -> write work_order_agent_contexts.json
+  -> write work_orders.json / state.json
+  -> reports.markdown.render_run_report
+  -> experiments.telemetry.summarize_run_usage
   -> package.manifest.build_run_package_manifest
-  -> package.export.export_run_package
-  -> runtime.telemetry.write_final_summary
+  -> write run_package_manifest.json
 ```
 
 ## 3. Runtime Flow
@@ -162,22 +189,20 @@ flowchart TD
     A["CLI run command"] --> B["Load config"]
     B --> C["Create run workspace"]
     C --> D["Initialize RunBoardIR"]
-    D --> E["Build tool registry"]
-    E --> F["Build AgentCallIR"]
-    F --> G["Provider adapter"]
-    G --> H{"Model output"}
-    H -->|"message artifact"| I["Validate IR artifact"]
-    H -->|"tool call"| J["ToolExecutor"]
-    J --> K["Schema validation"]
-    K --> L["Hooks and permissions"]
-    L --> M["Execute tool"]
-    M --> N["Persist result and artifacts"]
-    N --> O["Normalize evidence"]
-    O --> P["RunBoard transaction"]
-    I --> P
-    P --> Q{"Done?"}
-    Q -->|"no"| F
-    Q -->|"yes"| R["RunPackage export"]
+    D --> E["TeamLeader routing policy"]
+    E --> F["Issue WorkOrderIR"]
+    F --> G["ProviderRouter structured call or bounded local agent"]
+    G --> H["Validate typed IR"]
+    H --> I["TransactionManager commit"]
+    I --> J["Candidate reasoning / RTL / verification"]
+    J --> K["Generic EDA adapter execution"]
+    K --> L["Normalize evidence and failures"]
+    L --> M{"Repair needed?"}
+    M -->|"yes"| N["Repair WorkOrderIR"]
+    N --> I
+    M -->|"no"| O["RunPackage finalization"]
+    O --> P["Work-order AgentCallIR context manifests"]
+    P --> Q["Usage summary and package manifest"]
 ```
 
 ## 4. Tool Call Lifecycle
@@ -388,6 +413,13 @@ transitions; subagents own bounded work orders.
     `work_order_agent_contexts.json` and telemetry with prompt-layout audit
     readiness so the user can inspect whether a future LLM worker would receive
     a cache-friendly tool/system/context layout.
+29. Done: audit work-order and agent-context readiness before experiments.
+    `prism audit` now requires `work_orders.json` and
+    `work_order_agent_contexts.json`, validates that finalized runs have no
+    active work orders, checks that every work order has a matching
+    cache-aware context manifest, rejects omitted allowed tools and blocked
+    prompt layouts, and reports prompt-layout readiness counts in the audit
+    JSON.
 
 ## 9. Test Map
 

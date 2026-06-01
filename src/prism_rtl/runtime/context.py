@@ -135,7 +135,10 @@ def prompt_profile_for(*, provider: ProviderName, role: AgentRole) -> PromptProf
             cache_telemetry_fields=["cached_tokens"],
             official_doc_refs=[
                 "https://developers.openai.com/api/docs/guides/latest-model#using-reasoning-models",
+                "https://developers.openai.com/api/docs/guides/prompt-caching",
                 "https://developers.openai.com/api/docs/guides/tools",
+                "https://developers.openai.com/api/docs/guides/tools-tool-search",
+                "https://developers.openai.com/api/docs/guides/conversation-state",
             ],
             known_failure_modes=["dropped previous_response_id", "schema drift", "cache busting"],
         )
@@ -161,6 +164,7 @@ def prompt_profile_for(*, provider: ProviderName, role: AgentRole) -> PromptProf
             official_doc_refs=[
                 "https://platform.claude.com/docs/en/build-with-claude/prompt-caching",
                 "https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview",
+                "https://platform.claude.com/docs/en/api/messages",
             ],
             known_failure_modes=["cache busting from mutated tool blocks", "tool schema drift"],
         )

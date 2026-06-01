@@ -19,11 +19,12 @@ from prism_rtl.experiments.reports import (
     MatrixOutcomeIR,
     benchmark_claim_readiness,
 )
+from prism_rtl.harness.work_order_context import WorkOrderAgentContextManifestIR
 from prism_rtl.ir.base import PrismBaseModel, sha256_file
 from prism_rtl.ir.episode import CandidateEpisodeIR
 from prism_rtl.ir.evidence import ToolRunEvidenceIR
 from prism_rtl.ir.package import RunPackageManifestIR
-from prism_rtl.ir.transaction import HarnessStateIR
+from prism_rtl.ir.transaction import HarnessStateIR, WorkOrderIR
 from prism_rtl.reports.markdown import GATE_ORDER
 
 AuditKind = Literal["run", "benchmark"]
@@ -55,6 +56,8 @@ LIKELY_SECRET_PATTERNS = (
 REQUIRED_RUN_FILES = (
     "episode.json",
     "artifacts.json",
+    "work_orders.json",
+    "work_order_agent_contexts.json",
     "state.json",
     "report.md",
     "report.html",
@@ -99,6 +102,11 @@ class RunAuditIR(PrismBaseModel):
     artifact_hashes_checked: int = Field(default=0, ge=0)
     evidence_hashes_checked: int = Field(default=0, ge=0)
     telemetry_events: int = Field(default=0, ge=0)
+    work_orders: int = Field(default=0, ge=0)
+    active_work_orders: int = Field(default=0, ge=0)
+    completed_work_orders: int = Field(default=0, ge=0)
+    agent_contexts: int = Field(default=0, ge=0)
+    prompt_layout_readiness: dict[str, int] = Field(default_factory=dict)
 
 
 def audit_run_directory(run_dir: str | Path) -> RunAuditIR:
@@ -139,6 +147,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
 
     conflicts = 0
     contract_hash = ""
+    state: HarnessStateIR | None = None
     state_payload = _read_json(root / "state.json", schema_errors)
     if isinstance(state_payload, Mapping):
         try:
@@ -150,6 +159,20 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
                 run_id = state.run_id
         except Exception as exc:
             schema_errors.append(f"state.json: {exc}")
+
+    (
+        work_order_count,
+        active_work_order_count,
+        completed_work_order_count,
+        agent_context_count,
+        prompt_layout_readiness,
+        work_order_blockers,
+    ) = _work_order_context_blockers(
+        root=root,
+        run_id=run_id,
+        state=state,
+        schema_errors=schema_errors,
+    )
 
     telemetry_events, telemetry_blockers = _audit_telemetry_file(
         root, schema_errors, required=False
@@ -209,6 +232,7 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
             require_state_contract=True,
         )
     )
+    blockers.extend(work_order_blockers)
     blockers.extend(f"schema validation failed: {error}" for error in schema_errors)
 
     artifact_hashes_checked = sum(1 for check in artifact_checks if check.status == "ok")
@@ -238,6 +262,11 @@ def _audit_prism_run_directory(root: Path) -> RunAuditIR:
         + sum(1 for check in package_checks if check.status == "ok"),
         evidence_hashes_checked=evidence_hashes_checked,
         telemetry_events=telemetry_events,
+        work_orders=work_order_count,
+        active_work_orders=active_work_order_count,
+        completed_work_orders=completed_work_order_count,
+        agent_contexts=agent_context_count,
+        prompt_layout_readiness=dict(sorted(prompt_layout_readiness.items())),
     )
 
 
@@ -529,6 +558,245 @@ def _run_package_manifest_blockers(
             "run_package_manifest.json root mismatch: "
             f"manifest={manifest.root!r} run={root.as_posix()!r}."
         )
+    return blockers
+
+
+def _work_order_context_blockers(
+    *,
+    root: Path,
+    run_id: str | None,
+    state: HarnessStateIR | None,
+    schema_errors: list[str],
+) -> tuple[int, int, int, int, Counter[str], list[str]]:
+    blockers: list[str] = []
+    work_orders = _read_work_orders(
+        root,
+        run_id=run_id,
+        schema_errors=schema_errors,
+        blockers=blockers,
+    )
+    active_work_orders, completed_work_orders = _read_work_order_status_lists(
+        root,
+        run_id=run_id,
+        schema_errors=schema_errors,
+        blockers=blockers,
+    )
+    contexts = _read_work_order_contexts(
+        root,
+        run_id=run_id,
+        schema_errors=schema_errors,
+        blockers=blockers,
+    )
+
+    work_order_ids = [item.work_order_id for item in work_orders]
+    work_order_id_set = set(work_order_ids)
+    duplicate_work_orders = _duplicates(work_order_ids)
+    if duplicate_work_orders:
+        blockers.append(
+            "work_orders.json contains duplicate work_order_id values: "
+            + ", ".join(duplicate_work_orders)
+        )
+
+    active_set = set(active_work_orders)
+    completed_set = set(completed_work_orders)
+    unknown_active = sorted(active_set - work_order_id_set)
+    unknown_completed = sorted(completed_set - work_order_id_set)
+    if unknown_active:
+        blockers.append(
+            "work_orders.json active_work_orders references unknown IDs: "
+            + ", ".join(unknown_active)
+        )
+    if unknown_completed:
+        blockers.append(
+            "work_orders.json completed_work_orders references unknown IDs: "
+            + ", ".join(unknown_completed)
+        )
+    if active_work_orders:
+        blockers.append(
+            "work_orders.json has active work orders in a finalized RunPackage: "
+            + ", ".join(sorted(active_work_orders))
+        )
+    incomplete = sorted(work_order_id_set - completed_set)
+    if incomplete:
+        blockers.append(
+            "work_orders.json is missing completed_work_orders entries: " + ", ".join(incomplete)
+        )
+
+    if state is not None:
+        state_work_order_ids = {item.work_order_id for item in state.work_orders}
+        if state_work_order_ids != work_order_id_set:
+            blockers.append("work_orders.json does not match state.json work_order IDs.")
+        if set(state.active_work_orders) != active_set:
+            blockers.append("work_orders.json active_work_orders does not match state.json.")
+        if set(state.completed_work_orders) != completed_set:
+            blockers.append("work_orders.json completed_work_orders does not match state.json.")
+
+    context_ids = [item.work_order_id for item in contexts]
+    duplicate_contexts = _duplicates(context_ids)
+    if duplicate_contexts:
+        blockers.append(
+            "work_order_agent_contexts.json contains duplicate work_order_id values: "
+            + ", ".join(duplicate_contexts)
+        )
+    context_id_set = set(context_ids)
+    missing_contexts = sorted(work_order_id_set - context_id_set)
+    extra_contexts = sorted(context_id_set - work_order_id_set)
+    if missing_contexts:
+        blockers.append(
+            "work_order_agent_contexts.json is missing contexts for work orders: "
+            + ", ".join(missing_contexts)
+        )
+    if extra_contexts:
+        blockers.append(
+            "work_order_agent_contexts.json has contexts for unknown work orders: "
+            + ", ".join(extra_contexts)
+        )
+
+    work_orders_by_id = {item.work_order_id: item for item in work_orders}
+    prompt_layout_readiness: Counter[str] = Counter()
+    for context in contexts:
+        prompt_layout_readiness[context.layout_audit.readiness] += 1
+        work_order = work_orders_by_id.get(context.work_order_id)
+        blockers.extend(_context_manifest_blockers(context, work_order=work_order))
+
+    return (
+        len(work_orders),
+        len(active_work_orders),
+        len(completed_work_orders),
+        len(contexts),
+        prompt_layout_readiness,
+        blockers,
+    )
+
+
+def _read_work_orders(
+    root: Path,
+    *,
+    run_id: str | None,
+    schema_errors: list[str],
+    blockers: list[str],
+) -> list[WorkOrderIR]:
+    payload = _read_json(root / "work_orders.json", schema_errors)
+    if payload is None:
+        return []
+    if not isinstance(payload, Mapping):
+        schema_errors.append("work_orders.json: expected object")
+        return []
+    payload_run_id = _string_or_none(payload.get("run_id"))
+    if run_id is not None and payload_run_id != run_id:
+        blockers.append(
+            f"work_orders.json run_id mismatch: work_orders={payload_run_id!r} run={run_id!r}."
+        )
+    raw_work_orders = payload.get("work_orders", [])
+    if not isinstance(raw_work_orders, list):
+        schema_errors.append("work_orders.json work_orders: expected list")
+        return []
+    work_orders: list[WorkOrderIR] = []
+    for index, raw_work_order in enumerate(raw_work_orders):
+        try:
+            work_orders.append(WorkOrderIR.model_validate(raw_work_order))
+        except Exception as exc:
+            schema_errors.append(f"work_orders.json work_orders[{index}]: {exc}")
+    return work_orders
+
+
+def _read_work_order_status_lists(
+    root: Path,
+    *,
+    run_id: str | None,
+    schema_errors: list[str],
+    blockers: list[str],
+) -> tuple[list[str], list[str]]:
+    payload = _read_json(root / "work_orders.json", schema_errors)
+    if not isinstance(payload, Mapping):
+        return [], []
+    payload_run_id = _string_or_none(payload.get("run_id"))
+    if run_id is not None and payload_run_id != run_id:
+        return [], []
+    active = _strings_from_json_array(
+        payload.get("active_work_orders"),
+        source="work_orders.json active_work_orders",
+        schema_errors=schema_errors,
+    )
+    completed = _strings_from_json_array(
+        payload.get("completed_work_orders"),
+        source="work_orders.json completed_work_orders",
+        schema_errors=schema_errors,
+    )
+    return active, completed
+
+
+def _read_work_order_contexts(
+    root: Path,
+    *,
+    run_id: str | None,
+    schema_errors: list[str],
+    blockers: list[str],
+) -> list[WorkOrderAgentContextManifestIR]:
+    payload = _read_json(root / "work_order_agent_contexts.json", schema_errors)
+    if payload is None:
+        return []
+    if not isinstance(payload, Mapping):
+        schema_errors.append("work_order_agent_contexts.json: expected object")
+        return []
+    payload_run_id = _string_or_none(payload.get("run_id"))
+    if run_id is not None and payload_run_id != run_id:
+        blockers.append(
+            "work_order_agent_contexts.json run_id mismatch: "
+            f"contexts={payload_run_id!r} run={run_id!r}."
+        )
+    raw_contexts = payload.get("contexts", [])
+    if not isinstance(raw_contexts, list):
+        schema_errors.append("work_order_agent_contexts.json contexts: expected list")
+        return []
+    contexts: list[WorkOrderAgentContextManifestIR] = []
+    for index, raw_context in enumerate(raw_contexts):
+        try:
+            contexts.append(WorkOrderAgentContextManifestIR.model_validate(raw_context))
+        except Exception as exc:
+            schema_errors.append(f"work_order_agent_contexts.json contexts[{index}]: {exc}")
+    return contexts
+
+
+def _context_manifest_blockers(
+    context: WorkOrderAgentContextManifestIR,
+    *,
+    work_order: WorkOrderIR | None,
+) -> list[str]:
+    blockers: list[str] = []
+    source = f"work_order_agent_contexts.json:{context.work_order_id}"
+    if context.layout_audit.readiness == "blocked":
+        blockers.append(
+            f"{source}: prompt layout is blocked: " + "; ".join(context.layout_audit.blockers)
+        )
+    if context.omitted_allowed_tools:
+        blockers.append(
+            f"{source}: allowed tools omitted from visible tool catalog: "
+            + ", ".join(context.omitted_allowed_tools)
+        )
+    if work_order is not None:
+        if sorted(context.allowed_tools) != sorted(work_order.allowed_tools):
+            blockers.append(f"{source}: allowed_tools does not match work_orders.json.")
+        if context.run_id != work_order.run_id:
+            blockers.append(f"{source}: run_id does not match work_orders.json.")
+        if context.agent_role != work_order.agent_role:
+            blockers.append(f"{source}: agent_role does not match work_orders.json.")
+        if context.output_schema != work_order.expected_output_schema:
+            blockers.append(f"{source}: output_schema does not match work_orders.json.")
+    if context.provider == "openai" and context.prompt_cache_key is None:
+        blockers.append(f"{source}: OpenAI context is missing prompt_cache_key.")
+    if context.provider in {"openai", "anthropic"} and context.cache_plan is None:
+        blockers.append(f"{source}: provider context is missing cache_plan.")
+    if context.provider == "anthropic" and isinstance(context.cache_plan, Mapping):
+        cache_control_slice_ids = context.cache_plan.get("cache_control_slice_ids")
+        if not cache_control_slice_ids:
+            blockers.append(f"{source}: Anthropic context is missing cache_control slices.")
+    if not context.context_slice_ids:
+        blockers.append(f"{source}: context_slice_ids is empty.")
+    if not context.stable_prefix_hash:
+        blockers.append(f"{source}: stable_prefix_hash is empty.")
+    if not context.dynamic_suffix_hash:
+        blockers.append(f"{source}: dynamic_suffix_hash is empty.")
     return blockers
 
 
@@ -1001,6 +1269,31 @@ def _max_gate(gates: Iterable[str]) -> str:
         gate_list or ["none"],
         key=lambda gate: GATE_ORDER.index(gate) if gate in GATE_ORDER else 0,
     )
+
+
+def _duplicates(items: Iterable[str]) -> list[str]:
+    counts = Counter(items)
+    return sorted(item for item, count in counts.items() if count > 1)
+
+
+def _strings_from_json_array(
+    value: object,
+    *,
+    source: str,
+    schema_errors: list[str],
+) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        schema_errors.append(f"{source}: expected list")
+        return []
+    items: list[str] = []
+    for index, item in enumerate(value):
+        if isinstance(item, str):
+            items.append(item)
+        else:
+            schema_errors.append(f"{source}[{index}]: expected string")
+    return items
 
 
 def _string_or_none(value: object) -> str | None:

@@ -796,6 +796,87 @@ def test_cli_audit_run_directory_checks_run_package_manifest_hashes(
     )
 
 
+def test_cli_audit_run_directory_validates_work_order_completion_and_contexts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    work_orders_path = run_dir / "work_orders.json"
+    contexts_path = run_dir / "work_order_agent_contexts.json"
+    work_orders = json.loads(work_orders_path.read_text(encoding="utf-8"))
+    contexts = json.loads(contexts_path.read_text(encoding="utf-8"))
+    first_work_order_id = work_orders["work_orders"][0]["work_order_id"]
+    work_orders["active_work_orders"] = [first_work_order_id]
+    work_orders["completed_work_orders"] = []
+    contexts["contexts"] = contexts["contexts"][:-1]
+    work_orders_path.write_text(json.dumps(work_orders), encoding="utf-8")
+    contexts_path.write_text(json.dumps(contexts), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert audit_payload["work_orders"] == len(work_orders["work_orders"])
+    assert audit_payload["active_work_orders"] == 1
+    assert audit_payload["completed_work_orders"] == 0
+    assert audit_payload["agent_contexts"] == len(contexts["contexts"])
+    assert any("active work orders" in blocker for blocker in audit_payload["blockers"])
+    assert any(
+        "missing completed_work_orders entries" in blocker for blocker in audit_payload["blockers"]
+    )
+    assert any(
+        "missing contexts for work orders" in blocker for blocker in audit_payload["blockers"]
+    )
+
+
+def test_cli_audit_run_directory_rejects_blocked_work_order_prompt_layout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_result = main(
+        [
+            "run",
+            "examples/gcd/task.yaml",
+            "--dry-run",
+            "--run-root",
+            str(tmp_path),
+            "--max-candidates",
+            "1",
+        ]
+    )
+    run_payload = json.loads(capsys.readouterr().out)
+    run_dir = Path(run_payload["run_dir"])
+    contexts_path = run_dir / "work_order_agent_contexts.json"
+    contexts = json.loads(contexts_path.read_text(encoding="utf-8"))
+    contexts["contexts"][0]["layout_audit"]["readiness"] = "blocked"
+    contexts["contexts"][0]["layout_audit"]["cache_friendly"] = False
+    contexts["contexts"][0]["layout_audit"]["blockers"] = ["stable_prefix is empty"]
+    contexts["contexts"][0]["omitted_allowed_tools"] = ["missing_tool"]
+    contexts_path.write_text(json.dumps(contexts), encoding="utf-8")
+
+    audit_result = main(["audit", run_dir.as_posix()])
+    audit_payload = json.loads(capsys.readouterr().out)
+
+    assert run_result == 0
+    assert audit_result == 1
+    assert audit_payload["ok"] is False
+    assert audit_payload["prompt_layout_readiness"]["blocked"] == 1
+    assert any("prompt layout is blocked" in blocker for blocker in audit_payload["blockers"])
+    assert any("allowed tools omitted" in blocker for blocker in audit_payload["blockers"])
+
+
 def test_cli_audit_run_directory_validates_state_schema(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
